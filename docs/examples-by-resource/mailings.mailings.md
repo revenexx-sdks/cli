@@ -60,6 +60,24 @@ revenexx mailings-mailings update \
     --id ''
 ```
 
+## ab-split
+
+Read what a test share would mean in contacts
+
+```bash
+revenexx mailings-mailings ab-split \
+    --id ''
+```
+
+## ab-test
+
+Read the A/B test as a sentence with contact counts
+
+```bash
+revenexx mailings-mailings ab-test \
+    --id ''
+```
+
 ## archive
 
 Archive a mailing
@@ -97,6 +115,15 @@ Copy a mailing as a new draft
 revenexx mailings-mailings duplicate \
     --id '' \
     --body '{ "key": "value" }'
+```
+
+## inbox
+
+Read the line a mail client shows for a mailing
+
+```bash
+revenexx mailings-mailings inbox \
+    --id ''
 ```
 
 ## preview

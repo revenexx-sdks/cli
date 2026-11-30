@@ -44,11 +44,15 @@ const listSpecs: PromptSpec[] = [
   { key: "timezoneMode", option: "--timezone-mode <timezone-mode>", name: "timezone_mode", description: "Keep only rows whose `timezone_mode` equals this.", type: "string", required: false },
   { key: "duplicatedFromId", option: "--duplicated-from-id <duplicated-from-id>", name: "duplicated_from_id", description: "Keep only rows whose `duplicated_from_id` equals this.", type: "string", required: false },
   { key: "abStatus", option: "--ab-status <ab-status>", name: "ab_status", description: "Keep only rows whose `ab_status` equals this.", type: "string", required: false },
+  { key: "sentFrom", option: "--sent-from <sent-from>", name: "sent_from", description: "Only mailings whose send started at or after this ISO date or timestamp (`started_at`).", type: "string", required: false },
+  { key: "sentTo", option: "--sent-to <sent-to>", name: "sent_to", description: "Only mailings whose send started at or before this ISO date (the whole day) or timestamp.", type: "string", required: false },
+  { key: "scheduledFrom", option: "--scheduled-from <scheduled-from>", name: "scheduled_from", description: "Only mailings planned to go out at or after this ISO date or timestamp (`send_at`).", type: "string", required: false },
+  { key: "scheduledTo", option: "--scheduled-to <scheduled-to>", name: "scheduled_to", description: "Only mailings planned to go out at or before this ISO date (the whole day) or timestamp.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 mailingsMailings
   .command(`list`)
-  .description(`Every mailing of this tenant. Filter \`?folder=drafts|scheduled|sent|archived\` for the four views, \`?campaign_ref=\` for the mailings a campaign claimed, \`?state=\` for one state.`)
+  .description(`Every mailing of this tenant. Filter \`?folder=drafts|scheduled|sent|archived\` for the four views, \`?campaign_ref=\` for the mailings a campaign claimed, \`?state=\` for one state. \`?sent_from=\`/\`?sent_to=\` keep the mailings whose send started in a period, \`?scheduled_from=\`/\`?scheduled_to=\` those planned for one; a date alone is the whole day (UTC), and a period holding more than 150 mailings is refused with \`period_too_wide\`.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'.`)
@@ -64,6 +68,10 @@ mailingsMailings
   .option(`--timezone-mode <timezone-mode>`, `Keep only rows whose \`timezone_mode\` equals this.`)
   .option(`--duplicated-from-id <duplicated-from-id>`, `Keep only rows whose \`duplicated_from_id\` equals this.`)
   .option(`--ab-status <ab-status>`, `Keep only rows whose \`ab_status\` equals this.`)
+  .option(`--sent-from <sent-from>`, `Only mailings whose send started at or after this ISO date or timestamp (\`started_at\`).`)
+  .option(`--sent-to <sent-to>`, `Only mailings whose send started at or before this ISO date (the whole day) or timestamp.`)
+  .option(`--scheduled-from <scheduled-from>`, `Only mailings planned to go out at or after this ISO date or timestamp (\`send_at\`).`)
+  .option(`--scheduled-to <scheduled-to>`, `Only mailings planned to go out at or before this ISO date (the whole day) or timestamp.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -73,7 +81,7 @@ mailingsMailings
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, trashed, id, state, folder, campaignRef, audienceId, subscriptionType, templateKey, starter, timezoneMode, duplicatedFromId, abStatus, filter } = await promptForMissing(
+        const { limit, offset, order, trashed, id, state, folder, campaignRef, audienceId, subscriptionType, templateKey, starter, timezoneMode, duplicatedFromId, abStatus, sentFrom, sentTo, scheduledFrom, scheduledTo, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -126,6 +134,18 @@ mailingsMailings
         if (abStatus !== undefined) {
           _payload[`ab_status`] = abStatus;
         }
+        if (sentFrom !== undefined) {
+          _payload[`sent_from`] = sentFrom;
+        }
+        if (sentTo !== undefined) {
+          _payload[`sent_to`] = sentTo;
+        }
+        if (scheduledFrom !== undefined) {
+          _payload[`scheduled_from`] = scheduledFrom;
+        }
+        if (scheduledTo !== undefined) {
+          _payload[`scheduled_to`] = scheduledTo;
+        }
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
@@ -149,8 +169,9 @@ mailingsMailings
 registerPromptSpecs(mailingsMailings.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "What the marketer calls the mailing, e.g. Black Week Newsletter. Not shown to recipients.", type: "string", required: true },
+  { key: "abTestShare", option: "--ab-test-share <ab-test-share>", name: "ab_test_share", description: "Percent of the audience each variant of an A/B test receives, 10 to 50. Default 20. A variant added without a share takes it; changing it moves every variant to it (refused with 400 `share_exceeded` when they would not fit into 100).", type: "integer", required: false },
   { key: "abWaitHours", option: "--ab-wait-hours <ab-wait-hours>", name: "ab_wait_hours", description: "Hours after the variants went out before the rule decides, 1 to 168. Default 4.", type: "integer", required: false },
-  { key: "abWinnerRule", option: "--ab-winner-rule <ab-winner-rule>", name: "ab_winner_rule", description: "How the winner of an A/B test is decided: open_rate or click_rate after ab_wait_hours, or manual. Default click_rate.", type: "string", required: false, enum: ["open_rate","click_rate","manual"] },
+  { key: "abWinnerRule", option: "--ab-winner-rule <ab-winner-rule>", name: "ab_winner_rule", description: "How the winner of an A/B test is decided: open_rate, click_rate or revenue (per delivery, as the campaigns ledger credits each variant; needs a campaign_ref) after ab_wait_hours, or manual. Default click_rate.", type: "string", required: false, enum: ["open_rate","click_rate","revenue","manual"] },
   { key: "audienceId", option: "--audience-id <audience-id>", name: "audience_id", description: "The audiences app audience the mailing goes to.", type: "string", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign that claimed this mailing. Written by the campaigns app; filter `?campaign_ref=` to list a campaign mails.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Three-letter currency code, e.g. EUR.", type: "string", required: false },
@@ -174,8 +195,9 @@ mailingsMailings
   .command(`create`)
   .description(`A new draft. The sender and its name default to the market settings when not given.`)
   .option(`--name <name>`, `What the marketer calls the mailing, e.g. Black Week Newsletter. Not shown to recipients.`)
+  .option(`--ab-test-share <ab-test-share>`, `Percent of the audience each variant of an A/B test receives, 10 to 50. Default 20. A variant added without a share takes it; changing it moves every variant to it (refused with 400 \`share_exceeded\` when they would not fit into 100).`, parseInteger)
   .option(`--ab-wait-hours <ab-wait-hours>`, `Hours after the variants went out before the rule decides, 1 to 168. Default 4.`, parseInteger)
-  .option(`--ab-winner-rule <ab-winner-rule>`, `How the winner of an A/B test is decided: open_rate or click_rate after ab_wait_hours, or manual. Default click_rate.`)
+  .option(`--ab-winner-rule <ab-winner-rule>`, `How the winner of an A/B test is decided: open_rate, click_rate or revenue (per delivery, as the campaigns ledger credits each variant; needs a campaign_ref) after ab_wait_hours, or manual. Default click_rate.`)
   .option(`--audience-id <audience-id>`, `The audiences app audience the mailing goes to.`)
   .option(`--campaign-ref <campaign-ref>`, `The campaign that claimed this mailing. Written by the campaigns app; filter \`?campaign_ref=\` to list a campaign mails.`)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
@@ -202,7 +224,7 @@ mailingsMailings
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId } = await promptForMissing(
+        const { name, abTestShare, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -216,6 +238,9 @@ mailingsMailings
             throw new Error("--data must be a JSON object");
           }
           Object.assign(_payload, body as RequestParams);
+        }
+        if (abTestShare !== undefined) {
+          _payload[`ab_test_share`] = abTestShare;
         }
         if (abWaitHours !== undefined) {
           _payload[`ab_wait_hours`] = abWaitHours;
@@ -405,8 +430,9 @@ mailingsMailings
 registerPromptSpecs(mailingsMailings.commands.at(-1)!, getSpecs, { method: "get" });
 const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
+  { key: "abTestShare", option: "--ab-test-share <ab-test-share>", name: "ab_test_share", description: "Percent of the audience each variant of an A/B test receives, 10 to 50. Default 20. A variant added without a share takes it; changing it moves every variant to it (refused with 400 `share_exceeded` when they would not fit into 100).", type: "integer", required: false },
   { key: "abWaitHours", option: "--ab-wait-hours <ab-wait-hours>", name: "ab_wait_hours", description: "Hours after the variants went out before the rule decides, 1 to 168. Default 4.", type: "integer", required: false },
-  { key: "abWinnerRule", option: "--ab-winner-rule <ab-winner-rule>", name: "ab_winner_rule", description: "How the winner of an A/B test is decided: open_rate or click_rate after ab_wait_hours, or manual. Default click_rate.", type: "string", required: false, enum: ["open_rate","click_rate","manual"] },
+  { key: "abWinnerRule", option: "--ab-winner-rule <ab-winner-rule>", name: "ab_winner_rule", description: "How the winner of an A/B test is decided: open_rate, click_rate or revenue (per delivery, as the campaigns ledger credits each variant; needs a campaign_ref) after ab_wait_hours, or manual. Default click_rate.", type: "string", required: false, enum: ["open_rate","click_rate","revenue","manual"] },
   { key: "audienceId", option: "--audience-id <audience-id>", name: "audience_id", description: "The audiences app audience the mailing goes to.", type: "string", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign that claimed this mailing. Written by the campaigns app; filter `?campaign_ref=` to list a campaign mails.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Three-letter currency code, e.g. EUR.", type: "string", required: false },
@@ -431,8 +457,9 @@ mailingsMailings
   .command(`update`)
   .description(`A draft (or a cancelled or failed mailing nobody received) changes freely. In every other state only \`name\`, \`campaign_ref\` and \`metadata\` change — the campaigns app claims a mailing in any state.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--ab-test-share <ab-test-share>`, `Percent of the audience each variant of an A/B test receives, 10 to 50. Default 20. A variant added without a share takes it; changing it moves every variant to it (refused with 400 \`share_exceeded\` when they would not fit into 100).`, parseInteger)
   .option(`--ab-wait-hours <ab-wait-hours>`, `Hours after the variants went out before the rule decides, 1 to 168. Default 4.`, parseInteger)
-  .option(`--ab-winner-rule <ab-winner-rule>`, `How the winner of an A/B test is decided: open_rate or click_rate after ab_wait_hours, or manual. Default click_rate.`)
+  .option(`--ab-winner-rule <ab-winner-rule>`, `How the winner of an A/B test is decided: open_rate, click_rate or revenue (per delivery, as the campaigns ledger credits each variant; needs a campaign_ref) after ab_wait_hours, or manual. Default click_rate.`)
   .option(`--audience-id <audience-id>`, `The audiences app audience the mailing goes to.`)
   .option(`--campaign-ref <campaign-ref>`, `The campaign that claimed this mailing. Written by the campaigns app; filter \`?campaign_ref=\` to list a campaign mails.`)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
@@ -460,7 +487,7 @@ mailingsMailings
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, name, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId } = await promptForMissing(
+        const { id, abTestShare, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, name, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -474,6 +501,9 @@ mailingsMailings
             throw new Error("--data must be a JSON object");
           }
           Object.assign(_payload, body as RequestParams);
+        }
+        if (abTestShare !== undefined) {
+          _payload[`ab_test_share`] = abTestShare;
         }
         if (abWaitHours !== undefined) {
           _payload[`ab_wait_hours`] = abWaitHours;
@@ -552,6 +582,75 @@ mailingsMailings
     ),
   );
 registerPromptSpecs(mailingsMailings.commands.at(-1)!, updateSpecs, { method: "put" });
+const abSplitSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
+  { key: "share", option: "--share <share>", name: "share", description: "The share per variant in percent; default the mailing's own.", type: "integer", required: false },
+];
+mailingsMailings
+  .command(`ab-split`)
+  .description(`The counts under the test-group slider: every variant at the given share (two when the mailing has none yet), how many contacts the test group and the rest reach, as one sentence and as two parts. Reads only; the share is saved on the mailing.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--share <share>`, `The share per variant in percent; default the mailing's own.`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, share } = await promptForMissing(
+          _options,
+          abSplitSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/mailings/mailings/{id}/ab-split`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (share !== undefined) {
+          _payload[`share`] = share;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(mailingsMailings.commands.at(-1)!, abSplitSpecs, { method: "get" });
+const abTestSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
+];
+mailingsMailings
+  .command(`ab-test`)
+  .description(`The rule as one sentence with how many contacts each variant and the rest reach, the split of test group and rest, the variants side by side with click rate, orders and revenue so far, and whether the difference can still be chance. Worded in the caller language.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          abTestSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/mailings/mailings/{id}/ab-test`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(mailingsMailings.commands.at(-1)!, abTestSpecs, { method: "get" });
 const archiveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
@@ -641,7 +740,7 @@ const checklistSpecs: PromptSpec[] = [
 ];
 mailingsMailings
   .command(`checklist`)
-  .description(`Every item with ok, severity (error or warning), state (ok, warning or error), its label and the problem as a sentence in the caller language (Accept-Language; German unless English is asked for), and where to put it right (action: route and label); errors first, then warnings: subject, preview text, sender, audience, subscription type, marketing template, footer address, unsubscribe link, links, image descriptions, voucher batch, send time, and the A/B variants when the mailing has any. \`ready\` is true when no error stands.`)
+  .description(`Every item with ok, severity (error or warning), state (ok, warning or error), its label and the problem as a sentence in the caller language (Accept-Language; German unless English is asked for), and where to put it right (action: route and label); errors first, then warnings: subject, preview text, sender, audience, subscription type, marketing template, footer address, unsubscribe link, links, image descriptions, voucher batch (only when there is something to check), send time (a warning while none is set), and the A/B variants when the mailing has any. \`ready\` is true when no error stands; \`summary\` counts what is done and open.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -710,6 +809,38 @@ mailingsMailings
     ),
   );
 registerPromptSpecs(mailingsMailings.commands.at(-1)!, duplicateSpecs, { method: "post" });
+const inboxSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
+];
+mailingsMailings
+  .command(`inbox`)
+  .description(`Sender name and address (the mailing's own or the default of the settings), subject and preview text as a mail client shows them before the mail is opened, and what is still missing.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          inboxSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/mailings/mailings/{id}/inbox`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(mailingsMailings.commands.at(-1)!, inboxSpecs, { method: "get" });
 const previewSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },

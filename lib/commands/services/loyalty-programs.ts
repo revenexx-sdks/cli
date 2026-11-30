@@ -168,11 +168,11 @@ loyaltyPrograms
   );
 registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
-  { key: "code", option: "--code <code>", name: "code", description: "The short identifier of the programme, unique per tenant, e.g. premium or club.", type: "string", required: true },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "`points` (points per order, rewards) or `turnover_bonus` (a yearly bonus agreement per company). Fixed once created.", type: "string", required: true, enum: ["points","turnover_bonus"] },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "What it is called, as `{ de, en }`. A bare string is taken for both.", type: "any", required: true },
   { key: "active", option: "--active <active>", name: "active", description: "Switched on. A switched-off row stays for its history and is not offered.", type: "boolean", required: false },
   { key: "autoEnroll", option: "--auto-enroll <auto-enroll>", name: "auto_enroll", description: "When on, a customer becomes a member with their first credited order (and a contact on registration), without being enrolled by hand.", type: "boolean", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "The short identifier of the programme, unique per tenant, e.g. premium or club.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "The currency thresholds and bonuses are stated in.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "What it is, in the merchant own words.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.", type: "string", required: false },
@@ -186,7 +186,6 @@ const createSpecs: PromptSpec[] = [
 loyaltyPrograms
   .command(`create`)
   .description(`Create a loyalty programme`)
-  .option(`--code <code>`, `The short identifier of the programme, unique per tenant, e.g. premium or club.`)
   .option(`--kind <kind>`, `\`points\` (points per order, rewards) or \`turnover_bonus\` (a yearly bonus agreement per company). Fixed once created.`)
   .option(`--labels <labels>`, `What it is called, as \`{ de, en }\`. A bare string is taken for both.`)
   .option(
@@ -201,6 +200,7 @@ loyaltyPrograms
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--code <code>`, `The short identifier of the programme, unique per tenant, e.g. premium or club.`)
   .option(`--currency <currency>`, `The currency thresholds and bonuses are stated in.`)
   .option(`--description <description>`, `What it is, in the merchant own words.`)
   .option(`--external-id <external-id>`, `The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.`)
@@ -213,7 +213,7 @@ loyaltyPrograms
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, kind, labels, active, autoEnroll, currency, description, externalId, externalRefs, holder, metadata, period, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { kind, labels, active, autoEnroll, code, currency, description, externalId, externalRefs, holder, metadata, period, sourceData, sourceSyncedAt } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -512,6 +512,38 @@ loyaltyPrograms
     ),
   );
 registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, updateSpecs, { method: "put" });
+const checklistSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/programs", hasLimit: true } },
+];
+loyaltyPrograms
+  .command(`checklist`)
+  .description(`"Startklar?": one item per thing a running programme needs — kind and participants, currency, an active tier, a threshold above the entry tier, a bonus percentage on every turnover tier, rewards for a points programme, members or enrolment by first order, the bonus year. \`state\` is \`ok\`, \`error\` (blocks the start), \`warning\` (does not block) or \`unknown\`; an unset value is never \`ok\`. Every gap carries one \`action\` \`{ label, route }\` to the form that fills it. Texts in the caller's language. The start route refuses with the same blocking items.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          checklistSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/loyalty/programs/{id}/checklist`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, checklistSpecs, { method: "get" });
 const figuresSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/programs", hasLimit: true } },
 ];
@@ -544,6 +576,63 @@ loyaltyPrograms
     ),
   );
 registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, figuresSpecs, { method: "get" });
+const nearNextTierSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/programs", hasLimit: true } },
+  { key: "period", option: "--period <period>", name: "period", description: "The calendar year whose orders are read, from 2000 to this year (default: this year). Ignored by a points programme measuring over the last twelve months or over all time.", type: "string", required: false },
+  { key: "gap", option: "--gap <gap>", name: "gap", description: "How far below the next tier counts as near. Default: within 20 % of its threshold.", type: "number", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200).", type: "integer", required: false },
+  { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0).", type: "integer", required: false },
+  { key: "order", option: "--order <order>", name: "order", description: "Sort by what is missing (`gap`, the default, closest first) or by the figure; `.asc` or `.desc`.", type: "string", required: false, enum: ["gap","gap.asc","gap.desc","figure","figure.asc","figure.desc"] },
+];
+loyaltyPrograms
+  .command(`near-next-tier`)
+  .description(`The same reading as the preview, as rows: every holder whose distance to the next tier is within the gap, closest first (\`order=gap.asc\`, the default); \`order=figure.desc\` puts the biggest first. The source an audience reads for "just below the next tier" — the company or the person, its figure, the next tier and what is missing.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--period <period>`, `The calendar year whose orders are read, from 2000 to this year (default: this year). Ignored by a points programme measuring over the last twelve months or over all time.`)
+  .option(`--gap <gap>`, `How far below the next tier counts as near. Default: within 20 % of its threshold.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
+  .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
+  .option(`--order <order>`, `Sort by what is missing (\`gap\`, the default, closest first) or by the figure; \`.asc\` or \`.desc\`.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, period, gap, limit, offset, order } = await promptForMissing(
+          _options,
+          nearNextTierSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/loyalty/programs/{id}/near-next-tier`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (period !== undefined) {
+          _payload[`period`] = period;
+        }
+        if (gap !== undefined) {
+          _payload[`gap`] = gap;
+        }
+        if (limit !== undefined) {
+          _payload[`limit`] = limit;
+        }
+        if (offset !== undefined) {
+          _payload[`offset`] = offset;
+        }
+        if (order !== undefined) {
+          _payload[`order`] = order;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, nearNextTierSpecs, { method: "get" });
 const openPeriodSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/programs", hasLimit: true } },
   { key: "period", option: "--period <period>", name: "period", description: "The calendar year, e.g. 2027.", type: "string", required: false },
@@ -588,6 +677,48 @@ loyaltyPrograms
     ),
   );
 registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, openPeriodSpecs, { method: "post" });
+const previewSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/programs", hasLimit: true } },
+  { key: "period", option: "--period <period>", name: "period", description: "The calendar year whose orders are read, from 2000 to this year (default: this year, up to today). A points programme measuring over the last twelve months or over all time reads that instead and ignores it.", type: "string", required: false },
+  { key: "gap", option: "--gap <gap>", name: "gap", description: "How far below the next tier counts as near, in the programme's unit (money or points). Default: within 20 % of the next tier's threshold.", type: "number", required: false },
+];
+loyaltyPrograms
+  .command(`preview`)
+  .description(`Reads the shop's credited orders of the programme's window from the orders app — one calendar year, or for a points programme measuring over the last twelve months or over all time that window — adds them up per holder (the company of a company programme, the person of a person programme) and puts every holder against the tier ladder with the arithmetic the running programme uses. Turnover counts for a turnover bonus, points (per order: net turnover × the tenant's points rate, floored, no multipliers) for a points programme; an order with no net turnover counts for nothing, and every completed return takes back its share of its order. A tier measured against last year takes each company's base as an agreement opened today would: last year's closed agreement, else last year's completed orders; a company without any reaches only the entry tier. Answers in the caller's language: \`tiers\` as bar rows (holders per tier, the threshold and what customers get in \`sub\`), \`summary\` as label → sentence pairs (the programme explained in customer language, the basis, the expected cost, the holders just below the next tier). Writes nothing — no membership, no agreement. \`basis.partial\` says the read stopped at its page cap and the figures are a lower bound.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--period <period>`, `The calendar year whose orders are read, from 2000 to this year (default: this year, up to today). A points programme measuring over the last twelve months or over all time reads that instead and ignores it.`)
+  .option(`--gap <gap>`, `How far below the next tier counts as near, in the programme's unit (money or points). Default: within 20 % of the next tier's threshold.`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, period, gap } = await promptForMissing(
+          _options,
+          previewSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/loyalty/programs/{id}/preview`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (period !== undefined) {
+          _payload[`period`] = period;
+        }
+        if (gap !== undefined) {
+          _payload[`gap`] = gap;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, previewSpecs, { method: "get" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/programs", hasLimit: true } },
 ];
@@ -620,3 +751,90 @@ loyaltyPrograms
     ),
   );
 registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, restoreSpecs, { method: "post" });
+const startSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/programs", hasLimit: true } },
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+];
+loyaltyPrograms
+  .command(`start`)
+  .description(`Switches the programme on and says in words what happens now (members collect from now on; a turnover bonus needs its year opened). Refused while the checklist has a blocking item. Starting a running programme changes nothing and says so.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { id, body } = await promptForMissing(
+          _options,
+          startSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/loyalty/programs/{id}/start`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, startSpecs, { method: "post" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; its month is the month the points are counted for (default: this month).", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; not used.", type: "string", required: false },
+];
+loyaltyPrograms
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: the programmes switched on and outside the trash, their active members and — where a points programme exists — the points earned this month (orders and awards) as KPIs; yearly bonuses calculated and waiting for approval as something that needs attention. Reads only; not cut by market. Plain strings in the language of \`lang\` or Accept-Language (de unless en).`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; its month is the month the points are counted for (default: this month).`)
+  .option(`--to <to>`, `End of the start page's window; not used.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/loyalty/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(loyaltyPrograms.commands.at(-1)!, summarySpecs, { method: "get" });

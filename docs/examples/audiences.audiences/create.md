@@ -1,4 +1,3 @@
 ```bash
-revenexx audiences-audiences create \
-    --code ''
+revenexx audiences-audiences create
 ```

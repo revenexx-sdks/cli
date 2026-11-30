@@ -35,6 +35,7 @@ const listSpecs: PromptSpec[] = [
   { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", description: "Keep only rows whose `campaign_id` equals this.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Keep only rows whose `kind` equals this.", type: "string", required: false },
   { key: "ref", option: "--ref <ref>", name: "ref", description: "Keep only rows whose `ref` equals this.", type: "string", required: false },
+  { key: "variantId", option: "--variant-id <variant-id>", name: "variant_id", description: "Keep only rows whose `variant_id` equals this.", type: "string", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "Keep only rows whose `contact_id` equals this.", type: "string", required: false },
   { key: "sessionKey", option: "--session-key <session-key>", name: "session_key", description: "Keep only rows whose `session_key` equals this.", type: "string", required: false },
   { key: "orderId", option: "--order-id <order-id>", name: "order_id", description: "Keep only rows whose `order_id` equals this.", type: "string", required: false },
@@ -52,6 +53,7 @@ campaignsTouches
   .option(`--campaign-id <campaign-id>`, `Keep only rows whose \`campaign_id\` equals this.`)
   .option(`--kind <kind>`, `Keep only rows whose \`kind\` equals this.`)
   .option(`--ref <ref>`, `Keep only rows whose \`ref\` equals this.`)
+  .option(`--variant-id <variant-id>`, `Keep only rows whose \`variant_id\` equals this.`)
   .option(`--contact-id <contact-id>`, `Keep only rows whose \`contact_id\` equals this.`)
   .option(`--session-key <session-key>`, `Keep only rows whose \`session_key\` equals this.`)
   .option(`--order-id <order-id>`, `Keep only rows whose \`order_id\` equals this.`)
@@ -65,7 +67,7 @@ campaignsTouches
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, touchKey, campaignId, kind, ref, contactId, sessionKey, orderId, market, filter } = await promptForMissing(
+        const { limit, offset, order, id, touchKey, campaignId, kind, ref, variantId, contactId, sessionKey, orderId, market, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -96,6 +98,9 @@ campaignsTouches
         }
         if (ref !== undefined) {
           _payload[`ref`] = ref;
+        }
+        if (variantId !== undefined) {
+          _payload[`variant_id`] = variantId;
         }
         if (contactId !== undefined) {
           _payload[`contact_id`] = contactId;

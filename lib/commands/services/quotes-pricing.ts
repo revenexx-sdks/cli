@@ -332,25 +332,29 @@ const itemSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The quote.", type: "string", required: true },
   { key: "itemId", option: "--item-id <item-id>", name: "item_id", description: "The position.", type: "string", required: true },
   { key: "discountPercent", option: "--discount-percent <discount-percent>", name: "discount_percent", description: "The discount on the list price, in percent. Sets the negotiated price to the list price less this share; ignored when `quoted_price` is sent too. `null` clears both.", type: "number", required: false },
+  { key: "effectiveDiscountPercent", option: "--effective-discount-percent <effective-discount-percent>", name: "effective_discount_percent", description: "The same as `discount_percent`, under the name of the discount the position counts at; ignored when `discount_percent` is sent too.", type: "number", required: false },
   { key: "leadTimeDays", option: "--lead-time-days <lead-time-days>", name: "lead_time_days", description: "Quoted delivery time in days.", type: "integer", required: false },
   { key: "priceReason", option: "--price-reason <price-reason>", name: "price_reason", description: "Why that price.", type: "string", required: false, enum: ["volume","competition","relationship","clearance","cost_change","other"] },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "How many units the position is for.", type: "number", required: false },
   { key: "quotedPrice", option: "--quoted-price <quoted-price>", name: "quoted_price", description: "The negotiated price per unit, net. `null` falls back to the list price.", type: "number", required: false },
+  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The same as `quoted_price`, under the name of the price the position counts at; ignored when `quoted_price` is sent too.", type: "number", required: false },
 ];
 quotesPricing
   .command(`item`)
-  .description(`The desk calculating line by line. Sets the quantity, the negotiated price (or the discount on the list price, which moves it), its reason and the lead time of one position, re-totals the line and the quote, and tells nobody: no event, no trail entry, no status change. Allowed while the quote is \`requested\`, \`in_review\` or \`quoted\`; the buyer learns of it when the quote is sent through \`POST /quotes/quotes/{id}/price\`. A key left out keeps what it has; \`null\` clears it, and a position without a negotiated price counts at its list price.`)
+  .description(`The desk calculating line by line. Sets the quantity, the negotiated price (or the discount on the list price, which moves it), its reason and the lead time of one position, re-totals the line and the quote, and tells nobody: no event, no trail entry, no status change. Allowed while the quote is \`requested\` or \`in_review\`; the buyer learns of it when the quote is sent through \`POST /quotes/quotes/{id}/price\`. A sent quote keeps the figures the buyer holds: it is priced again through that route, which leaves a revision. A key left out keeps what it has; \`null\` clears it, and a position without a negotiated price counts at its list price.`)
   .option(`--id <id>`, `The quote.`)
   .option(`--item-id <item-id>`, `The position.`)
   .option(`--discount-percent <discount-percent>`, `The discount on the list price, in percent. Sets the negotiated price to the list price less this share; ignored when \`quoted_price\` is sent too. \`null\` clears both.`, parseInteger)
+  .option(`--effective-discount-percent <effective-discount-percent>`, `The same as \`discount_percent\`, under the name of the discount the position counts at; ignored when \`discount_percent\` is sent too.`, parseInteger)
   .option(`--lead-time-days <lead-time-days>`, `Quoted delivery time in days.`, parseInteger)
   .option(`--price-reason <price-reason>`, `Why that price.`)
   .option(`--quantity <quantity>`, `How many units the position is for.`, parseInteger)
   .option(`--quoted-price <quoted-price>`, `The negotiated price per unit, net. \`null\` falls back to the list price.`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The same as \`quoted_price\`, under the name of the price the position counts at; ignored when \`quoted_price\` is sent too.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, itemId, discountPercent, leadTimeDays, priceReason, quantity, quotedPrice } = await promptForMissing(
+        const { id, itemId, discountPercent, effectiveDiscountPercent, leadTimeDays, priceReason, quantity, quotedPrice, unitPrice } = await promptForMissing(
           _options,
           itemSpecs,
           _command,
@@ -368,6 +372,9 @@ quotesPricing
         if (discountPercent !== undefined) {
           _payload[`discount_percent`] = discountPercent;
         }
+        if (effectiveDiscountPercent !== undefined) {
+          _payload[`effective_discount_percent`] = effectiveDiscountPercent;
+        }
         if (leadTimeDays !== undefined) {
           _payload[`lead_time_days`] = leadTimeDays;
         }
@@ -379,6 +386,9 @@ quotesPricing
         }
         if (quotedPrice !== undefined) {
           _payload[`quoted_price`] = quotedPrice;
+        }
+        if (unitPrice !== undefined) {
+          _payload[`unit_price`] = unitPrice;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -497,7 +507,7 @@ const reviewSpecs: PromptSpec[] = [
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
   { key: "orderId", option: "--order-id <order-id>", name: "order_id", description: "The order, as the orders app knows it.", type: "string", required: false },
   { key: "orderNumber", option: "--order-number <order-number>", name: "order_number", description: "The order number, copied for display.", type: "string", required: false },
-  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company of the order, as customers knows it.", type: "string", required: false },
+  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company the review speaks for: the company of the order when the order is the contact's own, else the contact's company, as customers knows it.", type: "string", required: false },
   { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "The products of the order the link asks to review.", type: "any", required: false },
   { key: "reviewedCount", option: "--reviewed-count <reviewed-count>", name: "reviewed_count", description: "How many of the products are reviewed.", type: "integer", required: false },
   { key: "state", option: "--state <state>", name: "state", description: "`issued` (open), `used` (every product reviewed) or `expired`.", type: "string", required: false, enum: ["issued","used","expired"] },
@@ -520,7 +530,7 @@ quotesPricing
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--order-id <order-id>`, `The order, as the orders app knows it.`)
   .option(`--order-number <order-number>`, `The order number, copied for display.`)
-  .option(`--organization-id <organization-id>`, `The company of the order, as customers knows it.`)
+  .option(`--organization-id <organization-id>`, `The company the review speaks for: the company of the order when the order is the contact's own, else the contact's company, as customers knows it.`)
   .option(`--product-ids <product-ids>`, `The products of the order the link asks to review.`)
   .option(`--reviewed-count <reviewed-count>`, `How many of the products are reviewed.`, parseInteger)
   .option(`--state <state>`, `\`issued\` (open), \`used\` (every product reviewed) or \`expired\`.`)

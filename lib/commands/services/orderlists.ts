@@ -209,6 +209,46 @@ orderlists
     ),
   );
 registerPromptSpecs(orderlists.commands.at(-1)!, createSpecs, { method: "post" });
+const backfillOwnerNamesSpecs: PromptSpec[] = [
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Lists to read in this call.", type: "integer", required: false, default: "200" },
+  { key: "offset", option: "--offset <offset>", name: "offset", description: "Where to start in creation order — the previous call's `next_offset`.", type: "integer", required: false, default: "0" },
+];
+orderlists
+  .command(`backfill-owner-names`)
+  .description(`Lists created before 4.1.0 may carry the owner's e-mail address as \`owner_name\`, which every list and detail screen shows as the owner. This walks the tenant's lists one page per call, in creation order, and renames a list to its owner's first and last name when its stored name is exactly that contact's address (trimmed, case-insensitive) and the customers app (customers.contacts.get, once per owner per call) knows a name. Any other name is left alone, an \`@\` in it included; a contact without a name keeps the address; an owner the customers app cannot answer for is counted in \`failed\` and left for the next run. Renaming a row does not move it in the walk, so call again with \`next_offset\` until it is null; a second pass renames nothing. Back office only: a call with an acting contact is a 403. Only \`owner_name\` is written.`)
+  .option(`--limit <limit>`, `Lists to read in this call.`, parseInteger)
+  .option(`--offset <offset>`, `Where to start in creation order — the previous call's \`next_offset\`.`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { limit, offset } = await promptForMissing(
+          _options,
+          backfillOwnerNamesSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/orderlists/backfill-owner-names`;
+        const _payload: RequestParams = {};
+        if (limit !== undefined) {
+          _payload[`limit`] = limit;
+        }
+        if (offset !== undefined) {
+          _payload[`offset`] = offset;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(orderlists.commands.at(-1)!, backfillOwnerNamesSpecs, { method: "post" });
 orderlists
   .command(`defaults`)
   .description(`Seeds the two kinds a fresh tenant starts with — \`shopping\` and \`label\` — and gives \`shopping\` the default flag. Idempotent by code: \`created\` names the kinds this call wrote, \`existing\` the ones that were already there and were left exactly as the tenant keeps them, renamed, retoned and reordered included. On a settled tenant \`created\` is empty. It is rarely the call you need — the \`app.installed\` event runs the same seed, and the first read of GET /orderlists/kinds on an empty table seeds before it answers. It never removes a kind and never restores one a merchant deleted.`)
@@ -897,12 +937,128 @@ orderlists
     ),
   );
 registerPromptSpecs(orderlists.commands.at(-1)!, kindsMakeDefaultSpecs, { method: "post" });
+const preferencesGetSpecs: PromptSpec[] = [
+  { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The contact whose switch this is. An acting contact may name only themselves.", type: "string", required: true },
+];
+orderlists
+  .command(`preferences-get`)
+  .description(`Whether this contact wants the daily mail naming the products on their order lists that went on promotion. A contact who never set it has it off: nobody is enrolled by default. An acting contact (a storefront buyer) reaches only their own switch; another contact's answers 404. The mail also needs the tenant's own switch (\`promotion_alerts_enabled\`) and a confirmed marketing subscription, asked when it is sent.`)
+  .option(`--contact-id <contact-id>`, `The contact whose switch this is. An acting contact may name only themselves.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { contactId } = await promptForMissing(
+          _options,
+          preferencesGetSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/orderlists/preferences/{contact_id}`.replace(`{contact_id}`, contactId);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(orderlists.commands.at(-1)!, preferencesGetSpecs, { method: "get" });
+const preferencesUpdateSpecs: PromptSpec[] = [
+  { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The contact whose switch this is. An acting contact may name only themselves.", type: "string", required: true },
+  { key: "promotionAlerts", option: "--promotion-alerts <promotion-alerts>", name: "promotion_alerts", description: "True to get the daily mail about products on my lists that went on promotion, false to stop it.", type: "boolean", required: true },
+];
+orderlists
+  .command(`preferences-update`)
+  .description(`The buyer's own consent to the promotion notice, set from their account. On, the daily notice may mail them about products on their own order lists that went on promotion; off, it never does. Setting the value it already has changes nothing and keeps \`promotion_alerts_changed_at\`. An acting contact reaches only their own switch; the back office may set anyone's.`)
+  .option(`--contact-id <contact-id>`, `The contact whose switch this is. An acting contact may name only themselves.`)
+  .option(`--promotion-alerts <promotion-alerts>`, `True to get the daily mail about products on my lists that went on promotion, false to stop it.`, parseBool)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { contactId, promotionAlerts } = await promptForMissing(
+          _options,
+          preferencesUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/orderlists/preferences/{contact_id}`.replace(`{contact_id}`, contactId);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (promotionAlerts !== undefined) {
+          _payload[`promotion_alerts`] = promotionAlerts;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(orderlists.commands.at(-1)!, preferencesUpdateSpecs, { method: "put" });
+const promotionDigestRunSpecs: PromptSpec[] = [
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+];
+orderlists
+  .command(`promotion-digest-run`)
+  .description(`What the \`promotion-digest\` schedule does every morning at 06:00 UTC, started by hand from the back office. The promotions recorded since the last notice (from the promotions app's \`promotion.updated\` event, for promotions that run and that every shopper can get, decided only once promotions has synced them) are matched against the positions on every list, and promotions is asked again right before sending (promotions.evaluation.products); what it no longer runs for the product is withdrawn. Each list owner who switched the notice on gets one marketing mail through the mail service, under the tenant's \`promotion_alert_template\` or, left empty, the notice the app ships (template \`orderlists-promotion-alert\`, German and English, declared in the manifest's \`messages\`), only when marketing-consents allows a send of \`promotion_alert_subscription_type\` to them now. A buyer gets at most one notice a day and each product of a promotion once; a second run the same day mails nobody twice. A promotion that ended before the run is not mailed. Without the tenant's switch nothing happens. A buyer whose mail could not be handed over (another app unreachable), a wrong subscription type or template setting (or the shipped notice not yet in the tenant's templates), and a run that ran out of time (\`complete: false\`) keep the products for the next run. Back office only: a call with an acting contact is a 403.`)
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { body } = await promptForMissing(
+          _options,
+          promotionDigestRunSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/orderlists/promotion-digest`;
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(orderlists.commands.at(-1)!, promotionDigestRunSpecs, { method: "post" });
 const vocabulariesListSpecs: PromptSpec[] = [
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 orderlists
   .command(`vocabularies-list`)
-  .description(`Discovery for the vocabulary routes, and nothing more: every enum this app publishes, each as a name plus the words a person reads for it — its title and its description — and never the values, which are one call further down at GET /orderlists/vocabularies/{name}. It exists so that a client holding a qualified pair like 'orderlists.kinds' can build that URL from the pair alone and keep no copy of an enum of its own. Names: kinds. The split is deliberate rather than an economy: the set of NAMES is fixed by a release of this app, so a client may cache this answer for as long as it caches the contract, while the values under 'kinds' are the tenant's own rows and change without a release — which is why this route says nothing about them and why a UI building a select must make the second call rather than read the values off here. Title and description come back either as a plain string or as a locale map keyed by language tag, so a client reads the tag it wants and falls back to \`en\` — the same shape every localized field in this app carries.`)
+  .description(`Discovery for the vocabulary routes, and nothing more: every enum this app publishes, each as a name plus the words a person reads for it — its title and its description — and never the values, which are one call further down at GET /orderlists/vocabularies/{name}. It exists so that a client holding a qualified pair like 'orderlists.kinds' can build that URL from the pair alone and keep no copy of an enum of its own. Names: digest-statuses, kinds. The split is deliberate rather than an economy: the set of NAMES is fixed by a release of this app, so a client may cache this answer for as long as it caches the contract, while the values under 'kinds' are the tenant's own rows and change without a release — which is why this route says nothing about them and why a UI building a select must make the second call rather than read the values off here. Title and description come back either as a plain string or as a locale map keyed by language tag, so a client reads the tag it wants and falls back to \`en\` — the same shape every localized field in this app carries.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -942,11 +1098,11 @@ orderlists
   );
 registerPromptSpecs(orderlists.commands.at(-1)!, vocabulariesListSpecs, { method: "get" });
 const vocabulariesGetSpecs: PromptSpec[] = [
-  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary name — the part after the dot in the qualified id.", type: "string", required: true, enum: ["kinds"], resource: { listPath: "/orderlists/vocabularies", hasLimit: false } },
+  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary name — the part after the dot in the qualified id.", type: "string", required: true, enum: ["digest-statuses","kinds"], resource: { listPath: "/orderlists/vocabularies", hasLimit: false } },
 ];
 orderlists
   .command(`vocabularies-get`)
-  .description(`One named enum with every value it permits, and enough about each value to render it without a second source: the \`key\` the database stores and enforces, the title and the description a person reads, and the semantic badge \`tone\` a UI colours it with — which is why no client needs a colour map of its own, and why the Cockpit's hand-kept one could go. A value that names no tone of its own inherits the vocabulary's \`default_tone\`, so the field is never empty. 'kinds' is table-backed: the tenant's own rows ARE the value set, so a value they added appears here without a release of this app, and each value carries its \`labels\`, \`descriptions\` and the \`is_default\` flag besides. Values come back in \`position\` order, which is the order a select should offer. 'closed' says the set is exhaustive at this moment, so a value outside it is stale data rather than a missing label — what changed with the move to a table is WHO may extend it, not whether the set is closed. \`source\` says which: 'schema' where a CHECK constraint owns the values, 'table' where the tenant's rows do. Names: kinds.`)
+  .description(`One named enum with every value it permits, and enough about each value to render it without a second source: the \`key\` the database stores and enforces, the title and the description a person reads, and the semantic badge \`tone\` a UI colours it with — which is why no client needs a colour map of its own, and why the Cockpit's hand-kept one could go. A value that names no tone of its own inherits the vocabulary's \`default_tone\`, so the field is never empty. 'kinds' is table-backed: the tenant's own rows ARE the value set, so a value they added appears here without a release of this app, and each value carries its \`labels\`, \`descriptions\` and the \`is_default\` flag besides. Values come back in \`position\` order, which is the order a select should offer. 'closed' says the set is exhaustive at this moment, so a value outside it is stale data rather than a missing label — what changed with the move to a table is WHO may extend it, not whether the set is closed. \`source\` says which: 'schema' where a CHECK constraint owns the values, 'table' where the tenant's rows do. Names: digest-statuses, kinds.`)
   .option(`--name <name>`, `The vocabulary name — the part after the dot in the qualified id.`)
   .action(
     actionRunner(

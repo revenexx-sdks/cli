@@ -58,6 +58,51 @@ adsSpend
     ),
   );
 registerPromptSpecs(adsSpend.commands.at(-1)!, figuresSpecs, { method: "get" });
+const campaignsSpecs: PromptSpec[] = [
+  { key: "campaignIds", option: "--campaign-ids <campaign-ids>", name: "campaign_ids", description: "Comma-separated campaign ids, at most 100.", type: "string", required: true },
+  { key: "from", option: "--from <from>", name: "from", description: "First day counted (inclusive).", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "Last day counted (inclusive).", type: "string", required: false },
+];
+adsSpend
+  .command(`campaigns`)
+  .description(`The same figures for up to 100 campaigns at once, for a list: one item per requested id in request order, zeros when a campaign has no spend. Reads only.`)
+  .option(`--campaign-ids <campaign-ids>`, `Comma-separated campaign ids, at most 100.`)
+  .option(`--from <from>`, `First day counted (inclusive).`)
+  .option(`--to <to>`, `Last day counted (inclusive).`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { campaignIds, from, to } = await promptForMissing(
+          _options,
+          campaignsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/ads/campaigns/spend`;
+        const _payload: RequestParams = {};
+        if (campaignIds !== undefined) {
+          _payload[`campaign_ids`] = campaignIds;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(adsSpend.commands.at(-1)!, campaignsSpecs, { method: "get" });
 const roasSpecs: PromptSpec[] = [
   { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", description: "The campaign.", type: "string", required: true },
   { key: "model", option: "--model <model>", name: "model", description: "Default last_touch.", type: "string", required: false, enum: ["first_touch","last_touch"] },
@@ -95,6 +140,48 @@ adsSpend
     ),
   );
 registerPromptSpecs(adsSpend.commands.at(-1)!, roasSpecs, { method: "get" });
+const campaignSpecs: PromptSpec[] = [
+  { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", description: "The campaign.", type: "string", required: true },
+  { key: "from", option: "--from <from>", name: "from", description: "First day counted (inclusive).", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "Last day counted (inclusive).", type: "string", required: false },
+];
+adsSpend
+  .command(`campaign`)
+  .description(`The ad channel of a campaign: imported spend, impressions and clicks per platform and currency, largest first, with the days still waiting to be booked; totals in the currency with the most spend; and whether any ad account is connected. Reads only, never calls campaigns. An unknown campaign answers zeros.`)
+  .option(`--campaign-id <campaign-id>`, `The campaign.`)
+  .option(`--from <from>`, `First day counted (inclusive).`)
+  .option(`--to <to>`, `Last day counted (inclusive).`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { campaignId, from, to } = await promptForMissing(
+          _options,
+          campaignSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/ads/campaigns/{campaign_id}/spend`.replace(`{campaign_id}`, campaignId);
+        const _payload: RequestParams = {};
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(adsSpend.commands.at(-1)!, campaignSpecs, { method: "get" });
 const listSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200).", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0).", type: "integer", required: false },
@@ -288,3 +375,48 @@ adsSpend
     ),
   );
 registerPromptSpecs(adsSpend.commands.at(-1)!, getSpecs, { method: "get" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; its month is the month the spend is summed for (default: this month).", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; not used.", type: "string", required: false },
+];
+adsSpend
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: the ad campaigns with spend in the month and that spend (money in the currency with the most spend days — amounts in different currencies are never compared — other currencies named in \`sub\`; a month without spend takes the currency most ad accounts bill in, and with no account the figure is a plain 0) as KPIs; ad accounts outside the trash reporting a connection error, and ad campaigns whose spend (above 0) waits for a campaign mapping, as something that needs attention. Spend is as fresh as the last daily import. Reads only. Plain strings in the language of \`lang\` or Accept-Language (de unless en).`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; its month is the month the spend is summed for (default: this month).`)
+  .option(`--to <to>`, `End of the start page's window; not used.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/ads/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(adsSpend.commands.at(-1)!, summarySpecs, { method: "get" });

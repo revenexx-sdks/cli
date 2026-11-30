@@ -113,6 +113,14 @@ Publish the source language of live pages
 revenexx pages pages-publish-source-translations
 ```
 
+## pages-trash-empty
+
+Empty the page trash
+
+```bash
+revenexx pages pages-trash-empty
+```
+
 ## pages-delete
 
 Soft-delete a page
@@ -146,6 +154,15 @@ Duplicate a page
 
 ```bash
 revenexx pages pages-duplicate \
+    --id ''
+```
+
+## pages-purge
+
+Delete a page in the trash for good
+
+```bash
+revenexx pages pages-purge \
     --id ''
 ```
 

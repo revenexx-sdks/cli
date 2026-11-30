@@ -20,7 +20,7 @@ import {
 export const mailingsVariants = new Command("mailings-variants")
   .description(
     commandDescriptions["mailingsVariants"] ??
-      `The A/B test of a mailing: two to five variants of subject, preview text or template, each sent to its share of the audience; the rest receives the winner by open rate, click rate or a pick by hand.`,
+      `The A/B test of a mailing: two to five variants of subject, preview text or template, each sent to its share of the audience; the rest receives the winner by open rate, click rate, revenue or a pick by hand.`,
   )
   .configureHelp({
     ...hiddenAliasHelp,
@@ -106,7 +106,7 @@ const createSpecs: PromptSpec[] = [
   { key: "label", option: "--label <label>", name: "label", description: "What the variant is called, e.g. A. Empty on create: the next free letter.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Its place among the variants; on a tie the first wins.", type: "integer", required: false },
   { key: "previewText", option: "--preview-text <preview-text>", name: "preview_text", description: "Its preview text. Empty: the mailing preview text.", type: "string", required: false },
-  { key: "share", option: "--share <share>", name: "share", description: "Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: 20, or what is left.", type: "integer", required: false },
+  { key: "share", option: "--share <share>", name: "share", description: "Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: the mailing `ab_test_share` (20 by default), or what is left.", type: "integer", required: false },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "Its subject line. Empty: the mailing subject.", type: "string", required: false },
   { key: "templateKey", option: "--template-key <template-key>", name: "template_key", description: "Its marketing template. Empty: the mailing template.", type: "string", required: false },
 ];
@@ -117,7 +117,7 @@ mailingsVariants
   .option(`--label <label>`, `What the variant is called, e.g. A. Empty on create: the next free letter.`)
   .option(`--position <position>`, `Its place among the variants; on a tie the first wins.`, parseInteger)
   .option(`--preview-text <preview-text>`, `Its preview text. Empty: the mailing preview text.`)
-  .option(`--share <share>`, `Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: 20, or what is left.`, parseInteger)
+  .option(`--share <share>`, `Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: the mailing \`ab_test_share\` (20 by default), or what is left.`, parseInteger)
   .option(`--subject <subject>`, `Its subject line. Empty: the mailing subject.`)
   .option(`--template-key <template-key>`, `Its marketing template. Empty: the mailing template.`)
   .action(
@@ -243,7 +243,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "label", option: "--label <label>", name: "label", description: "What the variant is called, e.g. A. Empty on create: the next free letter.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Its place among the variants; on a tie the first wins.", type: "integer", required: false },
   { key: "previewText", option: "--preview-text <preview-text>", name: "preview_text", description: "Its preview text. Empty: the mailing preview text.", type: "string", required: false },
-  { key: "share", option: "--share <share>", name: "share", description: "Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: 20, or what is left.", type: "integer", required: false },
+  { key: "share", option: "--share <share>", name: "share", description: "Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: the mailing `ab_test_share` (20 by default), or what is left.", type: "integer", required: false },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "Its subject line. Empty: the mailing subject.", type: "string", required: false },
   { key: "templateKey", option: "--template-key <template-key>", name: "template_key", description: "Its marketing template. Empty: the mailing template.", type: "string", required: false },
 ];
@@ -254,7 +254,7 @@ mailingsVariants
   .option(`--label <label>`, `What the variant is called, e.g. A. Empty on create: the next free letter.`)
   .option(`--position <position>`, `Its place among the variants; on a tie the first wins.`, parseInteger)
   .option(`--preview-text <preview-text>`, `Its preview text. Empty: the mailing preview text.`)
-  .option(`--share <share>`, `Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: 20, or what is left.`, parseInteger)
+  .option(`--share <share>`, `Percent of the audience that receives this variant, 1 to 100; all variants together at most 100. Omitted on create: the mailing \`ab_test_share\` (20 by default), or what is left.`, parseInteger)
   .option(`--subject <subject>`, `Its subject line. Empty: the mailing subject.`)
   .option(`--template-key <template-key>`, `Its marketing template. Empty: the mailing template.`)
   .action(

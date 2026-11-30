@@ -19,6 +19,14 @@ revenexx orderlists create \
     --owner-name 'Jamie Rivera'
 ```
 
+## backfill-owner-names
+
+Backfill owner names stored as addresses
+
+```bash
+revenexx orderlists backfill-owner-names
+```
+
 ## defaults
 
 Seed the tenant list kinds
@@ -110,6 +118,34 @@ revenexx orderlists kinds-make-default \
     --body '{ "key": "value" }'
 ```
 
+## preferences-get
+
+Read a buyer's promotion notice switch
+
+```bash
+revenexx orderlists preferences-get \
+    --contact-id ''
+```
+
+## preferences-update
+
+Switch a buyer's promotion notice on or off
+
+```bash
+revenexx orderlists preferences-update \
+    --contact-id '' \
+    --promotion-alerts true
+```
+
+## promotion-digest-run
+
+Send today's promotion notice now
+
+```bash
+revenexx orderlists promotion-digest-run \
+    --body '{ "key": "value" }'
+```
+
 ## vocabularies-list
 
 List vocabularies
@@ -124,7 +160,7 @@ Read one vocabulary
 
 ```bash
 revenexx orderlists vocabularies-get \
-    --name kinds
+    --name digest-statuses
 ```
 
 ## delete

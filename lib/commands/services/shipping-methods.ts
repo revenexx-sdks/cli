@@ -560,7 +560,7 @@ const tiersListSpecs: PromptSpec[] = [
 ];
 shippingMethods
   .command(`tiers-list`)
-  .description(`The rate matrix of one method — every \`from_value\` threshold with the price charged at or above it — lowest threshold first. Filterable by \`?from_value=\` — the unique index is (tenant_id, method_id, from_value), so that addresses one row of the matrix by the threshold it prices rather than by an id a bulk replace has already discarded. The applied filters are echoed in \`filter\`, which always carries the \`method_id\` taken from the path.`)
+  .description(`The rate matrix of one method — every \`from_value\` threshold with the price charged at or above it. Like every list here it is sorted only when asked: send \`order=from_value.asc\` for the lowest threshold first; without \`order\` the rows come in no promised order. Filterable by \`?from_value=\` — the unique index is (tenant_id, method_id, from_value), so that addresses one row of the matrix by the threshold it prices rather than by an id a bulk replace has already discarded. The applied filters are echoed in \`filter\`, which always carries the \`method_id\` taken from the path.`)
   .alias("shipping-tiers-list")
   .option(`--method-id <method-id>`, `The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200). A value outside the range is clamped rather than refused, and \`page.limit\` echoes what was applied.`, parseInteger)

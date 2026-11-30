@@ -111,7 +111,7 @@ registerPromptSpecs(consentManagerPolicy.commands.at(-1)!, bannerUpdateSpecs, { 
 const bannerUpdateByIdSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The banner draft.", type: "string", required: true, resource: { listPath: "/consent-manager/banner", hasLimit: false } },
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
-  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Ignored — the path names the row.", type: "string", required: false },
+  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "imprintUrl", option: "--imprint-url <imprint-url>", name: "imprint_url", description: "The shop's imprint, linked from the first layer.", type: "string", required: false },
   { key: "layout", option: "--layout <layout>", name: "layout", description: "The layout this draft asks for — box, bar or modal — or null to follow the `banner_layout` setting.", type: "string", required: false, enum: ["box","bar","modal"] },
   { key: "market", option: "--market <market>", name: "market", description: "The draft's market as stored. Another market is refused with 422 `market_immutable`.", type: "string", required: false },
@@ -125,7 +125,7 @@ consentManagerPolicy
   .alias("consent-manager-banner-update-by-id")
   .option(`--id <id>`, `The banner draft.`)
   .option(`--created-at <created-at>`, `As a form echoes it. Ignored — server-set.`)
-  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Ignored — the path names the row.`)
+  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 \`store_owned_field\`.`)
   .option(`--imprint-url <imprint-url>`, `The shop's imprint, linked from the first layer.`)
   .option(`--layout <layout>`, `The layout this draft asks for — box, bar or modal — or null to follow the \`banner_layout\` setting.`)
   .option(`--market <market>`, `The draft's market as stored. Another market is refused with 422 \`market_immutable\`.`)

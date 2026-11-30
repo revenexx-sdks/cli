@@ -34,6 +34,7 @@ const commitSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", description: "The currency, for a direct commitment.", type: "string", required: false },
   { key: "market", option: "--market <market>", name: "market", description: "The market, carried onto the published fact.", type: "string", required: false },
   { key: "orderNumber", option: "--order-number <order-number>", name: "order_number", description: "The order number, kept on the ledger rows so a list can search it.", type: "string", required: false },
+  { key: "orderValue", option: "--order-value <order-value>", name: "order_value", description: "The goods value of the order after its discounts, in the order currency. Kept on every redemption committed with it and added to each promotion's `consumed_revenue`, so the list can set the revenue made with a promotion beside the discount it gave. Optional: an order committed without it adds no revenue.", type: "number", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company, for a direct commitment.", type: "string", required: false },
   { key: "promotions", option: "--promotions [promotions...]", name: "promotions", description: "What to record, for a commitment with no prior hold.", type: "array", required: false },
   { key: "redeemedBy", option: "--redeemed-by <redeemed-by>", name: "redeemed_by", description: "The buyer name, kept on the ledger rows so a list can search it.", type: "string", required: false },
@@ -48,6 +49,7 @@ promotionsRedemptions
   .option(`--currency <currency>`, `The currency, for a direct commitment.`)
   .option(`--market <market>`, `The market, carried onto the published fact.`)
   .option(`--order-number <order-number>`, `The order number, kept on the ledger rows so a list can search it.`)
+  .option(`--order-value <order-value>`, `The goods value of the order after its discounts, in the order currency. Kept on every redemption committed with it and added to each promotion's \`consumed_revenue\`, so the list can set the revenue made with a promotion beside the discount it gave. Optional: an order committed without it adds no revenue.`, parseInteger)
   .option(`--organization-id <organization-id>`, `The company, for a direct commitment.`)
   .option(`--promotions [promotions...]`, `What to record, for a commitment with no prior hold.`)
   .option(`--redeemed-by <redeemed-by>`, `The buyer name, kept on the ledger rows so a list can search it.`)
@@ -55,7 +57,7 @@ promotionsRedemptions
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { orderId, cartId, contactId, currency, market, orderNumber, organizationId, promotions, redeemedBy, terms } = await promptForMissing(
+        const { orderId, cartId, contactId, currency, market, orderNumber, orderValue, organizationId, promotions, redeemedBy, terms } = await promptForMissing(
           _options,
           commitSpecs,
           _command,
@@ -87,6 +89,9 @@ promotionsRedemptions
         }
         if (orderNumber !== undefined) {
           _payload[`order_number`] = orderNumber;
+        }
+        if (orderValue !== undefined) {
+          _payload[`order_value`] = orderValue;
         }
         if (organizationId !== undefined) {
           _payload[`organization_id`] = organizationId;
@@ -137,7 +142,7 @@ promotionsRedemptions
     ),
   );
 const listSpecs: PromptSpec[] = [
-  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
@@ -157,7 +162,7 @@ const listSpecs: PromptSpec[] = [
 promotionsRedemptions
   .command(`list`)
   .description(`The ledger. Every row is the outcome of a hold, a commitment, a release or a return — a hand-written one would be a discount nobody gave, so this is read-only. It is the row that answers why a past order was cheaper, for support, for the margin report and for the export to a buying organisation.`)
-  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
@@ -483,3 +488,43 @@ promotionsRedemptions
     ),
   );
 registerPromptSpecs(promotionsRedemptions.commands.at(-1)!, returnsSpecs, { method: "post" });
+const revenueSpecs: PromptSpec[] = [
+  { key: "from", option: "--from <from>", name: "from", description: "Only orders committed on or after this day (`YYYY-MM-DD`, from its start in UTC) or instant.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "Only orders committed on or before this day (`YYYY-MM-DD`, to its end in UTC) or instant. A `from` after it is a 400 `invalid_value`.", type: "string", required: false },
+];
+promotionsRedemptions
+  .command(`revenue`)
+  .description(`The goods value (\`order_value\`) of the orders at least one promotion was redeemed in, each order counted ONCE however many promotions it had — unlike \`consumed_revenue\`, which counts an order with two promotions for each. Read from the redemptions that stand: an order cancelled, or returned in full for every promotion it had, no longer counts; an order committed without a value adds nothing. Per currency, because two markets' orders do not add up; \`revenue\` and \`currency\` are the currency with the most revenue. The Cockpit tile on the promotion list sums the same figure (\`order_revenue\` on the redemptions).`)
+  .option(`--from <from>`, `Only orders committed on or after this day (\`YYYY-MM-DD\`, from its start in UTC) or instant.`)
+  .option(`--to <to>`, `Only orders committed on or before this day (\`YYYY-MM-DD\`, to its end in UTC) or instant. A \`from\` after it is a 400 \`invalid_value\`.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { from, to } = await promptForMissing(
+          _options,
+          revenueSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/promotions/revenue`;
+        const _payload: RequestParams = {};
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(promotionsRedemptions.commands.at(-1)!, revenueSpecs, { method: "get" });

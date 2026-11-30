@@ -622,11 +622,16 @@ registerPromptSpecs(customers.commands.at(-1)!, authRecoveryConfirmSpecs, { meth
 const authRegisterSpecs: PromptSpec[] = [
   { key: "email", option: "--email <email>", name: "email", description: "The buyer's address. It becomes the login AND the unique key of the contact, so a second registration with it is a 409 — including while the first one is still waiting for approval.", type: "string", required: true },
   { key: "password", option: "--password <password>", name: "password", description: "The password the buyer chooses. It is hashed by the identity service at this moment and never travels again: an approval later enables the account, it does not issue a new credential.", type: "string", required: true, secret: true },
+  { key: "billingAddress", option: "--billing-address <billing-address>", name: "billing_address", description: "The billing address from the registration form. Becomes an address of type `billing`, marked default, on the company this registration founds — or, for a standalone buyer, on the contact. Checked as every address is (the address type and its country's rules: a postal code where the country has one, in its format) BEFORE anything is written, so a malformed one is a 400 `address_invalid` and creates nothing. A field it does not know is a 400 `unknown_field`.", type: "object", required: false },
+  { key: "customerNumber", option: "--customer-number <customer-number>", name: "customer_number", description: "The customer number the buyer says they already have, kept on the company this registration founds. Where is the market's `registration_customer_number_target`: `claimed` (the default) keeps it as `claimed_customer_number`, a claim for the merchant to check; `customer_number` writes it to the company's `customer_number` — unless another company, live or in the trash, holds that number, in which case it is kept as the claim and the answer is the same 201, so the route never tells whether a number exists. It never joins an existing company (joining stays an invitation). Only with `organization_name`; without one it is a 400 `customer_number_needs_organization`.", type: "string", required: false },
   { key: "firstName", option: "--first-name <first-name>", name: "first_name", description: "Given name. Optional: an ERP import often has only a mailbox.", type: "string", required: false },
+  { key: "jobTitle", option: "--job-title <job-title>", name: "job_title", description: "What this person does at the company — free text on purpose, because it is a title and not a grant. The permission ladder is `role`; overloading a job title with authority silently un-grants everyone the day the ledger is enforced. Stored on the contact.", type: "string", required: false },
   { key: "lastName", option: "--last-name <last-name>", name: "last_name", description: "Family name. Optional for the same reason.", type: "string", required: false },
   { key: "locale", option: "--locale <locale>", name: "locale", description: "The language this person is written to in — BCP 47, and one of the store's configured locales. Null falls back to the store default. One of the store's own locales, or the call is a 400.", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "REFUSED when set: joining an existing company is an invitation, not a registration, so a value here answers 403 `join_requires_invitation` (400 `organization_ambiguous` beside `organization_name`). Send null or leave it out.", type: "string", required: false },
   { key: "organizationName", option: "--organization-name <organization-name>", name: "organization_name", description: "FOUND a new company, with this contact as its admin. This is what makes the registration a B2B one; leaving it out registers a standalone buyer.", type: "string", required: false },
+  { key: "phone", option: "--phone <phone>", name: "phone", description: "Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send. Stored on the contact. A tenant whose duplicate detection watches `phone` answers 409 for a number another contact has.", type: "string", required: false },
+  { key: "salutation", option: "--salutation <salutation>", name: "salutation", description: "How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given. Stored on the contact.", type: "string", required: false },
   { key: "url", option: "--url <url>", name: "url", description: "Where the welcome mail's button points — the buyer's first stop in this shop. Absent, the mail still goes out and simply carries no button. Ignored when the registration is an APPLICATION: there is no account to send anybody to yet.", type: "string", required: false },
   { key: "vatId", option: "--vat-id <vat-id>", name: "vat_id", description: "VAT identification number (USt-IdNr. in Germany) — the closest thing a B2B buyer has to a legal identity. Validated against the EU VIES service when the tenant's `organization_vat_id_required` setting is on, and stored verbatim otherwise, including for buyers outside the EU. Required when the tenant's `organization_vat_id_required` is on, and checked BEFORE the company is created so a bad one leaves no half-founded organization behind.", type: "string", required: false },
   { key: "verificationUrl", option: "--verification-url <verification-url>", name: "verification_url", description: "Where the address-confirmation link points, when the tenant's `email_verification` asks for one on registration. `userId`, `secret` and `expire` are appended, and `PUT /customers/auth/verification` takes the first two. Without it the registration still succeeds and `verification_sent` is false — this app cannot invent a storefront URL, and a link pointing nowhere is worse than none.", type: "string", required: false },
@@ -636,18 +641,23 @@ customers
   .description(`One call writes the whole buyer: the contact this app is the system of record for, and the platform user behind its login. When the body names a company it also FOUNDS one — an organization, mirrored into platform auth as a team, with this contact as its admin. The tenant setting registration_mode decides what a registration IS. 'open' (the default, unchanged behaviour) creates a finished account: registration_status='approved', status='active', login works. 'approval_required' creates an APPLICATION: registration_status='pending', status='invited', the platform user exists with the applicant's own password but is DISABLED, and a newly founded organization is parked as 'blocked' — check \`approval_required\` in the response and show a 'we will get back to you' screen instead of logging the buyer in. The registration gates below are all evaluated BEFORE anything is written, and a failure after that point rolls the organization and the contact back together.`)
   .option(`--email <email>`, `The buyer's address. It becomes the login AND the unique key of the contact, so a second registration with it is a 409 — including while the first one is still waiting for approval.`)
   .option(`--password <password>`, `The password the buyer chooses. It is hashed by the identity service at this moment and never travels again: an approval later enables the account, it does not issue a new credential.`)
+  .option(`--billing-address <billing-address>`, `The billing address from the registration form. Becomes an address of type \`billing\`, marked default, on the company this registration founds — or, for a standalone buyer, on the contact. Checked as every address is (the address type and its country's rules: a postal code where the country has one, in its format) BEFORE anything is written, so a malformed one is a 400 \`address_invalid\` and creates nothing. A field it does not know is a 400 \`unknown_field\`.`)
+  .option(`--customer-number <customer-number>`, `The customer number the buyer says they already have, kept on the company this registration founds. Where is the market's \`registration_customer_number_target\`: \`claimed\` (the default) keeps it as \`claimed_customer_number\`, a claim for the merchant to check; \`customer_number\` writes it to the company's \`customer_number\` — unless another company, live or in the trash, holds that number, in which case it is kept as the claim and the answer is the same 201, so the route never tells whether a number exists. It never joins an existing company (joining stays an invitation). Only with \`organization_name\`; without one it is a 400 \`customer_number_needs_organization\`.`)
   .option(`--first-name <first-name>`, `Given name. Optional: an ERP import often has only a mailbox.`)
+  .option(`--job-title <job-title>`, `What this person does at the company — free text on purpose, because it is a title and not a grant. The permission ladder is \`role\`; overloading a job title with authority silently un-grants everyone the day the ledger is enforced. Stored on the contact.`)
   .option(`--last-name <last-name>`, `Family name. Optional for the same reason.`)
   .option(`--locale <locale>`, `The language this person is written to in — BCP 47, and one of the store's configured locales. Null falls back to the store default. One of the store's own locales, or the call is a 400.`)
   .option(`--organization-id <organization-id>`, `REFUSED when set: joining an existing company is an invitation, not a registration, so a value here answers 403 \`join_requires_invitation\` (400 \`organization_ambiguous\` beside \`organization_name\`). Send null or leave it out.`)
   .option(`--organization-name <organization-name>`, `FOUND a new company, with this contact as its admin. This is what makes the registration a B2B one; leaving it out registers a standalone buyer.`)
+  .option(`--phone <phone>`, `Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send. Stored on the contact. A tenant whose duplicate detection watches \`phone\` answers 409 for a number another contact has.`)
+  .option(`--salutation <salutation>`, `How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given. Stored on the contact.`)
   .option(`--url <url>`, `Where the welcome mail's button points — the buyer's first stop in this shop. Absent, the mail still goes out and simply carries no button. Ignored when the registration is an APPLICATION: there is no account to send anybody to yet.`)
   .option(`--vat-id <vat-id>`, `VAT identification number (USt-IdNr. in Germany) — the closest thing a B2B buyer has to a legal identity. Validated against the EU VIES service when the tenant's \`organization_vat_id_required\` setting is on, and stored verbatim otherwise, including for buyers outside the EU. Required when the tenant's \`organization_vat_id_required\` is on, and checked BEFORE the company is created so a bad one leaves no half-founded organization behind.`)
   .option(`--verification-url <verification-url>`, `Where the address-confirmation link points, when the tenant's \`email_verification\` asks for one on registration. \`userId\`, \`secret\` and \`expire\` are appended, and \`PUT /customers/auth/verification\` takes the first two. Without it the registration still succeeds and \`verification_sent\` is false — this app cannot invent a storefront URL, and a link pointing nowhere is worse than none.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { email, password, firstName, lastName, locale, organizationId, organizationName, url, vatId, verificationUrl } = await promptForMissing(
+        const { email, password, billingAddress, customerNumber, firstName, jobTitle, lastName, locale, organizationId, organizationName, phone, salutation, url, vatId, verificationUrl } = await promptForMissing(
           _options,
           authRegisterSpecs,
           _command,
@@ -662,11 +672,20 @@ customers
           }
           Object.assign(_payload, body as RequestParams);
         }
+        if (billingAddress !== undefined) {
+          _payload[`billing_address`] = resolveBodyParam(billingAddress);
+        }
+        if (customerNumber !== undefined) {
+          _payload[`customer_number`] = customerNumber;
+        }
         if (email !== undefined) {
           _payload[`email`] = email;
         }
         if (firstName !== undefined) {
           _payload[`first_name`] = firstName;
+        }
+        if (jobTitle !== undefined) {
+          _payload[`job_title`] = jobTitle;
         }
         if (lastName !== undefined) {
           _payload[`last_name`] = lastName;
@@ -682,6 +701,12 @@ customers
         }
         if (password !== undefined) {
           _payload[`password`] = password;
+        }
+        if (phone !== undefined) {
+          _payload[`phone`] = phone;
+        }
+        if (salutation !== undefined) {
+          _payload[`salutation`] = salutation;
         }
         if (url !== undefined) {
           _payload[`url`] = url;

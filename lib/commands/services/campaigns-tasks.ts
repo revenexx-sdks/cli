@@ -27,6 +27,28 @@ export const campaignsTasks = new Command("campaigns-tasks")
     helpWidth: process.stdout.columns || 80,
   });
 
+campaignsTasks
+  .command(`assignees`)
+  .description(`The active members of the tenant's Cockpit team — the people who sign in to its Cockpit, not the shop's buyers or sales reps — sorted by name; a member without a name is named by the user id and listed last. Read through the gateway's team read, which needs this app's \`identity: team\` grant consented to by the tenant. What the assignee picker of a task offers.`)
+  .action(
+    actionRunner(
+      async () => {
+        const _client = await sdkForProject();
+        const _apiPath = `/campaigns/assignees`;
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
 const listSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200).", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0).", type: "integer", required: false },
@@ -36,6 +58,7 @@ const listSpecs: PromptSpec[] = [
   { key: "title", option: "--title <title>", name: "title", description: "Keep only rows whose `title` equals this.", type: "string", required: false },
   { key: "notes", option: "--notes <notes>", name: "notes", description: "Keep only rows whose `notes` equals this.", type: "string", required: false },
   { key: "assignee", option: "--assignee <assignee>", name: "assignee", description: "Keep only rows whose `assignee` equals this.", type: "string", required: false },
+  { key: "assigneeUserId", option: "--assignee-user-id <assignee-user-id>", name: "assignee_user_id", description: "Keep only rows whose `assignee_user_id` equals this.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 campaignsTasks
@@ -49,6 +72,7 @@ campaignsTasks
   .option(`--title <title>`, `Keep only rows whose \`title\` equals this.`)
   .option(`--notes <notes>`, `Keep only rows whose \`notes\` equals this.`)
   .option(`--assignee <assignee>`, `Keep only rows whose \`assignee\` equals this.`)
+  .option(`--assignee-user-id <assignee-user-id>`, `Keep only rows whose \`assignee_user_id\` equals this.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -58,7 +82,7 @@ campaignsTasks
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, campaignId, title, notes, assignee, filter } = await promptForMissing(
+        const { limit, offset, order, id, campaignId, title, notes, assignee, assigneeUserId, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -90,6 +114,9 @@ campaignsTasks
         if (assignee !== undefined) {
           _payload[`assignee`] = assignee;
         }
+        if (assigneeUserId !== undefined) {
+          _payload[`assignee_user_id`] = assigneeUserId;
+        }
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
@@ -114,7 +141,8 @@ registerPromptSpecs(campaignsTasks.commands.at(-1)!, listSpecs, { method: "get" 
 const createSpecs: PromptSpec[] = [
   { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", description: "The campaign this row belongs to.", type: "string", required: true },
   { key: "title", option: "--title <title>", name: "title", description: "What has to be done.", type: "string", required: true },
-  { key: "assignee", option: "--assignee <assignee>", name: "assignee", description: "Who does it: a name, an email or a sales-rep code.", type: "string", required: false },
+  { key: "assignee", option: "--assignee <assignee>", name: "assignee", description: "The name of whoever does it. Written from the tenant's Cockpit team when `assignee_user_id` is set, and a sent name is ignored while it is; free text only on a task without a user, such as one from before that holds the name typed at the time.", type: "string", required: false },
+  { key: "assigneeUserId", option: "--assignee-user-id <assignee-user-id>", name: "assignee_user_id", description: "The member of the tenant's Cockpit team who does it (their user id), as `GET /campaigns/assignees` lists them. Someone not in the team is refused with 400 `unknown_user`, a member who is no longer active with 400 `inactive_user`. Setting it writes `assignee`; emptying it empties both. An empty string is stored as null.", type: "string", required: false },
   { key: "doneAt", option: "--done-at <done-at>", name: "done_at", description: "When it was ticked off. Empty while open.", type: "string", required: false },
   { key: "dueAt", option: "--due-at <due-at>", name: "due_at", description: "When it is due. A task with a due date appears on the calendar.", type: "string", required: false },
   { key: "notes", option: "--notes <notes>", name: "notes", description: "Anything else the assignee needs.", type: "string", required: false },
@@ -124,14 +152,15 @@ campaignsTasks
   .description(`Add a task to a campaign`)
   .option(`--campaign-id <campaign-id>`, `The campaign this row belongs to.`)
   .option(`--title <title>`, `What has to be done.`)
-  .option(`--assignee <assignee>`, `Who does it: a name, an email or a sales-rep code.`)
+  .option(`--assignee <assignee>`, `The name of whoever does it. Written from the tenant's Cockpit team when \`assignee_user_id\` is set, and a sent name is ignored while it is; free text only on a task without a user, such as one from before that holds the name typed at the time.`)
+  .option(`--assignee-user-id <assignee-user-id>`, `The member of the tenant's Cockpit team who does it (their user id), as \`GET /campaigns/assignees\` lists them. Someone not in the team is refused with 400 \`unknown_user\`, a member who is no longer active with 400 \`inactive_user\`. Setting it writes \`assignee\`; emptying it empties both. An empty string is stored as null.`)
   .option(`--done-at <done-at>`, `When it was ticked off. Empty while open.`)
   .option(`--due-at <due-at>`, `When it is due. A task with a due date appears on the calendar.`)
   .option(`--notes <notes>`, `Anything else the assignee needs.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { campaignId, title, assignee, doneAt, dueAt, notes } = await promptForMissing(
+        const { campaignId, title, assignee, assigneeUserId, doneAt, dueAt, notes } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -148,6 +177,9 @@ campaignsTasks
         }
         if (assignee !== undefined) {
           _payload[`assignee`] = assignee;
+        }
+        if (assigneeUserId !== undefined) {
+          _payload[`assignee_user_id`] = assigneeUserId;
         }
         if (campaignId !== undefined) {
           _payload[`campaign_id`] = campaignId;
@@ -245,7 +277,8 @@ campaignsTasks
 registerPromptSpecs(campaignsTasks.commands.at(-1)!, getSpecs, { method: "get" });
 const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/campaigns/tasks", hasLimit: true } },
-  { key: "assignee", option: "--assignee <assignee>", name: "assignee", description: "Who does it: a name, an email or a sales-rep code.", type: "string", required: false },
+  { key: "assignee", option: "--assignee <assignee>", name: "assignee", description: "The name of whoever does it. Written from the tenant's Cockpit team when `assignee_user_id` is set, and a sent name is ignored while it is; free text only on a task without a user, such as one from before that holds the name typed at the time.", type: "string", required: false },
+  { key: "assigneeUserId", option: "--assignee-user-id <assignee-user-id>", name: "assignee_user_id", description: "The member of the tenant's Cockpit team who does it (their user id), as `GET /campaigns/assignees` lists them. Someone not in the team is refused with 400 `unknown_user`, a member who is no longer active with 400 `inactive_user`. Setting it writes `assignee`; emptying it empties both. An empty string is stored as null.", type: "string", required: false },
   { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", description: "The campaign this row belongs to.", type: "string", required: false },
   { key: "doneAt", option: "--done-at <done-at>", name: "done_at", description: "When it was ticked off. Empty while open.", type: "string", required: false },
   { key: "dueAt", option: "--due-at <due-at>", name: "due_at", description: "When it is due. A task with a due date appears on the calendar.", type: "string", required: false },
@@ -256,7 +289,8 @@ campaignsTasks
   .command(`update`)
   .description(`Correct a task`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
-  .option(`--assignee <assignee>`, `Who does it: a name, an email or a sales-rep code.`)
+  .option(`--assignee <assignee>`, `The name of whoever does it. Written from the tenant's Cockpit team when \`assignee_user_id\` is set, and a sent name is ignored while it is; free text only on a task without a user, such as one from before that holds the name typed at the time.`)
+  .option(`--assignee-user-id <assignee-user-id>`, `The member of the tenant's Cockpit team who does it (their user id), as \`GET /campaigns/assignees\` lists them. Someone not in the team is refused with 400 \`unknown_user\`, a member who is no longer active with 400 \`inactive_user\`. Setting it writes \`assignee\`; emptying it empties both. An empty string is stored as null.`)
   .option(`--campaign-id <campaign-id>`, `The campaign this row belongs to.`)
   .option(`--done-at <done-at>`, `When it was ticked off. Empty while open.`)
   .option(`--due-at <due-at>`, `When it is due. A task with a due date appears on the calendar.`)
@@ -265,7 +299,7 @@ campaignsTasks
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, assignee, campaignId, doneAt, dueAt, notes, title } = await promptForMissing(
+        const { id, assignee, assigneeUserId, campaignId, doneAt, dueAt, notes, title } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -282,6 +316,9 @@ campaignsTasks
         }
         if (assignee !== undefined) {
           _payload[`assignee`] = assignee;
+        }
+        if (assigneeUserId !== undefined) {
+          _payload[`assignee_user_id`] = assigneeUserId;
         }
         if (campaignId !== undefined) {
           _payload[`campaign_id`] = campaignId;

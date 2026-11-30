@@ -190,6 +190,7 @@ const listSpecs: PromptSpec[] = [
   { key: "lastName", option: "--last-name <last-name>", name: "last_name", description: "Filter to rows whose `last_name` is exactly this value. Family name. Optional for the same reason.", type: "string", required: false },
   { key: "phone", option: "--phone <phone>", name: "phone", description: "Filter to rows whose `phone` is exactly this value. Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.", type: "string", required: false },
   { key: "jobTitle", option: "--job-title <job-title>", name: "job_title", description: "Filter to rows whose `job_title` is exactly this value. What this person does at the company — free text on purpose, because it is a title and not a grant. The permission ladder is `role`; overloading a job title with authority silently un-grants everyone the day the ledger is enforced.", type: "string", required: false },
+  { key: "salutation", option: "--salutation <salutation>", name: "salutation", description: "Filter to rows whose `salutation` is exactly this value. How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.", type: "string", required: false },
   { key: "role", option: "--role <role>", name: "role", description: "Filter by role. One of the tenant's own roles (GET /customers/roles) — a tenant that never edited the ledger has viewer, requester, buyer, approver, admin.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Filter by status.", type: "string", required: false, enum: ["invited","active","blocked"] },
   { key: "shopAccess", option: "--shop-access <shop-access>", name: "shop_access", description: "Filter to rows whose `shop_access` is exactly this value. Whether this person can buy in the shop, in one word: 'can_order', 'invited' (the invitation went out), 'pending' (an application nobody decided), 'blocked' (access revoked) or 'none' (never invited, or rejected). Derived from `status`, `registration_status` and `invited_at`, never written.", type: "string", required: false, enum: ["can_order","invited","pending","blocked","none"] },
@@ -218,7 +219,7 @@ const listSpecs: PromptSpec[] = [
   { key: "deletedBy", option: "--deleted-by <deleted-by>", name: "deleted_by", description: "Filter to rows whose `deleted_by` is exactly this value. Who moved it to the trash, as the platform named them — an email, or `system`. Null while it is live.", type: "string", required: false },
   { key: "deletedById", option: "--deleted-by-id <deleted-by-id>", name: "deleted_by_id", description: "Filter to rows whose `deleted_by_id` is exactly this value. The platform subject of whoever moved it to the trash. Kept beside the name so the person can be pseudonymised later without losing who acted. Null while it is live, and for the system.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "Filter to rows whose `trash_batch` is exactly this value. The trash action this record went with. An organization and the contacts it took along share one; a restore brings back exactly the records that carry it.", type: "string", required: false },
-  { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When the daily purge deletes it for good unless it is restored first: `deleted_at` plus the tenant's trash retention (90 days unless the tenant says otherwise). Null while it is live.", type: "string", required: false },
+  { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When the daily purge deletes it for good unless it is restored first: `deleted_at` plus the tenant's trash retention (30 days unless the tenant says otherwise). Null while it is live, and while the tenant has switched the automatic purge off.", type: "string", required: false },
   { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "Filter to rows whose `purge_blocked_reason` is exactly this value. Why the purge could not delete it for good — an open order, a quote, a price list another app still holds. Null when nothing stopped it. Cleared by a restore.", type: "string", required: false },
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When this person record was created in this app.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When any column of this row last changed.", type: "string", required: false },
@@ -239,6 +240,7 @@ customersContacts
   .option(`--last-name <last-name>`, `Filter to rows whose \`last_name\` is exactly this value. Family name. Optional for the same reason.`)
   .option(`--phone <phone>`, `Filter to rows whose \`phone\` is exactly this value. Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.`)
   .option(`--job-title <job-title>`, `Filter to rows whose \`job_title\` is exactly this value. What this person does at the company — free text on purpose, because it is a title and not a grant. The permission ladder is \`role\`; overloading a job title with authority silently un-grants everyone the day the ledger is enforced.`)
+  .option(`--salutation <salutation>`, `Filter to rows whose \`salutation\` is exactly this value. How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.`)
   .option(`--role <role>`, `Filter by role. One of the tenant's own roles (GET /customers/roles) — a tenant that never edited the ledger has viewer, requester, buyer, approver, admin.`)
   .option(`--status <status>`, `Filter by status.`)
   .option(`--shop-access <shop-access>`, `Filter to rows whose \`shop_access\` is exactly this value. Whether this person can buy in the shop, in one word: 'can_order', 'invited' (the invitation went out), 'pending' (an application nobody decided), 'blocked' (access revoked) or 'none' (never invited, or rejected). Derived from \`status\`, \`registration_status\` and \`invited_at\`, never written.`)
@@ -277,7 +279,7 @@ customersContacts
   .option(`--deleted-by <deleted-by>`, `Filter to rows whose \`deleted_by\` is exactly this value. Who moved it to the trash, as the platform named them — an email, or \`system\`. Null while it is live.`)
   .option(`--deleted-by-id <deleted-by-id>`, `Filter to rows whose \`deleted_by_id\` is exactly this value. The platform subject of whoever moved it to the trash. Kept beside the name so the person can be pseudonymised later without losing who acted. Null while it is live, and for the system.`)
   .option(`--trash-batch <trash-batch>`, `Filter to rows whose \`trash_batch\` is exactly this value. The trash action this record went with. An organization and the contacts it took along share one; a restore brings back exactly the records that carry it.`)
-  .option(`--purge-at <purge-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the daily purge deletes it for good unless it is restored first: \`deleted_at\` plus the tenant's trash retention (90 days unless the tenant says otherwise). Null while it is live.`)
+  .option(`--purge-at <purge-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the daily purge deletes it for good unless it is restored first: \`deleted_at\` plus the tenant's trash retention (30 days unless the tenant says otherwise). Null while it is live, and while the tenant has switched the automatic purge off.`)
   .option(`--purge-blocked-reason <purge-blocked-reason>`, `Filter to rows whose \`purge_blocked_reason\` is exactly this value. Why the purge could not delete it for good — an open order, a quote, a price list another app still holds. Null when nothing stopped it. Cleared by a restore.`)
   .option(`--created-at <created-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When this person record was created in this app.`)
   .option(`--updated-at <updated-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When any column of this row last changed.`)
@@ -294,7 +296,7 @@ customersContacts
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, organizationId, email, username, firstName, lastName, phone, jobTitle, role, status, shopAccess, invitedAt, accessBlockedReason, orderApprovalMode, orderApprovalLimit, registrationStatus, registrationDecidedAt, registrationDecidedBy, registrationReason, locale, consentMarketing, lifecycleStage, lifecycleChangedAt, leadSource, leadSourceRef, ownerId, leadScore, consentMarketingSyncedAt, isPrimary, externalUserId, externalId, sourceSyncedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, createdAt, updatedAt, trashed, limit, offset, order, filter } = await promptForMissing(
+        const { id, organizationId, email, username, firstName, lastName, phone, jobTitle, salutation, role, status, shopAccess, invitedAt, accessBlockedReason, orderApprovalMode, orderApprovalLimit, registrationStatus, registrationDecidedAt, registrationDecidedBy, registrationReason, locale, consentMarketing, lifecycleStage, lifecycleChangedAt, leadSource, leadSourceRef, ownerId, leadScore, consentMarketingSyncedAt, isPrimary, externalUserId, externalId, sourceSyncedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, createdAt, updatedAt, trashed, limit, offset, order, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -325,6 +327,9 @@ customersContacts
         }
         if (jobTitle !== undefined) {
           _payload[`job_title`] = jobTitle;
+        }
+        if (salutation !== undefined) {
+          _payload[`salutation`] = salutation;
         }
         if (role !== undefined) {
           _payload[`role`] = role;
@@ -470,6 +475,7 @@ const createSpecs: PromptSpec[] = [
   { key: "phone", option: "--phone <phone>", name: "phone", description: "Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.", type: "string", required: false },
   { key: "registrationStatus", option: "--registration-status <registration-status>", name: "registration_status", description: "Where this person's own application stands: 'approved' (the default, and what an open store creates), 'pending' while a merchant has yet to decide, 'rejected' once they declined. Only the approve/reject routes move it; it is ignored on an ordinary update. On CREATE only, and only to file the contact as an application: 'pending' creates the platform user disabled and routes the contact through approve/reject.", type: "string", required: false, enum: ["pending","approved"] },
   { key: "role", option: "--role <role>", name: "role", description: "The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.", type: "string", required: false },
+  { key: "salutation", option: "--salutation <salutation>", name: "salutation", description: "How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.", type: "string", required: false, enum: ["invited","active","blocked"] },
 ];
 customersContacts
@@ -494,11 +500,12 @@ customersContacts
   .option(`--phone <phone>`, `Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.`)
   .option(`--registration-status <registration-status>`, `Where this person's own application stands: 'approved' (the default, and what an open store creates), 'pending' while a merchant has yet to decide, 'rejected' once they declined. Only the approve/reject routes move it; it is ignored on an ordinary update. On CREATE only, and only to file the contact as an application: 'pending' creates the platform user disabled and routes the contact through approve/reject.`)
   .option(`--role <role>`, `The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.`)
+  .option(`--salutation <salutation>`, `How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.`)
   .option(`--status <status>`, `Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { email, createdAt, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, registrationStatus, role, status } = await promptForMissing(
+        const { email, createdAt, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, registrationStatus, role, salutation, status } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -554,6 +561,9 @@ customersContacts
         }
         if (role !== undefined) {
           _payload[`role`] = role;
+        }
+        if (salutation !== undefined) {
+          _payload[`salutation`] = salutation;
         }
         if (status !== undefined) {
           _payload[`status`] = status;
@@ -1109,6 +1119,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company this person belongs to. NULL is a legitimate state, not a defect: a standalone buyer with no company behind them. Deleting the organization sets this null and keeps the person. Membership is mirrored to the platform team.", type: "string", required: false },
   { key: "phone", option: "--phone <phone>", name: "phone", description: "Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.", type: "string", required: false },
   { key: "role", option: "--role <role>", name: "role", description: "The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.", type: "string", required: false },
+  { key: "salutation", option: "--salutation <salutation>", name: "salutation", description: "How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.", type: "string", required: false, enum: ["invited","active","blocked"] },
 ];
 customersContacts
@@ -1132,11 +1143,12 @@ customersContacts
   .option(`--organization-id <organization-id>`, `The company this person belongs to. NULL is a legitimate state, not a defect: a standalone buyer with no company behind them. Deleting the organization sets this null and keeps the person. Membership is mirrored to the platform team.`)
   .option(`--phone <phone>`, `Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.`)
   .option(`--role <role>`, `The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.`)
+  .option(`--salutation <salutation>`, `How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.`)
   .option(`--status <status>`, `Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, email, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, role, status } = await promptForMissing(
+        const { id, email, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, role, salutation, status } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -1186,6 +1198,9 @@ customersContacts
         }
         if (role !== undefined) {
           _payload[`role`] = role;
+        }
+        if (salutation !== undefined) {
+          _payload[`salutation`] = salutation;
         }
         if (status !== undefined) {
           _payload[`status`] = status;

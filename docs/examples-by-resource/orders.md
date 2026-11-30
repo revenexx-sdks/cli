@@ -17,6 +17,14 @@ revenexx orders import \
     --rows one two three
 ```
 
+## migrations-line-count
+
+Count the lines of orders stored before line_count
+
+```bash
+revenexx orders migrations-line-count
+```
+
 ## migrations-requested-delivery-date
 
 Lift the wanted delivery date into its own field
@@ -125,6 +133,14 @@ List the returns across all orders
 
 ```bash
 revenexx orders returns-list
+```
+
+## savings
+
+Read what a customer saved with promotions
+
+```bash
+revenexx orders savings
 ```
 
 ## shipments-mark-delivered

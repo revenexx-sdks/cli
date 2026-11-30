@@ -13,8 +13,7 @@ revenexx audiences-audiences list
 Create an audience
 
 ```bash
-revenexx audiences-audiences create \
-    --code ''
+revenexx audiences-audiences create
 ```
 
 ## recompute-all
@@ -86,6 +85,15 @@ revenexx audiences-audiences preview \
     --id ''
 ```
 
+## reach
+
+Read whom an audience reaches by email, why nobody when nobody, and its rule as a sentence
+
+```bash
+revenexx audiences-audiences reach \
+    --id ''
+```
+
 ## recompute
 
 Recompute an active audience — chunked, continues where it stopped
@@ -102,6 +110,23 @@ Bring a audience back out of the trash
 ```bash
 revenexx audiences-audiences restore \
     --id ''
+```
+
+## usage
+
+Read the campaigns, mails and journeys that use an audience
+
+```bash
+revenexx audiences-audiences usage \
+    --id ''
+```
+
+## summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx audiences-audiences summary
 ```
 
 ## vocabularies-list

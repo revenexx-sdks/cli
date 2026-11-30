@@ -14,8 +14,15 @@ Create a form
 
 ```bash
 revenexx forms create \
-    --name 'Price request' \
-    --slug price-request
+    --name 'Price request'
+```
+
+## blocks
+
+Ready building blocks for a form
+
+```bash
+revenexx forms blocks
 ```
 
 ## defaults
@@ -79,6 +86,14 @@ revenexx forms submissions-update \
     --id ''
 ```
 
+## summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx forms summary
+```
+
 ## vocabularies-list
 
 List vocabularies
@@ -123,11 +138,66 @@ revenexx forms update \
     --id ''
 ```
 
+## after-submit
+
+What happens after a form is sent
+
+```bash
+revenexx forms after-submit \
+    --id ''
+```
+
+## checklist
+
+Is a form ready to publish
+
+```bash
+revenexx forms checklist \
+    --id ''
+```
+
+## figures
+
+What a form brought in
+
+```bash
+revenexx forms figures \
+    --id ''
+```
+
 ## preview-grant
 
 Issue a preview grant
 
 ```bash
 revenexx forms preview-grant \
+    --id ''
+```
+
+## preview-grants-list
+
+List a form's preview grants
+
+```bash
+revenexx forms preview-grants-list \
+    --id ''
+```
+
+## preview-grants-revoke
+
+Revoke a preview grant
+
+```bash
+revenexx forms preview-grants-revoke \
+    --id '' \
+    --grant-id ''
+```
+
+## share
+
+How a form gets onto a page
+
+```bash
+revenexx forms share \
     --id ''
 ```

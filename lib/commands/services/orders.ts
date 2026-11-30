@@ -44,7 +44,8 @@ const listSpecs: PromptSpec[] = [
   { key: "fulfillmentStatus", option: "--fulfillment-status <fulfillment-status>", name: "fulfillment_status", description: "Filter by the derived shipping dimension. `unfulfilled` with `status=placed` is the work queue a warehouse picks from. Whether the order has SHIPPED, and the one dimension nobody writes: it is DERIVED after every quantity change from the positions' own bookkeeping. 'fulfilled' means shipped >= ordered − cancelled across all positions, 'partial' means something went out. Sending it has no effect; ship, cancel or return something and it moves.", type: "string", required: false, enum: ["unfulfilled","partial","fulfilled"] },
   { key: "onHold", option: "--on-hold <on-hold>", name: "on_hold", description: "Filter to the held orders — the list somebody has to work through before anything of theirs can ship. A business stop, ORTHOGONAL to status: a held order keeps its lifecycle state and is refused at the guards. How far the hold reaches is the tenant's call (on_hold_blocks: shipping only, shipping and cancellation, or nothing at all).", type: "boolean", required: false },
   { key: "holdReason", option: "--hold-reason <hold-reason>", name: "hold_reason", description: "Filter to rows whose `hold_reason` is exactly this value. Why the order is held, in the words the shipping guard quotes back. Null when it is not held — releasing a hold clears it.", type: "string", required: false },
-  { key: "itemCount", option: "--item-count <item-count>", name: "item_count", description: "Filter to rows whose `item_count` is exactly this value. The summed ORDERED quantity over all positions, rounded to a whole number — a headline figure for a list, computed once at place-time. It is deliberately not reduced when something is cancelled or returned; the positions carry that arithmetic.", type: "integer", required: false },
+  { key: "itemCount", option: "--item-count <item-count>", name: "item_count", description: "Filter to rows whose `item_count` is exactly this value. The summed ORDERED quantity over all lines of goods — the units, rounded to a whole number; `line_count` counts the lines. A headline figure for a list, computed once at place-time. Since 3.26.0 a discount placed as a position of its own is not counted as a unit; an order stored before keeps the figure it was placed with, which counted such a position as one. It is deliberately not reduced when something is cancelled or returned; the positions carry that arithmetic.", type: "integer", required: false },
+  { key: "lineCount", option: "--line-count <line-count>", name: "line_count", description: "Filter to rows whose `line_count` is exactly this value. How many lines of goods the order holds — positions, not units (`item_count` is the units). Computed once at place-time and on import; a discount position is money, not goods, and is not counted. It is not reduced when a line is cancelled or returned. Null on an order stored before 3.26.0 until POST /orders/migrations/line-count has counted it.", type: "integer", required: false },
   { key: "subtotal", option: "--subtotal <subtotal>", name: "subtotal", description: "Filter to rows whose `subtotal` is exactly this value. NET total of the positions (the sum of their line_total), COMPUTED here at place-time. In `currency`, four decimal places. A caller cannot set it.", type: "number", required: false },
   { key: "discountTotal", option: "--discount-total <discount-total>", name: "discount_total", description: "Filter to rows whose `discount_total` is exactly this value. Every discount a promotion took off this order, summed: the positions' discounts, a head-level voucher distributed across them, a discount placed as its own position, and any reduction of the shipping charge. COMPUTED here from the components the caller evaluated — a caller cannot set it. `subtotal` stays the UNDISCOUNTED sum, so the two together say what was charged and what was given away.", type: "number", required: false },
   { key: "shippingTotal", option: "--shipping-total <shipping-total>", name: "shipping_total", description: "Filter to rows whose `shipping_total` is exactly this value. NET shipping cost, taken from shipping.price or, when the snapshot carries no price, from the request's shipping_total. In `currency`. This is the price BEFORE any promotion reduced it; the reduction is a row in the discount components.", type: "number", required: false },
@@ -67,6 +68,9 @@ const listSpecs: PromptSpec[] = [
   { key: "requestedDeliveryDate", option: "--requested-delivery-date <requested-delivery-date>", name: "requested_delivery_date", description: "The dispatch list for one day: every order the buyer asked to have on it. Exact equality on the DAY — there is no range filter here, so a week is seven calls or a sort with `order=requested_delivery_date.asc` and paging. It answers about the ORDER's date; a position that named its own is not found this way. The calendar day the BUYER asked to be delivered on, as a date and not a moment — a buyer asks for Tuesday, not for Tuesday at 14:03 in a timezone nobody named. It is a wish and nothing here judges it: a date in the past, a weekend or a day inside the lead time is stored as sent, because what is deliverable is the merchant's answer and this app reads neither stock nor carrier calendar. The positions carry their own, and A POSITION'S DATE WINS over this one — this is the proposal for every position that names none. Null on an order that asked for nothing, which is the ordinary case. It was collected in `user_data.requested_date` before this column existed and is still echoed there by callers that have not moved over; the column is what is compared, sorted and mapped.", type: "string", required: false },
   { key: "utmCampaign", option: "--utm-campaign <utm-campaign>", name: "utm_campaign", description: "Filter to the orders one utm_campaign brought in, exactly as the visitor's link spelled it. `attribution.utm_campaign`, copied into a column of its own at placement so the order list can filter by it. Never written otherwise.", type: "string", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "Filter to the orders attributed to one campaign of the campaigns app. `attribution.campaign_ref` — the campaign in the campaigns app — copied into a column of its own at placement so the order list can filter by it.", type: "string", required: false },
+  { key: "placedByRep", option: "--placed-by-rep <placed-by-rep>", name: "placed_by_rep", description: "Filter to the orders one sales rep placed, by rep code — in a handed-over session, through a checkout from the rep portal, or as the source system recorded it. The code of the sales rep who placed the order (RAD-207), null when no rep did. On a buyer's call it is the rep who opened the handed-over session, as the gateway names it; on an app's call (procurement checking out for a rep) the body's `placed_by_rep`; on an import the source's. Written at placement and never changed after (a PUT naming another value is a 400 `placed_by_rep_frozen`). `order.placed`, `order.requested` and `order.imported` carry it.", type: "string", required: false },
+  { key: "placedByRepName", option: "--placed-by-rep-name <placed-by-rep-name>", name: "placed_by_rep_name", description: "Filter to rows whose `placed_by_rep_name` is exactly this value. The rep's name as `sales-reps` held it when the order was placed — kept, because a rep may be renamed or deleted since. Null when no rep placed the order, or when the rep could not be read at placement: the order is then placed with the code alone.", type: "string", required: false },
+  { key: "placedByRepExternalId", option: "--placed-by-rep-external-id <placed-by-rep-external-id>", name: "placed_by_rep_external_id", description: "Filter to rows whose `placed_by_rep_external_id` is exactly this value. The rep's number in the ERP (`external_id` in `sales-reps`) as it was when the order was placed — what an order export maps. Null like placed_by_rep_name.", type: "string", required: false },
   { key: "importedAt", option: "--imported-at <imported-at>", name: "imported_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When an import last wrote this order — set by POST /orders/import, null for every order placed here. An order carrying it is history taken over from a source system: its number, statuses, placed_at and totals are that system's, and its created_at is when it first arrived here. Never written by any other route.", type: "string", required: false },
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When the order row was written. For a placed order this is placed_at; for a requested one it is when the request was submitted; for an imported one it is when the import first wrote it, and placed_at is the source's.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When any column of the order last changed — every status move, every re-derived fulfillment, every modification.", type: "string", required: false },
@@ -98,7 +102,8 @@ orders
       value === undefined ? true : parseBool(value),
   )
   .option(`--hold-reason <hold-reason>`, `Filter to rows whose \`hold_reason\` is exactly this value. Why the order is held, in the words the shipping guard quotes back. Null when it is not held — releasing a hold clears it.`)
-  .option(`--item-count <item-count>`, `Filter to rows whose \`item_count\` is exactly this value. The summed ORDERED quantity over all positions, rounded to a whole number — a headline figure for a list, computed once at place-time. It is deliberately not reduced when something is cancelled or returned; the positions carry that arithmetic.`, parseInteger)
+  .option(`--item-count <item-count>`, `Filter to rows whose \`item_count\` is exactly this value. The summed ORDERED quantity over all lines of goods — the units, rounded to a whole number; \`line_count\` counts the lines. A headline figure for a list, computed once at place-time. Since 3.26.0 a discount placed as a position of its own is not counted as a unit; an order stored before keeps the figure it was placed with, which counted such a position as one. It is deliberately not reduced when something is cancelled or returned; the positions carry that arithmetic.`, parseInteger)
+  .option(`--line-count <line-count>`, `Filter to rows whose \`line_count\` is exactly this value. How many lines of goods the order holds — positions, not units (\`item_count\` is the units). Computed once at place-time and on import; a discount position is money, not goods, and is not counted. It is not reduced when a line is cancelled or returned. Null on an order stored before 3.26.0 until POST /orders/migrations/line-count has counted it.`, parseInteger)
   .option(`--subtotal <subtotal>`, `Filter to rows whose \`subtotal\` is exactly this value. NET total of the positions (the sum of their line_total), COMPUTED here at place-time. In \`currency\`, four decimal places. A caller cannot set it.`, parseInteger)
   .option(`--discount-total <discount-total>`, `Filter to rows whose \`discount_total\` is exactly this value. Every discount a promotion took off this order, summed: the positions' discounts, a head-level voucher distributed across them, a discount placed as its own position, and any reduction of the shipping charge. COMPUTED here from the components the caller evaluated — a caller cannot set it. \`subtotal\` stays the UNDISCOUNTED sum, so the two together say what was charged and what was given away.`, parseInteger)
   .option(`--shipping-total <shipping-total>`, `Filter to rows whose \`shipping_total\` is exactly this value. NET shipping cost, taken from shipping.price or, when the snapshot carries no price, from the request's shipping_total. In \`currency\`. This is the price BEFORE any promotion reduced it; the reduction is a row in the discount components.`, parseInteger)
@@ -121,6 +126,9 @@ orders
   .option(`--requested-delivery-date <requested-delivery-date>`, `The dispatch list for one day: every order the buyer asked to have on it. Exact equality on the DAY — there is no range filter here, so a week is seven calls or a sort with \`order=requested_delivery_date.asc\` and paging. It answers about the ORDER's date; a position that named its own is not found this way. The calendar day the BUYER asked to be delivered on, as a date and not a moment — a buyer asks for Tuesday, not for Tuesday at 14:03 in a timezone nobody named. It is a wish and nothing here judges it: a date in the past, a weekend or a day inside the lead time is stored as sent, because what is deliverable is the merchant's answer and this app reads neither stock nor carrier calendar. The positions carry their own, and A POSITION'S DATE WINS over this one — this is the proposal for every position that names none. Null on an order that asked for nothing, which is the ordinary case. It was collected in \`user_data.requested_date\` before this column existed and is still echoed there by callers that have not moved over; the column is what is compared, sorted and mapped.`)
   .option(`--utm-campaign <utm-campaign>`, `Filter to the orders one utm_campaign brought in, exactly as the visitor's link spelled it. \`attribution.utm_campaign\`, copied into a column of its own at placement so the order list can filter by it. Never written otherwise.`)
   .option(`--campaign-ref <campaign-ref>`, `Filter to the orders attributed to one campaign of the campaigns app. \`attribution.campaign_ref\` — the campaign in the campaigns app — copied into a column of its own at placement so the order list can filter by it.`)
+  .option(`--placed-by-rep <placed-by-rep>`, `Filter to the orders one sales rep placed, by rep code — in a handed-over session, through a checkout from the rep portal, or as the source system recorded it. The code of the sales rep who placed the order (RAD-207), null when no rep did. On a buyer's call it is the rep who opened the handed-over session, as the gateway names it; on an app's call (procurement checking out for a rep) the body's \`placed_by_rep\`; on an import the source's. Written at placement and never changed after (a PUT naming another value is a 400 \`placed_by_rep_frozen\`). \`order.placed\`, \`order.requested\` and \`order.imported\` carry it.`)
+  .option(`--placed-by-rep-name <placed-by-rep-name>`, `Filter to rows whose \`placed_by_rep_name\` is exactly this value. The rep's name as \`sales-reps\` held it when the order was placed — kept, because a rep may be renamed or deleted since. Null when no rep placed the order, or when the rep could not be read at placement: the order is then placed with the code alone.`)
+  .option(`--placed-by-rep-external-id <placed-by-rep-external-id>`, `Filter to rows whose \`placed_by_rep_external_id\` is exactly this value. The rep's number in the ERP (\`external_id\` in \`sales-reps\`) as it was when the order was placed — what an order export maps. Null like placed_by_rep_name.`)
   .option(`--imported-at <imported-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When an import last wrote this order — set by POST /orders/import, null for every order placed here. An order carrying it is history taken over from a source system: its number, statuses, placed_at and totals are that system's, and its created_at is when it first arrived here. Never written by any other route.`)
   .option(`--created-at <created-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the order row was written. For a placed order this is placed_at; for a requested one it is when the request was submitted; for an imported one it is when the import first wrote it, and placed_at is the source's.`)
   .option(`--updated-at <updated-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When any column of the order last changed — every status move, every re-derived fulfillment, every modification.`)
@@ -136,7 +144,7 @@ orders
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, number, customerOrderNumber, externalRef, acknowledgedAt, cartId, contactId, organizationId, channelId, currency, status, paymentStatus, fulfillmentStatus, onHold, holdReason, itemCount, subtotal, discountTotal, shippingTotal, shippingTaxRate, shippingTaxAmount, paymentFeeAmount, paymentFeeTaxRate, paymentFeeTaxAmount, taxTotal, grandTotal, placedAt, placedOn, completedAt, cancelledAt, cancellationKind, cancelledBy, cancellationReason, externalId, sourceSyncedAt, requestedDeliveryDate, utmCampaign, campaignRef, importedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
+        const { id, number, customerOrderNumber, externalRef, acknowledgedAt, cartId, contactId, organizationId, channelId, currency, status, paymentStatus, fulfillmentStatus, onHold, holdReason, itemCount, lineCount, subtotal, discountTotal, shippingTotal, shippingTaxRate, shippingTaxAmount, paymentFeeAmount, paymentFeeTaxRate, paymentFeeTaxAmount, taxTotal, grandTotal, placedAt, placedOn, completedAt, cancelledAt, cancellationKind, cancelledBy, cancellationReason, externalId, sourceSyncedAt, requestedDeliveryDate, utmCampaign, campaignRef, placedByRep, placedByRepName, placedByRepExternalId, importedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -191,6 +199,9 @@ orders
         }
         if (itemCount !== undefined) {
           _payload[`item_count`] = itemCount;
+        }
+        if (lineCount !== undefined) {
+          _payload[`line_count`] = lineCount;
         }
         if (subtotal !== undefined) {
           _payload[`subtotal`] = subtotal;
@@ -257,6 +268,15 @@ orders
         }
         if (campaignRef !== undefined) {
           _payload[`campaign_ref`] = campaignRef;
+        }
+        if (placedByRep !== undefined) {
+          _payload[`placed_by_rep`] = placedByRep;
+        }
+        if (placedByRepName !== undefined) {
+          _payload[`placed_by_rep_name`] = placedByRepName;
+        }
+        if (placedByRepExternalId !== undefined) {
+          _payload[`placed_by_rep_external_id`] = placedByRepExternalId;
         }
         if (importedAt !== undefined) {
           _payload[`imported_at`] = importedAt;
@@ -349,6 +369,53 @@ orders
     ),
   );
 registerPromptSpecs(orders.commands.at(-1)!, importSpecs, { method: "post" });
+const migrationsLineCountSpecs: PromptSpec[] = [
+  { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Continue an unfinished run: the exact value the previous call returned, the id of the last order it read. Omit it on the first call.", type: "string", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Orders read per page of the scan (default 200, clamped to 500). It is the page size, not a cap on the run.", type: "integer", required: false },
+];
+orders
+  .command(`migrations-line-count`)
+  .description(`A MIGRATION rather than a feature: an order counts its lines of goods in \`line_count\` since 3.26.0, beside \`item_count\`, which counts units. The orders stored before carry no count. This counts the order lines of every order still without one (a discount position is not counted) and writes the number. Only an order with no count is read and written, so a second call writes nothing (\`filled\` 0); the platform stamps \`updated_at\` on every order it counts. A count is written only from a read of ALL the order's lines, which is paged, so an order with many lines is never counted short. The scan stops itself before the gateway's timeout and hands back a \`cursor\`; send it back unchanged until \`done\` is true. A failure half way answers 500 with code \`backfill_failed\` and \`scanned\`, \`filled\` and \`cursor\` in its details: what was counted stays counted, an order whose lines were not read keeps no count, and the cursor resumes after the last order written.`)
+  .option(`--cursor <cursor>`, `Continue an unfinished run: the exact value the previous call returned, the id of the last order it read. Omit it on the first call.`)
+  .option(`--limit <limit>`, `Orders read per page of the scan (default 200, clamped to 500). It is the page size, not a cap on the run.`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { cursor, limit } = await promptForMissing(
+          _options,
+          migrationsLineCountSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/orders/migrations/line-count`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (cursor !== undefined) {
+          _payload[`cursor`] = cursor;
+        }
+        if (limit !== undefined) {
+          _payload[`limit`] = limit;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(orders.commands.at(-1)!, migrationsLineCountSpecs, { method: "post" });
 const migrationsRequestedDeliveryDateSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Continue an unfinished run: the exact value the previous call returned, which is the id of the last order it read. Do not construct one — it is a resume point, not an offset. Omit it on the first call.", type: "string", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Orders read per page of the scan (default 500, clamped to 1000). It is the page size, not a cap on the run: the scan keeps paging until it finishes or runs out of time.", type: "integer", required: false },
@@ -778,7 +845,7 @@ const numberRangesUpdateSpecs: PromptSpec[] = [
 ];
 orders
   .command(`number-ranges-update`)
-  .description(`Change the format or the state of an existing counter: a new prefix or suffix, a wider padding, a different step, a different position_step for new order lines — or \`counter\` itself, which is state rather than configuration. Everything takes effect on the NEXT draw only: nothing that was already numbered is renumbered, so widening the padding leaves ORD-000123 and starts writing ORD-0000124. Moving \`counter\` forward skips numbers; moving it BACK is refused (422 counter_rewind), because it would hand out numbers orders already carry — resending the counter the range already has is fine, only a change is checked. Renaming \`code\` to one another range of this tenant already holds is a 409. updated_at is stamped by the server; a body carrying created_at or updated_at is 400 server_owned_field.`)
+  .description(`Change the format or the state of an existing counter: a new prefix or suffix, a wider padding, a different step, a different position_step for new order lines — or \`counter\` itself, which is state rather than configuration. Everything takes effect on the NEXT draw only: nothing that was already numbered is renumbered, so widening the padding leaves ORD-000123 and starts writing ORD-0000124. Moving \`counter\` forward skips numbers; moving it BACK is refused (422 counter_rewind), because it would hand out numbers orders already carry — resending the counter the range already has is fine, only a change is checked. Renaming \`code\` to one another range of this tenant already holds is a 409. updated_at is stamped by the server: any updated_at in the body is dropped, an older one from an edit form included, so the edit is saved. A created_at other than the stored one is 400 server_owned_field; one repeated as stored is dropped.`)
   .option(`--id <id>`, `The number range id (uuid).`)
   .option(
     `--active [value]`,
@@ -882,6 +949,7 @@ const placeSpecs: PromptSpec[] = [
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data belonging to the INTEGRATION side — an ERP's own bookkeeping about this order. Stored and returned untouched; nothing here reads it.", type: "object", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The COMPANY the order is booked on — an organization in the customers app, and the B2B half of who ordered. This is what orders.reports.customer-rollup aggregates by and what makes an order visible to a buyer's colleagues. Null on a private or guest order, which the rollup counts separately because it cannot attribute it. A principal's own organization wins over this when it has one.", type: "string", required: false },
   { key: "payment", option: "--payment <payment>", name: "payment", description: "The payment arrangement as it was chosen, FROZEN. This app reads exactly two keys and stores the rest untouched: 'status' seeds payment_status at place-time when it names one of the permitted values (anything else is ignored and the order starts 'open'; a buyer's own call may only send 'open'), and 'payment_id' is merged in by POST /orders/{id}/payment-status. The method itself, its provider fields and any redirect state belong to the payments app.", type: "object", required: false },
+  { key: "placedByRep", option: "--placed-by-rep <placed-by-rep>", name: "placed_by_rep", description: "The code of the sales rep this order is placed for, sent by an app that places for a rep — procurement, after a rep checked out in the rep portal. Not accepted on a buyer's call (400 `placed_by_rep_not_accepted`): there the gateway names the rep who opened a handed-over session, and the order takes it from there. The name and the ERP number are read from sales-reps; a rep that cannot be read leaves the order with the code alone. 1 to 100 printable characters (400 `invalid_placed_by_rep`).", type: "string", required: false },
   { key: "requestedDeliveryDate", option: "--requested-delivery-date <requested-delivery-date>", name: "requested_delivery_date", description: "The calendar day the BUYER asked to be delivered on, as a date and not a moment — a buyer asks for Tuesday, not for Tuesday at 14:03 in a timezone nobody named. It is a wish and nothing here judges it: a date in the past, a weekend or a day inside the lead time is stored as sent, because what is deliverable is the merchant's answer and this app reads neither stock nor carrier calendar. The positions carry their own, and A POSITION'S DATE WINS over this one — this is the proposal for every position that names none. Null on an order that asked for nothing, which is the ordinary case. It was collected in `user_data.requested_date` before this column existed and is still echoed there by callers that have not moved over; the column is what is compared, sorted and mapped. 'YYYY-MM-DD'. A value that is not a day that exists is a 400. Omit it and `user_data.requested_date` is taken instead, which is where a caller written before this field existed puts it — send the field and that copy is ignored.", type: "string", required: false },
   { key: "senderCountry", option: "--sender-country <sender-country>", name: "sender_country", description: "The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the frozen address lines print in capitals: a destination's capitalised fields when the order goes abroad, none at home. Omit it and the request's market counts when its code is a country's code (de, at); otherwise nothing but the country line is in capitals. Used to print, never stored. Anything that is not a country's code is a 400.", type: "string", required: false },
   { key: "shipping", option: "--shipping <shipping>", name: "shipping", description: "The shipping arrangement as it was chosen, FROZEN. Two keys are READ at place-time and feed the totals: 'price' becomes shipping_total (the shipping_total field is only the fallback when this is absent) and 'tax_rate' is what shipping is taxed at, because shipping is a Nebenleistung and is taxed too. Everything else — the carrier product, the delivery window, the pickup point — is stored untouched and belongs to the shipping app.", type: "object", required: false },
@@ -910,6 +978,7 @@ orders
   .option(`--metadata <metadata>`, `Free-form data belonging to the INTEGRATION side — an ERP's own bookkeeping about this order. Stored and returned untouched; nothing here reads it.`)
   .option(`--organization-id <organization-id>`, `The COMPANY the order is booked on — an organization in the customers app, and the B2B half of who ordered. This is what orders.reports.customer-rollup aggregates by and what makes an order visible to a buyer's colleagues. Null on a private or guest order, which the rollup counts separately because it cannot attribute it. A principal's own organization wins over this when it has one.`)
   .option(`--payment <payment>`, `The payment arrangement as it was chosen, FROZEN. This app reads exactly two keys and stores the rest untouched: 'status' seeds payment_status at place-time when it names one of the permitted values (anything else is ignored and the order starts 'open'; a buyer's own call may only send 'open'), and 'payment_id' is merged in by POST /orders/{id}/payment-status. The method itself, its provider fields and any redirect state belong to the payments app.`)
+  .option(`--placed-by-rep <placed-by-rep>`, `The code of the sales rep this order is placed for, sent by an app that places for a rep — procurement, after a rep checked out in the rep portal. Not accepted on a buyer's call (400 \`placed_by_rep_not_accepted\`): there the gateway names the rep who opened a handed-over session, and the order takes it from there. The name and the ERP number are read from sales-reps; a rep that cannot be read leaves the order with the code alone. 1 to 100 printable characters (400 \`invalid_placed_by_rep\`).`)
   .option(`--requested-delivery-date <requested-delivery-date>`, `The calendar day the BUYER asked to be delivered on, as a date and not a moment — a buyer asks for Tuesday, not for Tuesday at 14:03 in a timezone nobody named. It is a wish and nothing here judges it: a date in the past, a weekend or a day inside the lead time is stored as sent, because what is deliverable is the merchant's answer and this app reads neither stock nor carrier calendar. The positions carry their own, and A POSITION'S DATE WINS over this one — this is the proposal for every position that names none. Null on an order that asked for nothing, which is the ordinary case. It was collected in \`user_data.requested_date\` before this column existed and is still echoed there by callers that have not moved over; the column is what is compared, sorted and mapped. 'YYYY-MM-DD'. A value that is not a day that exists is a 400. Omit it and \`user_data.requested_date\` is taken instead, which is where a caller written before this field existed puts it — send the field and that copy is ignored.`)
   .option(`--sender-country <sender-country>`, `The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the frozen address lines print in capitals: a destination's capitalised fields when the order goes abroad, none at home. Omit it and the request's market counts when its code is a country's code (de, at); otherwise nothing but the country line is in capitals. Used to print, never stored. Anything that is not a country's code is a 400.`)
   .option(`--shipping <shipping>`, `The shipping arrangement as it was chosen, FROZEN. Two keys are READ at place-time and feed the totals: 'price' becomes shipping_total (the shipping_total field is only the fallback when this is absent) and 'tax_rate' is what shipping is taxed at, because shipping is a Nebenleistung and is taxed too. Everything else — the carrier product, the delivery window, the pickup point — is stored untouched and belongs to the shipping app.`)
@@ -921,7 +990,7 @@ orders
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { items, attribution, billingAddress, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discounts, externalId, externalRefs, grandTotal, metadata, organizationId, payment, requestedDeliveryDate, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, userData } = await promptForMissing(
+        const { items, attribution, billingAddress, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discounts, externalId, externalRefs, grandTotal, metadata, organizationId, payment, placedByRep, requestedDeliveryDate, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, userData } = await promptForMissing(
           _options,
           placeSpecs,
           _command,
@@ -983,6 +1052,9 @@ orders
         }
         if (payment !== undefined) {
           _payload[`payment`] = resolveBodyParam(payment);
+        }
+        if (placedByRep !== undefined) {
+          _payload[`placed_by_rep`] = placedByRep;
         }
         if (requestedDeliveryDate !== undefined) {
           _payload[`requested_delivery_date`] = requestedDeliveryDate;
@@ -1399,6 +1471,61 @@ orders
     ),
   );
 registerPromptSpecs(orders.commands.at(-1)!, returnsListSpecs, { method: "get" });
+const savingsSpecs: PromptSpec[] = [
+  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company whose orders count. Required unless contact_id is sent.", type: "string", required: false },
+  { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person whose orders count. Required unless organization_id is sent; with both, the person's orders for that company.", type: "string", required: false },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the period, inclusive: an ISO 8601 date (its start, UTC) or date-time. Omitted = no lower bound.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the period, exclusive: an ISO 8601 date (its start, UTC) or date-time. Omitted = no upper bound.", type: "string", required: false },
+  { key: "reasons", option: "--reasons <reasons>", name: "reasons", description: "Comma-separated compare reasons that count toward `saved`: promotion, customer_price, rrp. Default 'promotion'.", type: "string", required: false },
+];
+orders
+  .command(`savings`)
+  .description(`What a company or a person saved with promotions over a period — the figure a customer account dashboard shows as "Gespart mit Aktionen". Two parts, both frozen on the order when it was placed and never recomputed: the compare price on each position (compare_unit_price − unit_price, per piece the buyer kept, so a returned or cancelled piece saves nothing), and what the promotions engine took off the order (its discount_total, less the line discounts of cancelled quantities and the discount every completed return gave back). \`saved\` adds the compare savings of the reasons in \`reasons\` — 'promotion' unless the call names others — to the engine's; every reason is answered on its own in compare_saved either way. Counted are placed, in_fulfillment and completed orders, dated by placed_at (created_at where there is none) and inside the period when from ≤ that moment < to. Nothing is converted: one row per currency. organization_id, contact_id or both name whose orders count. On a buyer's own call the reach is the order list's: a buyer reads the savings on their own orders, an approver (orders.approve) the organization's or a colleague's; a contact_id or organization_id that names somebody else is 400 buyer_mismatch. \`complete\` is false when the scan stopped at its time budget — the figures are then a lower bound.`)
+  .option(`--organization-id <organization-id>`, `The company whose orders count. Required unless contact_id is sent.`)
+  .option(`--contact-id <contact-id>`, `The person whose orders count. Required unless organization_id is sent; with both, the person's orders for that company.`)
+  .option(`--from <from>`, `Start of the period, inclusive: an ISO 8601 date (its start, UTC) or date-time. Omitted = no lower bound.`)
+  .option(`--to <to>`, `End of the period, exclusive: an ISO 8601 date (its start, UTC) or date-time. Omitted = no upper bound.`)
+  .option(`--reasons <reasons>`, `Comma-separated compare reasons that count toward \`saved\`: promotion, customer_price, rrp. Default 'promotion'.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { organizationId, contactId, from, to, reasons } = await promptForMissing(
+          _options,
+          savingsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/orders/savings`;
+        const _payload: RequestParams = {};
+        if (organizationId !== undefined) {
+          _payload[`organization_id`] = organizationId;
+        }
+        if (contactId !== undefined) {
+          _payload[`contact_id`] = contactId;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        if (reasons !== undefined) {
+          _payload[`reasons`] = reasons;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(orders.commands.at(-1)!, savingsSpecs, { method: "get" });
 const shipmentsMarkDeliveredSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The shipment id (uuid).", type: "string", required: true },
   { key: "deliveredAt", option: "--delivered-at <delivered-at>", name: "delivered_at", description: "When the parcel arrived, if not now.", type: "string", required: false },
@@ -1453,7 +1580,7 @@ const vocabulariesListSpecs: PromptSpec[] = [
 ];
 orders
   .command(`vocabularies-list`)
-  .description(`Which value sets this app will describe for you, by name — order statuses, payment statuses, fulfillment statuses, item types, return statuses and return resolutions — so a client can discover them instead of shipping its own copy of five statuses that goes stale one release later. The values themselves are deliberately NOT here: this is the index, and each set is fetched on its own. Discovery for the vocabulary routes. Names: cancellation-kinds, cancellation-scopes, comment-visibilities, delivery-sources, delivery-statuses, discount-applies-to, discount-effect-kinds, discount-placements, discount-sources, discount-value-types, fulfillment-statuses, item-types, order-cancellation-kinds, payment-statuses, refund-modes, return-reason-tones, return-resolutions, return-statuses, statuses. Fetch one with GET /orders/vocabularies/{name}; a client holding the qualified pair 'orders.<name>' builds that URL from the pair alone. 'title' and 'description' are locale maps wherever somebody wrote the copy and plain strings where the fallback did — read both forms.`)
+  .description(`Which value sets this app will describe for you, by name — order statuses, payment statuses, fulfillment statuses, item types, return statuses, return resolutions and the names an order's history is written under, among others — so a client can discover them instead of shipping its own copy of five statuses that goes stale one release later. The values themselves are deliberately NOT here: this is the index, and each set is fetched on its own. Most sets are read from a column's CHECK constraint; two have no constraint behind them and are enforced by the routes instead — 'return-resolutions' and 'event-names' — and the set itself says which ('source'). Discovery for the vocabulary routes. Names: cancellation-kinds, cancellation-scopes, comment-visibilities, compare-reasons, delivery-sources, delivery-statuses, discount-applies-to, discount-effect-kinds, discount-placements, discount-sources, discount-value-types, event-names, fulfillment-statuses, item-types, order-cancellation-kinds, payment-statuses, refund-modes, return-reason-tones, return-resolutions, return-statuses, statuses. Fetch one with GET /orders/vocabularies/{name}; a client holding the qualified pair 'orders.<name>' builds that URL from the pair alone. 'title' and 'description' are locale maps wherever somebody wrote the copy and plain strings where the fallback did — read both forms.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -1493,11 +1620,11 @@ orders
   );
 registerPromptSpecs(orders.commands.at(-1)!, vocabulariesListSpecs, { method: "get" });
 const vocabulariesGetSpecs: PromptSpec[] = [
-  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary name — the part after the dot in the qualified id.", type: "string", required: true, enum: ["cancellation-kinds","cancellation-scopes","comment-visibilities","delivery-sources","delivery-statuses","discount-applies-to","discount-effect-kinds","discount-placements","discount-sources","discount-value-types","fulfillment-statuses","item-types","order-cancellation-kinds","payment-statuses","refund-modes","return-reason-tones","return-resolutions","return-statuses","statuses"], resource: { listPath: "/orders/vocabularies", hasLimit: false } },
+  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary name — the part after the dot in the qualified id.", type: "string", required: true, enum: ["cancellation-kinds","cancellation-scopes","comment-visibilities","compare-reasons","delivery-sources","delivery-statuses","discount-applies-to","discount-effect-kinds","discount-placements","discount-sources","discount-value-types","event-names","fulfillment-statuses","item-types","order-cancellation-kinds","payment-statuses","refund-modes","return-reason-tones","return-resolutions","return-statuses","statuses"], resource: { listPath: "/orders/vocabularies", hasLimit: false } },
 ];
 orders
   .command(`vocabularies-get`)
-  .description(`Everything a UI needs to render one of this app's value sets without knowing it: every permitted value, in order, each with a title and description in the locales somebody wrote and a badge tone to colour it. Fetch it once and a status filter, a status badge and a resolution picker all stay correct through a lifecycle change, because the set served IS the set enforced. It answers about values, not about rows — nothing here says how many orders are in a status. The values are read out of the column's CHECK constraint, so the served set IS the enforced set and the two cannot drift — a value added to the constraint appears here even before anyone labels it, titled from its own key. Values come back in constraint order, which is lifecycle order for a status, and 'final' marks the values that END the lifecycle (completed, cancelled) so a client can ask "is this order still open?" instead of matching names it guessed. Every set is exhaustive ('closed' is always true); 'source' says who enforces it — 'schema' for a CHECK constraint, 'app' for 'return-resolutions', whose column carries none and whose words the return routes enforce instead. Those values additionally carry 'stage' (complete | reject): the transition that accepts them. 'title' and 'description' are locale maps where the copy was written and plain strings where the key-derived fallback answered, on the vocabulary and on every value alike. Names: cancellation-kinds, cancellation-scopes, comment-visibilities, delivery-sources, delivery-statuses, discount-applies-to, discount-effect-kinds, discount-placements, discount-sources, discount-value-types, fulfillment-statuses, item-types, order-cancellation-kinds, payment-statuses, refund-modes, return-reason-tones, return-resolutions, return-statuses, statuses.`)
+  .description(`Everything a UI needs to render one of this app's value sets without knowing it: every permitted value, in order, each with a title and description in the locales somebody wrote and a badge tone to colour it. Fetch it once and a status filter, a status badge and a resolution picker all stay correct through a lifecycle change, because the set served IS the set enforced. It answers about values, not about rows — nothing here says how many orders are in a status. The values are read out of the column's CHECK constraint, so the served set IS the enforced set and the two cannot drift — a value added to the constraint appears here even before anyone labels it, titled from its own key. Values come back in constraint order, which is lifecycle order for a status, and 'final' marks the values that END the lifecycle (completed, cancelled) so a client can ask "is this order still open?" instead of matching names it guessed. Every set is exhaustive ('closed' is always true); 'source' says who enforces it — 'schema' for a CHECK constraint, 'app' for 'return-resolutions' and 'event-names', whose columns carry none and whose words the routes enforce instead. The values of 'return-resolutions' additionally carry 'stage' (complete | reject): the transition that accepts them. 'title' and 'description' are locale maps where the copy was written and plain strings where the key-derived fallback answered, on the vocabulary and on every value alike. Names: cancellation-kinds, cancellation-scopes, comment-visibilities, compare-reasons, delivery-sources, delivery-statuses, discount-applies-to, discount-effect-kinds, discount-placements, discount-sources, discount-value-types, event-names, fulfillment-statuses, item-types, order-cancellation-kinds, payment-statuses, refund-modes, return-reason-tones, return-resolutions, return-statuses, statuses.`)
   .option(`--name <name>`, `The vocabulary name — the part after the dot in the qualified id.`)
   .action(
     actionRunner(
@@ -1573,7 +1700,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 orders
   .command(`update`)
-  .description(`The narrow correction window a service desk needs: the customer gave the wrong delivery address, the buyer's name is misspelled, their purchase-order number was missing. Ten columns and no others — customer_order_number, buyer, billing_address, shipping_address, user_data, metadata, and the four that say where the order came from (external_id, external_refs, source_synced_at, source_data) — and each is REPLACED whole, not merged, so send the entire address rather than the one line that changed. The last four are the only ones a delta run needs, and this is the only address that refreshes them without moving the order: a new ETag and a new confirmation time arrive here. It moves nothing: status, payment_status, fulfillment_status and the quantities belong to the action routes, and a body carrying them is accepted with those keys quietly dropped — except created_at and updated_at, which are the server's and answer 400 server_owned_field. The window closes when the fulfilling system acknowledges the order, because from then on the ERP holds the copy that ships — unless the tenant set allow_modification_after_acknowledge. Every accepted change writes an order.updated event naming the columns it touched.`)
+  .description(`The narrow correction window a service desk needs: the customer gave the wrong delivery address, the buyer's name is misspelled, their purchase-order number was missing. Ten columns and no others — customer_order_number, buyer, billing_address, shipping_address, user_data, metadata, and the four that say where the order came from (external_id, external_refs, source_synced_at, source_data) — and each is REPLACED whole, not merged, so send the entire address rather than the one line that changed. The last four are the only ones a delta run needs, and this is the only address that refreshes them without moving the order: a new ETag and a new confirmation time arrive here. It moves nothing: status, payment_status, fulfillment_status and the quantities belong to the action routes, and a body carrying them is accepted with those keys quietly dropped — except created_at, which is the server's and answers 400 server_owned_field when it differs from the stored one. Any updated_at is dropped: the server stamps it. The window closes when the fulfilling system acknowledges the order, because from then on the ERP holds the copy that ships — unless the tenant set allow_modification_after_acknowledge. Every accepted change writes an order.updated event naming the columns it touched.`)
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
   .option(`--billing-address <billing-address>`, `The invoice address, FROZEN at place-time with \`formatted\`, the lines it prints as, and the \`source_address_id\` the caller copied it from. Held to the platform address type on every write (400 naming the field otherwise); the old flat shape (street, zip, city, country) and the storefront's camelCase one are accepted and stored as the type. A read also answers the old flat keys beside the type, derived and never stored, until every client has moved. Changing the customer's address afterwards does not change what this order was billed to. Replaced wholesale — send the whole address, not a patch of it.`)
   .option(`--buyer <buyer>`, `The ordering party as it was at place-time, FROZEN: a copy, not a reference, so the order still reads correctly after the customer record is renamed, merged or deleted. The caller decides what goes in; this app stores it and reads nothing out of it. Replaced wholesale — send the whole snapshot, not a patch of it.`)

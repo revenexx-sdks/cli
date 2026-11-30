@@ -153,8 +153,8 @@ audiencesAudiences
   );
 registerPromptSpecs(audiencesAudiences.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
-  { key: "code", option: "--code <code>", name: "code", description: "The stable identifier other apps and the storefront refer to the audience by. Unique per tenant, and fixed once created.", type: "string", required: true },
   { key: "active", option: "--active <active>", name: "active", description: "An inactive audience is not recomputed and is left out of a person's memberships; its members stay as they are.", type: "boolean", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "The stable identifier other apps and the storefront refer to the audience by. Unique per tenant, and fixed once created. Left out, it is made from the name (labels.de, else another language): lower-case with dashes, a number appended when taken.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "What the audience is for, in the merchant's own words.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this record, keyed by system name. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.", type: "any", required: false },
@@ -168,13 +168,13 @@ const createSpecs: PromptSpec[] = [
 audiencesAudiences
   .command(`create`)
   .description(`Create an audience`)
-  .option(`--code <code>`, `The stable identifier other apps and the storefront refer to the audience by. Unique per tenant, and fixed once created.`)
   .option(
     `--active [value]`,
     `An inactive audience is not recomputed and is left out of a person's memberships; its members stay as they are.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--code <code>`, `The stable identifier other apps and the storefront refer to the audience by. Unique per tenant, and fixed once created. Left out, it is made from the name (labels.de, else another language): lower-case with dashes, a number appended when taken.`)
   .option(`--description <description>`, `What the audience is for, in the merchant's own words.`)
   .option(`--external-id <external-id>`, `The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this record, keyed by system name. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.`)
@@ -187,7 +187,7 @@ audiencesAudiences
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, active, description, externalId, externalRefs, kind, labels, metadata, ruleMatch, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { active, code, description, externalId, externalRefs, kind, labels, metadata, ruleMatch, sourceData, sourceSyncedAt } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -587,6 +587,38 @@ audiencesAudiences
     ),
   );
 registerPromptSpecs(audiencesAudiences.commands.at(-1)!, previewSpecs, { method: "post" });
+const reachSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/audiences/audiences", hasLimit: true } },
+];
+audiencesAudiences
+  .command(`reach`)
+  .description(`The reach of one audience in the shape of \`audiences.members.reach\`, plus what its page shows: \`kpis\` (Erreichbar per Mail first, then members and the ones not yet reachable), \`rule_sentence\` (the rule as one sentence), \`rows\` for a panel and \`checks\` (a warning with a link when nobody is reachable). Texts follow Accept-Language (de or en). An audience in the trash answers too.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          reachSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/audiences/audiences/{id}/reach`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(audiencesAudiences.commands.at(-1)!, reachSpecs, { method: "get" });
 const recomputeSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/audiences/audiences", hasLimit: true } },
   { key: "restart", option: "--restart <restart>", name: "restart", description: "Start a fresh pass even if one is unfinished.", type: "boolean", required: false },
@@ -668,6 +700,83 @@ audiencesAudiences
     ),
   );
 registerPromptSpecs(audiencesAudiences.commands.at(-1)!, restoreSpecs, { method: "post" });
+const usageSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/audiences/audiences", hasLimit: true } },
+];
+audiencesAudiences
+  .command(`usage`)
+  .description(`„Verwendet in“: campaigns naming the audience in \`audience_ids\` (or \`audience_id\`), mails addressed to it, and journeys entering people by it or adding them to it — read from those apps with the caller's identity. An app that is not installed contributes nothing; one that did not answer is named in \`unverifiable\`, so the list may be incomplete. \`rows\` are ready for a panel, in the language of Accept-Language.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          usageSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/audiences/audiences/{id}/usage`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(audiencesAudiences.commands.at(-1)!, usageSpecs, { method: "get" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; not used.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; not used.", type: "string", required: false },
+];
+audiencesAudiences
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: the switched-on audiences outside the trash as a KPI (how many update themselves, how many are fixed lists), and as something that needs attention the audiences whose last recompute failed and those with members of whom nobody may get marketing mail — named up to three, counted beyond. Read from the counts of the last recompute. Plain strings in the language of \`lang\` or Accept-Language (de unless en). The \`from\`/\`to\` window the start page sends is accepted and has no effect: an audience has no date to plan.`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; not used.`)
+  .option(`--to <to>`, `End of the start page's window; not used.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/audiences/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(audiencesAudiences.commands.at(-1)!, summarySpecs, { method: "get" });
 const vocabulariesListSpecs: PromptSpec[] = [
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];

@@ -133,23 +133,22 @@ Paging is \`limit\`/\`offset\` with a single-column \`order\`. The default page 
 registerPromptSpecs(forms.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "What this form is called in the Cockpit's form list. Operator-facing only — the storefront never renders it, so renaming a form breaks no page.", type: "string", required: true },
-  { key: "slug", option: "--slug <slug>", name: "slug", description: "URL-safe identifier, unique per tenant. This is the name a storefront resolves a form by (`GET /v1/forms?slug=contact&status=live&limit=1`), so it is part of the page's contract: changing it changes which form a page renders. Lower-case letters, digits and inner hyphens. Taken already? That is the 409 — one slug answers for one form.", type: "string", required: true },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign this form belongs to — the id of a campaign in the campaigns app, written by that app when it claims the form (`PUT /v1/forms/{id} { campaign_ref }`, null releases it). Copied onto every submission as `campaign_ref`, and used as the contact's `lead_source_ref`. Null for a form no campaign claimed. Not a uuid → 400.", type: "string", required: false },
   { key: "definition", option: "--definition [definition...]", name: "definition", description: "The form itself: a FormKit schema, held as a flat ARRAY of nodes (it defaults to `[]`, never to an object) and rendered verbatim by the storefront.\n\nRead it as the field list. Every node carrying a non-empty `name` collects one value and writes it into a submission's `data` under exactly that name — the example below produces `{\"company\": …, \"email\": …, \"message\": …}` — while `$el` content nodes and `$rxStep` step markers collect nothing. Order is render order, and a `$rxStep` marker starts a new wizard step.\n\nSee the `FormKitNode` schema for what a node may carry.\n\nOn the way IN a node is any object: this is unconstrained jsonb, FormKit owns the grammar, and the one rule this app applies is the tenant's `max_form_fields` ceiling counted over the nodes with a non-empty `name`. Anything that is not an array at all is a 400.", type: "array", required: false },
   { key: "leadStage", option: "--lead-stage <lead-stage>", name: "lead_stage", description: "The contact stage a sender is filed at in the customers app: a person not known yet is created at this stage, a subscriber (or a bare contact nobody placed) is moved to it, anybody further along is left where they are. Default 'lead'; a newsletter form says 'subscriber'; null means the form files no contact at all (an RMA form, a job application).", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form metadata on the FORM, which this app neither reads nor writes: yours to key however an integration needs, stored and returned verbatim. (The metadata this app does write is on a SUBMISSION — see `FormSubmissionMetadata`.)", type: "object", required: false },
-  { key: "settings", option: "--settings <settings>", name: "settings", description: "Submit label, success message, per-form notify email, post-submit actions, translations — see the `FormSettings` schema for every key that is read. Unconstrained jsonb on the way in: nothing here is required and no key is refused.", type: "object", required: false },
+  { key: "settings", option: "--settings <settings>", name: "settings", description: "Submit label, success message, the form's own recipient, and the keys the Cockpit's Form Builder writes (locales, default_locale, event_name, i18n, actions) — see the `FormSettings` schema for what each is read by. Any other key is refused with 400 `unknown_setting` naming it; a value of the wrong type with 400 `invalid_setting`; a `notify_email` that is not an e-mail address with 400 `invalid_recipient`. Nothing is required.", type: "object", required: false },
+  { key: "slug", option: "--slug <slug>", name: "slug", description: "URL-safe identifier, unique per tenant. This is the name a storefront resolves a form by (`GET /v1/forms?slug=contact&status=live&limit=1`), so it is part of the page's contract: changing it changes which form a page renders. Lower-case letters, digits and inner hyphens. Taken already? That is the 409 — one slug answers for one form. Optional on a create: left out, it is made from `name` — lowercase, umlauts spelled out, every other run of characters a hyphen — with `-2`, `-3` … appended when that slug is taken.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Lifecycle. `draft` while it is being built; `live` once the storefront may render it — the cover BFF resolves live forms only, so a draft is a 404 on the storefront and never a broken page; `archived` for a form that is kept for its submissions but no longer offered. Default 'draft'.", type: "string", required: false, enum: ["draft","live","archived"] },
 ];
 forms
   .command(`create`)
   .description(`A form is born a \`draft\` and stays off the storefront until somebody moves it to \`live\`, so creating one is safe: the cover BFF resolves live forms only, and nothing renders until the status says it may. \`definition\` may be omitted entirely — the row is then the empty shell the Form Builder fills in.
 
-\`slug\` is the one field that is not free. It is unique per tenant and it is what a storefront resolves a form by, so a create that reuses one is a 409 rather than a second form answering to the same page — and the collision is often with a form the caller has never opened. \`name\` is operator-facing only and may be anything.
+\`slug\` is the one field that is not free. It is unique per tenant and it is what a storefront resolves a form by, so a create that reuses one is a 409 rather than a second form answering to the same page — and the collision is often with a form the caller has never opened. Since 4.1.0 it may be left out: the app then makes one from \`name\` and appends \`-2\`, \`-3\` … until it is free, so only a slug the caller names can collide. \`name\` is operator-facing only and may be anything.
 
 An unbounded definition is a storefront page nobody can load, so the tenant sets a ceiling on how many named inputs one form may declare. Only nodes carrying a non-empty \`name\` count against it: a form with twenty paragraphs of legal text and three inputs is a three-field form. A definition over the ceiling is a 422 and not a 400 — the payload is well formed and would have been accepted under a higher limit — and the body names both the count and the limit.`)
   .option(`--name <name>`, `What this form is called in the Cockpit's form list. Operator-facing only — the storefront never renders it, so renaming a form breaks no page.`)
-  .option(`--slug <slug>`, `URL-safe identifier, unique per tenant. This is the name a storefront resolves a form by (\`GET /v1/forms?slug=contact&status=live&limit=1\`), so it is part of the page's contract: changing it changes which form a page renders. Lower-case letters, digits and inner hyphens. Taken already? That is the 409 — one slug answers for one form.`)
   .option(`--campaign-ref <campaign-ref>`, `The campaign this form belongs to — the id of a campaign in the campaigns app, written by that app when it claims the form (\`PUT /v1/forms/{id} { campaign_ref }\`, null releases it). Copied onto every submission as \`campaign_ref\`, and used as the contact's \`lead_source_ref\`. Null for a form no campaign claimed. Not a uuid → 400.`)
   .option(`--definition [definition...]`, `The form itself: a FormKit schema, held as a flat ARRAY of nodes (it defaults to \`[]\`, never to an object) and rendered verbatim by the storefront.
 
@@ -160,12 +159,13 @@ See the \`FormKitNode\` schema for what a node may carry.
 On the way IN a node is any object: this is unconstrained jsonb, FormKit owns the grammar, and the one rule this app applies is the tenant's \`max_form_fields\` ceiling counted over the nodes with a non-empty \`name\`. Anything that is not an array at all is a 400.`)
   .option(`--lead-stage <lead-stage>`, `The contact stage a sender is filed at in the customers app: a person not known yet is created at this stage, a subscriber (or a bare contact nobody placed) is moved to it, anybody further along is left where they are. Default 'lead'; a newsletter form says 'subscriber'; null means the form files no contact at all (an RMA form, a job application).`)
   .option(`--metadata <metadata>`, `Free-form metadata on the FORM, which this app neither reads nor writes: yours to key however an integration needs, stored and returned verbatim. (The metadata this app does write is on a SUBMISSION — see \`FormSubmissionMetadata\`.)`)
-  .option(`--settings <settings>`, `Submit label, success message, per-form notify email, post-submit actions, translations — see the \`FormSettings\` schema for every key that is read. Unconstrained jsonb on the way in: nothing here is required and no key is refused.`)
+  .option(`--settings <settings>`, `Submit label, success message, the form's own recipient, and the keys the Cockpit's Form Builder writes (locales, default_locale, event_name, i18n, actions) — see the \`FormSettings\` schema for what each is read by. Any other key is refused with 400 \`unknown_setting\` naming it; a value of the wrong type with 400 \`invalid_setting\`; a \`notify_email\` that is not an e-mail address with 400 \`invalid_recipient\`. Nothing is required.`)
+  .option(`--slug <slug>`, `URL-safe identifier, unique per tenant. This is the name a storefront resolves a form by (\`GET /v1/forms?slug=contact&status=live&limit=1\`), so it is part of the page's contract: changing it changes which form a page renders. Lower-case letters, digits and inner hyphens. Taken already? That is the 409 — one slug answers for one form. Optional on a create: left out, it is made from \`name\` — lowercase, umlauts spelled out, every other run of characters a hyphen — with \`-2\`, \`-3\` … appended when that slug is taken.`)
   .option(`--status <status>`, `Lifecycle. \`draft\` while it is being built; \`live\` once the storefront may render it — the cover BFF resolves live forms only, so a draft is a 404 on the storefront and never a broken page; \`archived\` for a form that is kept for its submissions but no longer offered. Default 'draft'.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, slug, campaignRef, definition, leadStage, metadata, settings, status } = await promptForMissing(
+        const { name, campaignRef, definition, leadStage, metadata, settings, slug, status } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -218,13 +218,50 @@ On the way IN a node is any object: this is unconstrained jsonb, FormKit owns th
     ),
   );
 registerPromptSpecs(forms.commands.at(-1)!, createSpecs, { method: "post" });
+const blocksSpecs: PromptSpec[] = [
+  { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The subscription type the consent block signs up for. Default `newsletter`.", type: "string", required: false },
+];
+forms
+  .command(`blocks`)
+  .description(`The building blocks a Form Builder palette inserts as they are: the consent checkbox first, then the e-mail input it needs beside it.
+
+The consent block is a FormKit checkbox carrying \`consent: { subscription_type, channel }\` — the node that makes a submission a sign-up request to the consent app. Its words are German, with English as a form translation in the shape \`settings.i18n\` keeps. It signs up for \`newsletter\` by e-mail unless \`subscription_type\` names another code of the consent app. Saved without an e-mail or phone input, a form with it is refused with 422 \`invalid_consent_field\`, so \`requires\` names the e-mail block.`)
+  .option(`--subscription-type <subscription-type>`, `The subscription type the consent block signs up for. Default \`newsletter\`.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { subscriptionType } = await promptForMissing(
+          _options,
+          blocksSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/blocks`;
+        const _payload: RequestParams = {};
+        if (subscriptionType !== undefined) {
+          _payload[`subscription_type`] = subscriptionType;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, blocksSpecs, { method: "get" });
 forms
   .command(`defaults`)
   .description(`Every tenant starts with one sample form so the Form Builder is never empty and there is a live render and submit target from the first minute — the \`contact\` slug the read examples throughout this document resolve against.
 
-Normally nobody calls it. The same seeding runs on \`app.installed\`, so a tenant that has had the app for more than a moment already has the sample; this route is the manual re-run, for a tenant installed before the sample existed or one that removed it and wants it back.
+Normally nobody calls it. The same seeding runs on \`app.installed\`, so a tenant that has had the app for more than a moment already has the sample.
 
-It is idempotent, and keyed on the SLUG rather than on content: a slug that is already taken is left exactly as it stands, so a sample form the merchant has since rewritten is never overwritten and a second call creates nothing at all. The answer says which of the two happened, slug by slug — \`created\` names what this call wrote, \`existing\` what was already there — and on a settled tenant \`created\` is empty.`)
+It seeds ONCE per tenant (4.0.0). The sample is created as a draft, and the app records that it did; a sample the merchant has rewritten is never overwritten, and one the merchant deleted is not put back — by this call or by a reinstall. A tenant that holds any form or submission already counts as seeded. The answer says what happened, slug by slug: \`created\` names what this call wrote, \`existing\` what is still there, \`withheld\` a sample seeded before and since deleted.`)
   .action(
     actionRunner(
       async () => {
@@ -382,7 +419,7 @@ const submissionsCreateSpecs: PromptSpec[] = [
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form metadata, yours to key as an integration needs. The resolved notification recipient is merged OVER it at insert, so `notify_email` and `notify_source` sent here are overwritten — see the `FormSubmissionMetadata` schema.", type: "object", required: false },
   { key: "pageUrl", option: "--page-url <page-url>", name: "page_url", description: "Create only: the page the form was sent from. Stored as `page_url`.", type: "string", required: false },
   { key: "previewToken", option: "--preview-token <preview-token>", name: "preview_token", description: "Create only: the token of a preview grant from `POST /v1/forms/{id}/preview-grant`. With a valid one for this form, a draft form accepts the submission and it is recorded as a test submission (`is_preview: true`). A token that is expired, unknown or issued for another form is refused with 422, on a live form too. Not stored on the submission.", type: "string", required: false, secret: true },
-  { key: "source", option: "--source <source>", name: "source", description: "Where the submission came from. The storefront sends the `window.location.pathname` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none.", type: "string", required: false },
+  { key: "source", option: "--source <source>", name: "source", description: "Where the submission came from. The storefront sends the `window.location.pathname` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none. At most 2048 characters; a longer one is refused with 400 `source_too_long`.", type: "string", required: false },
   { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "Create only: the visitor's browser, handed to the consent app with the opt-in and NOT stored on the submission.", type: "string", required: false },
 ];
 forms
@@ -392,6 +429,8 @@ forms
 Only a \`live\` form accepts submissions: a draft is still being built and an archived form is no longer offered, so either is a 422 and nothing is stored. The exception is a preview: a draft accepts a submission that carries \`preview_token\`, a valid grant for that form from \`POST /v1/forms/{id}/preview-grant\`. It is recorded with \`is_preview: true\`, announced like any other, files no contact and signs nobody up. An archived form refuses it all the same. A submission arrives \`new\` — or \`spam\` when the honeypot caught it — and is filed under its form's own slug; a body that names a \`status\` or a \`form_slug\` is not refused, and neither is read. Triage is the inbox's, and which form collected a lead is the form's.
 
 It is also the only moment anything is known about a submission, so the tenant's policy is applied here. If honeypot_field names a decoy and the submission filled it in, the field is stripped — it is a trap, not an answer the visitor gave, so it never reaches \`data\` — and spam_handling (flag | reject) decides between storing the row as 'spam' and refusing outright with 422.
+
+The answers are checked against the form's own definition (4.0.0): every key in \`data\` has to be the \`name\` of one of its inputs, every input whose \`validation\` says \`required\` has to be answered — unless it carries an \`if\` condition this app does not evaluate — and a value has to have the shape of its input type, as far as the type is one whose shape is unambiguous. An input type this app does not know takes any value. The honeypot decoy is stripped before the check, so it is never an unknown field.
 
 The notification recipient is resolved once, here: the form's own notify_email, else the tenant's, stamped into metadata.notify_email with metadata.notify_source naming which of the two won. It is resolved at insert rather than at delivery because the row IS the event payload — a workflow reads the address off the event instead of re-resolving a form's settings that may since have changed.`)
   .option(`--submission-data <submission-data>`, `What the visitor typed — the substance of the submission, and the reason this row is the payload of \`form.submitted\`.
@@ -409,7 +448,7 @@ Two values are NOT here: the honeypot field, if the tenant configured one, is st
   .option(`--metadata <metadata>`, `Free-form metadata, yours to key as an integration needs. The resolved notification recipient is merged OVER it at insert, so \`notify_email\` and \`notify_source\` sent here are overwritten — see the \`FormSubmissionMetadata\` schema.`)
   .option(`--page-url <page-url>`, `Create only: the page the form was sent from. Stored as \`page_url\`.`)
   .option(`--preview-token <preview-token>`, `Create only: the token of a preview grant from \`POST /v1/forms/{id}/preview-grant\`. With a valid one for this form, a draft form accepts the submission and it is recorded as a test submission (\`is_preview: true\`). A token that is expired, unknown or issued for another form is refused with 422, on a live form too. Not stored on the submission.`)
-  .option(`--source <source>`, `Where the submission came from. The storefront sends the \`window.location.pathname\` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none.`)
+  .option(`--source <source>`, `Where the submission came from. The storefront sends the \`window.location.pathname\` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none. At most 2048 characters; a longer one is refused with 400 \`source_too_long\`.`)
   .option(`--user-agent <user-agent>`, `Create only: the visitor's browser, handed to the consent app with the opt-in and NOT stored on the submission.`)
   .action(
     actionRunner(
@@ -493,7 +532,7 @@ The sweep is TENANT-WIDE and cannot be narrowed to a market. A submission carrie
 
 \`submission_retention_days\` is per market, because a retention period is a legal answer and the law is territorial. The floor this sweep applies is therefore the STRICTEST one in the tenant — the longest value configured anywhere, baseline or market — and not the one the calling market sees. \`retention_days\` reports it and \`retention_market\` names whose it was. The consequence worth knowing: one market cannot prune on a shorter schedule than another market promised, because the one sweep would take both markets' rows.
 
-The floor is established, never assumed. If the tenant's markets cannot be listed, or a settings read falls back to its declared defaults (which for retention is 0 — no floor at all), the answer is 503 and nothing is deleted.`)
+The floor is established, never assumed. If the tenant's markets cannot be listed, or a settings read falls back to its declared defaults (which for retention is 0 — no floor at all), or a stored retention value is not a number of days within its bounds (4.0.0), the answer is 503 and nothing is deleted.`)
   .option(
     `--dry-run [value]`,
     `Default TRUE. Nothing is deleted until this is explicitly false.`,
@@ -637,7 +676,7 @@ const submissionsUpdateSpecs: PromptSpec[] = [
   { key: "formId", option: "--form-id <form-id>", name: "form_id", description: "The form this submission was made against. It is resolved at insert, so an id no form in this tenant holds is a 404 and nothing is stored — a submission with no form is a lead nobody can read. Required on a create: it is the only thing that says which form was filled in.", type: "string", required: false },
   { key: "formSlug", option: "--form-slug <form-slug>", name: "form_slug", description: "The form's slug as it stood when this submission arrived, copied onto the row: the inbox filters by form without a join, and a submission still says which form collected it after that form has been renamed. It does not outlive a DELETED form — the foreign key cascades and takes the submission with it. A create always copies the form's own slug; a body cannot name another. Changeable only where submission_edit allows a rewrite.", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form metadata, yours to key as an integration needs. The resolved notification recipient is merged OVER it at insert, so `notify_email` and `notify_source` sent here are overwritten — see the `FormSubmissionMetadata` schema.", type: "object", required: false },
-  { key: "source", option: "--source <source>", name: "source", description: "Where the submission came from. The storefront sends the `window.location.pathname` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none.", type: "string", required: false },
+  { key: "source", option: "--source <source>", name: "source", description: "Where the submission came from. The storefront sends the `window.location.pathname` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none. At most 2048 characters; a longer one is refused with 400 `source_too_long`.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Inbox triage. `new` until somebody opens it, then `read`, and `archived` once it is dealt with. `spam` is set by code in exactly one place — the honeypot, and only while the tenant's spam_handling is 'flag'; under 'reject' the submission is never stored at all. Default 'new'. Moves freely between the four in any direction, including back to 'new' — an inbox re-opens what it filed. Not settable on a create: a submission arrives 'new', or 'spam' when the honeypot caught it.", type: "string", required: false, enum: ["new","read","archived","spam"] },
 ];
 forms
@@ -658,7 +697,7 @@ Two values are NOT here: the honeypot field, if the tenant configured one, is st
   .option(`--form-id <form-id>`, `The form this submission was made against. It is resolved at insert, so an id no form in this tenant holds is a 404 and nothing is stored — a submission with no form is a lead nobody can read. Required on a create: it is the only thing that says which form was filled in.`)
   .option(`--form-slug <form-slug>`, `The form's slug as it stood when this submission arrived, copied onto the row: the inbox filters by form without a join, and a submission still says which form collected it after that form has been renamed. It does not outlive a DELETED form — the foreign key cascades and takes the submission with it. A create always copies the form's own slug; a body cannot name another. Changeable only where submission_edit allows a rewrite.`)
   .option(`--metadata <metadata>`, `Free-form metadata, yours to key as an integration needs. The resolved notification recipient is merged OVER it at insert, so \`notify_email\` and \`notify_source\` sent here are overwritten — see the \`FormSubmissionMetadata\` schema.`)
-  .option(`--source <source>`, `Where the submission came from. The storefront sends the \`window.location.pathname\` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none.`)
+  .option(`--source <source>`, `Where the submission came from. The storefront sends the \`window.location.pathname\` of the page that carried the form, so this is normally a path rather than an absolute URL; any other surface (an app, an import) puts its own name here. Null when the caller sent none. At most 2048 characters; a longer one is refused with 400 \`source_too_long\`.`)
   .option(`--status <status>`, `Inbox triage. \`new\` until somebody opens it, then \`read\`, and \`archived\` once it is dealt with. \`spam\` is set by code in exactly one place — the honeypot, and only while the tenant's spam_handling is 'flag'; under 'reject' the submission is never stored at all. Default 'new'. Moves freely between the four in any direction, including back to 'new' — an inbox re-opens what it filed. Not settable on a create: a submission arrives 'new', or 'spam' when the honeypot caught it.`)
   .action(
     actionRunner(
@@ -710,6 +749,53 @@ Two values are NOT here: the honeypot field, if the tenant configured one, is st
     ),
   );
 registerPromptSpecs(forms.commands.at(-1)!, submissionsUpdateSpecs, { method: "put" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; not used.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; not used.", type: "string", required: false },
+];
+forms
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: real submissions of the last 30 days (neither test submissions nor spam) as a KPI against the 30 days before, with how many are unread; submissions nobody has looked at and drafts worked on in the last 30 days that are not published as things that need attention. A form has no date to plan, so \`upcoming\` is always empty.
+
+Every figure is one count. Plain strings in the language of \`lang\` or Accept-Language (de unless en). The \`from\`/\`to\` window the start page sends is accepted and has no effect.`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; not used.`)
+  .option(`--to <to>`, `End of the start page's window; not used.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, summarySpecs, { method: "get" });
 const vocabulariesListSpecs: PromptSpec[] = [
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
@@ -803,7 +889,7 @@ forms
 
 \`submissions.form_id\` is ON DELETE CASCADE, so the inbox goes with the form, in the database, permanently. The form's preview grants go with it too. Nothing is archived on the way out, no event is emitted for the submissions that vanish, and there is no soft delete in this app to recover them from. A submission is an end user's data, which is why this is the first sentence rather than a footnote.
 
-That is what the tenant setting form_delete_policy (block | archive | cascade, default 'block') stands in front of: REFUSE with 409 and the count, ARCHIVE the form and keep everything, or CASCADE on purpose. A form with no submissions always deletes, under every policy.
+That is what the tenant setting form_delete_policy (block | archive | cascade, default 'block') stands in front of: REFUSE with 409 and the count, ARCHIVE the form and keep everything, or CASCADE on purpose. A form with no submissions always deletes, under every policy. Under 'archive', a form that is ALREADY archived is deleted for good with its submissions (4.0.0): archiving answered the first delete, and a second one asks for the form and its inbox to go.
 
 That setting is the one in this app with ONE value for the whole tenant. The other six are per-market, because what they decide is market-local; this one is not, so \`X-Revenexx-Market\` does not change the answer this route gives. A market that could set 'cascade' for itself would be deleting leads that belong to markets which had said 'block'.
 
@@ -880,7 +966,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "leadStage", option: "--lead-stage <lead-stage>", name: "lead_stage", description: "The contact stage a sender is filed at in the customers app: a person not known yet is created at this stage, a subscriber (or a bare contact nobody placed) is moved to it, anybody further along is left where they are. Default 'lead'; a newsletter form says 'subscriber'; null means the form files no contact at all (an RMA form, a job application).", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form metadata on the FORM, which this app neither reads nor writes: yours to key however an integration needs, stored and returned verbatim. (The metadata this app does write is on a SUBMISSION — see `FormSubmissionMetadata`.)", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What this form is called in the Cockpit's form list. Operator-facing only — the storefront never renders it, so renaming a form breaks no page.", type: "string", required: false },
-  { key: "settings", option: "--settings <settings>", name: "settings", description: "Submit label, success message, per-form notify email, post-submit actions, translations — see the `FormSettings` schema for every key that is read. Unconstrained jsonb on the way in: nothing here is required and no key is refused.", type: "object", required: false },
+  { key: "settings", option: "--settings <settings>", name: "settings", description: "Submit label, success message, the form's own recipient, and the keys the Cockpit's Form Builder writes (locales, default_locale, event_name, i18n, actions) — see the `FormSettings` schema for what each is read by. Any other key is refused with 400 `unknown_setting` naming it; a value of the wrong type with 400 `invalid_setting`; a `notify_email` that is not an e-mail address with 400 `invalid_recipient`. Nothing is required.", type: "object", required: false },
   { key: "slug", option: "--slug <slug>", name: "slug", description: "URL-safe identifier, unique per tenant. This is the name a storefront resolves a form by (`GET /v1/forms?slug=contact&status=live&limit=1`), so it is part of the page's contract: changing it changes which form a page renders. Lower-case letters, digits and inner hyphens. Taken already? That is the 409 — one slug answers for one form.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Lifecycle. `draft` while it is being built; `live` once the storefront may render it — the cover BFF resolves live forms only, so a draft is a 404 on the storefront and never a broken page; `archived` for a form that is kept for its submissions but no longer offered. Default 'draft'.", type: "string", required: false, enum: ["draft","live","archived"] },
 ];
@@ -888,7 +974,7 @@ forms
   .command(`update`)
   .description(`A partial update over everything a create may set — \`definition\`, \`settings\`, \`status\`, \`name\`, \`slug\`, \`metadata\` — where an omitted field keeps the value it has. It is the write behind the Form Builder's save, and equally behind the one-field change that publishes a form by moving \`status\` from \`draft\` to \`live\`. \`updated_at\` is stamped on every call, so it is the column an editor sorts by.
 
-An editor may send the whole record back. \`id\`, \`tenant_id\`, \`created_at\` and \`updated_at\` in the body are ignored rather than refused, so a save that echoes the stored form works; a body that carries nothing else is an empty change.
+An editor may send the whole record back. \`id\`, \`created_at\` and \`updated_at\` in the body are ignored rather than refused, so a save that echoes the stored form works; a body that carries nothing else is an empty change. An \`id\` other than the path's, or a \`tenant_id\` other than the request's, is not an echo: it is refused with 400 and the code \`store_owned_field\`, naming the field.
 
 The same field ceiling applies as on the create, or a form would simply grow past it later: the tenant's \`max_form_fields\` is counted over the nodes of the NEW \`definition\` that carry a non-empty \`name\`, and a definition above it is refused with 422 rather than stored truncated.
 
@@ -905,7 +991,7 @@ On the way IN a node is any object: this is unconstrained jsonb, FormKit owns th
   .option(`--lead-stage <lead-stage>`, `The contact stage a sender is filed at in the customers app: a person not known yet is created at this stage, a subscriber (or a bare contact nobody placed) is moved to it, anybody further along is left where they are. Default 'lead'; a newsletter form says 'subscriber'; null means the form files no contact at all (an RMA form, a job application).`)
   .option(`--metadata <metadata>`, `Free-form metadata on the FORM, which this app neither reads nor writes: yours to key however an integration needs, stored and returned verbatim. (The metadata this app does write is on a SUBMISSION — see \`FormSubmissionMetadata\`.)`)
   .option(`--name <name>`, `What this form is called in the Cockpit's form list. Operator-facing only — the storefront never renders it, so renaming a form breaks no page.`)
-  .option(`--settings <settings>`, `Submit label, success message, per-form notify email, post-submit actions, translations — see the \`FormSettings\` schema for every key that is read. Unconstrained jsonb on the way in: nothing here is required and no key is refused.`)
+  .option(`--settings <settings>`, `Submit label, success message, the form's own recipient, and the keys the Cockpit's Form Builder writes (locales, default_locale, event_name, i18n, actions) — see the \`FormSettings\` schema for what each is read by. Any other key is refused with 400 \`unknown_setting\` naming it; a value of the wrong type with 400 \`invalid_setting\`; a \`notify_email\` that is not an e-mail address with 400 \`invalid_recipient\`. Nothing is required.`)
   .option(`--slug <slug>`, `URL-safe identifier, unique per tenant. This is the name a storefront resolves a form by (\`GET /v1/forms?slug=contact&status=live&limit=1\`), so it is part of the page's contract: changing it changes which form a page renders. Lower-case letters, digits and inner hyphens. Taken already? That is the 409 — one slug answers for one form.`)
   .option(`--status <status>`, `Lifecycle. \`draft\` while it is being built; \`live\` once the storefront may render it — the cover BFF resolves live forms only, so a draft is a 404 on the storefront and never a broken page; \`archived\` for a form that is kept for its submissions but no longer offered. Default 'draft'.`)
   .action(
@@ -964,6 +1050,110 @@ On the way IN a node is any object: this is unconstrained jsonb, FormKit owns th
     ),
   );
 registerPromptSpecs(forms.commands.at(-1)!, updateSpecs, { method: "put" });
+const afterSubmitSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The form, by id.", type: "string", required: true, resource: { listPath: "/forms", hasLimit: true } },
+];
+forms
+  .command(`after-submit`)
+  .description(`What a submission to this form sets off, in plain words and in order — worded from the stored form alone, in the caller's language (\`Accept-Language\`: English when asked for, German otherwise).
+
+\`steps\` is a checklist: the thank-you text, the recipient the submission is reported to (the form's own, else the tenant's fallback), the contact the sender is filed as, one step per consent field (a double opt-in into the mailing list for its subscription type) and the campaign. What the form does is \`state: ok\`; a gap the merchant can close — a draft, no thank-you text, no recipient, no consent field, a contact stage with no e-mail or phone input — is \`state: warning\` with an \`action\` (\`route\`, \`label\`) leading to where it is closed.
+
+\`elsewhere\` names what other areas may do with a submission — an audience with a rule on this form, an automation starting on \`form.submitted\` — as hints: they are decided there and not known here. \`advanced\` holds the technical facts the screens used to lead with: the event, a custom event name, where the recipient comes from and the storefront hand-offs (webhook, entity).`)
+  .option(`--id <id>`, `The form, by id.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          afterSubmitSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/{id}/after-submit`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, afterSubmitSpecs, { method: "get" });
+const checklistSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The form, by id.", type: "string", required: true, resource: { listPath: "/forms", hasLimit: true } },
+];
+forms
+  .command(`checklist`)
+  .description(`"Ready to go?" for one form, in the caller's language: \`ready\` and one item per thing a form needs — fields that ask something, an e-mail or phone input beside a consent field, a consent field, a thank-you text, a recipient, and the status.
+
+\`state\` is \`ok\`, \`warning\` (shown, does not block) or \`error\` (blocks: no field asks anything, or a consent field nobody can be written to). An empty value is never \`ok\`. A gap carries an \`action\` (\`label\`, \`route\`) leading to where it is closed. The list is advisory: publishing a form refuses none of it.`)
+  .option(`--id <id>`, `The form, by id.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          checklistSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/{id}/checklist`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, checklistSpecs, { method: "get" });
+const figuresSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The form, by id.", type: "string", required: true, resource: { listPath: "/forms", hasLimit: true } },
+];
+forms
+  .command(`figures`)
+  .description(`Submissions in the last 30 days against the 30 days before, and how many of the recent ones ticked a consent — test submissions and spam left out and counted as left out. In the caller's language.
+
+\`rows\` is a bar list (\`label\`, \`value\`, \`display\`, \`sub\`, \`share\`, a \`footer\` row for what was left out). The figures count at most the newest 5,000 submissions of the 60 days. \`orders\` is null: the orders that followed a submission are not counted yet.`)
+  .option(`--id <id>`, `The form, by id.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          figuresSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/{id}/figures`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, figuresSpecs, { method: "get" });
 const previewGrantSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The form, by id.", type: "string", required: true, resource: { listPath: "/forms", hasLimit: true } },
   { key: "ttlHours", option: "--ttl-hours <ttl-hours>", name: "ttl_hours", description: "How long the token is valid, in hours. Default 72.", type: "integer", required: false },
@@ -974,7 +1164,7 @@ forms
 
 The token is bound to this one form and expires after \`ttl_hours\` (default 72, at most 168). It is the only trusted sign of a preview this API has: identity headers do not reach the app and anything else in a body is the caller's own word. Hand it only to the preview, never to a public page. An archived form takes no submissions, preview or not, so it gets no grant.
 
-A grant ends with its expiry or with its form: deleting the form deletes its grants.`)
+A grant ends with its expiry, with its form — deleting the form deletes its grants — or when it is revoked: \`GET /v1/forms/{id}/preview-grants\` lists a form's grants and \`DELETE /v1/forms/{id}/preview-grants/{grant_id}\` revokes one.`)
   .option(`--id <id>`, `The form, by id.`)
   .option(`--ttl-hours <ttl-hours>`, `How long the token is valid, in hours. Default 72.`, parseInteger)
   .action(
@@ -1012,3 +1202,122 @@ A grant ends with its expiry or with its form: deleting the form deletes its gra
     ),
   );
 registerPromptSpecs(forms.commands.at(-1)!, previewGrantSpecs, { method: "post" });
+const previewGrantsListSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The form, by id.", type: "string", required: true, resource: { listPath: "/forms", hasLimit: true } },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+forms
+  .command(`preview-grants-list`)
+  .description(`Every preview grant issued for this form, newest first, live or expired — so an operator can see who handed out a test link and until when, and revoke one that should not run its course.
+
+A listed grant never carries its token. The token is what lets a draft be test-submitted, and it is shown once, in the answer that issues it; a list is read far more widely than a grant is issued. \`expired\` says whether the grant still opens the form.`)
+  .option(`--id <id>`, `The form, by id.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, filter } = await promptForMissing(
+          _options,
+          previewGrantsListSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/{id}/preview-grants`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, previewGrantsListSpecs, { method: "get" });
+const previewGrantsRevokeSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The form, by id.", type: "string", required: true, resource: { listPath: "/forms", hasLimit: true } },
+  { key: "grantId", option: "--grant-id <grant-id>", name: "grant_id", description: "The id of the grant, from the list or from the answer that issued it.", type: "string", required: true, resource: { listPath: "/forms/{id}/preview-grants", hasLimit: false } },
+];
+forms
+  .command(`preview-grants-revoke`)
+  .description(`Ends one preview grant before it expires. From this answer on, a submission carrying its token is refused with 422 \`preview_grant_invalid\`, as a token nobody issued is.
+
+Test submissions already recorded under the grant stay: they are cleared by the retention sweep on the test-submission period, or one by one. Revoking is permanent; issue a new grant for a new test.`)
+  .option(`--id <id>`, `The form, by id.`)
+  .option(`--grant-id <grant-id>`, `The id of the grant, from the list or from the answer that issued it.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, grantId } = await promptForMissing(
+          _options,
+          previewGrantsRevokeSpecs,
+          _command,
+        );
+        await confirmDestructive(`forms preview-grants-revoke`);
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/{id}/preview-grants/{grant_id}`.replace(`{id}`, id).replace(`{grant_id}`, grantId);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, previewGrantsRevokeSpecs, { method: "delete", destructive: true });
+const shareSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The form, by id.", type: "string", required: true, resource: { listPath: "/forms", hasLimit: true } },
+];
+forms
+  .command(`share`)
+  .description(`How this form is put on a storefront page, and the slug and preview facts that belong with sharing rather than beside Save. In the caller's language.
+
+A form is embedded through the Experience Studio's Form block, which names it by \`slug\`; only a \`live\` form is \`embeddable\`. \`link\` is null: the storefront offers no page of its own per form, so there is no address to hand out. \`preview_grants_active\` counts the preview links that still open the form — never their tokens, which are shown once when issued (\`POST /v1/forms/{id}/preview-grant\`).`)
+  .option(`--id <id>`, `The form, by id.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          shareSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/forms/{id}/share`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(forms.commands.at(-1)!, shareSpecs, { method: "get" });

@@ -47,14 +47,15 @@ import { audiencesAudiences } from './lib/commands/services/audiences-audiences.
 import { audiencesMembers } from './lib/commands/services/audiences-members.js';
 import { audiencesRules } from './lib/commands/services/audiences-rules.js';
 import { audit } from './lib/commands/services/audit.js';
+import { auth } from './lib/commands/services/auth.js';
 import { avatars } from './lib/commands/services/avatars.js';
 import { campaignsAssets } from './lib/commands/services/campaigns-assets.js';
+import { campaignsTasks } from './lib/commands/services/campaigns-tasks.js';
 import { campaignsAttribution } from './lib/commands/services/campaigns-attribution.js';
 import { campaignsBudgets } from './lib/commands/services/campaigns-budgets.js';
 import { campaignsCalendar } from './lib/commands/services/campaigns-calendar.js';
 import { campaignsCampaigns } from './lib/commands/services/campaigns-campaigns.js';
 import { campaignsSpend } from './lib/commands/services/campaigns-spend.js';
-import { campaignsTasks } from './lib/commands/services/campaigns-tasks.js';
 import { campaignsTouches } from './lib/commands/services/campaigns-touches.js';
 import { campaignsVocabularies } from './lib/commands/services/campaigns-vocabularies.js';
 import { carts } from './lib/commands/services/carts.js';
@@ -94,6 +95,7 @@ import { journeysWatches } from './lib/commands/services/journeys-watches.js';
 import { journeysTemplates } from './lib/commands/services/journeys-templates.js';
 import { journeysVersions } from './lib/commands/services/journeys-versions.js';
 import { journeysVocabularies } from './lib/commands/services/journeys-vocabularies.js';
+import { links } from './lib/commands/services/links.js';
 import { locale } from './lib/commands/services/locale.js';
 import { loyaltyBonus } from './lib/commands/services/loyalty-bonus.js';
 import { loyaltyMemberships } from './lib/commands/services/loyalty-memberships.js';
@@ -110,6 +112,7 @@ import { mailingsHealth } from './lib/commands/services/mailings-health.js';
 import { mailingsMailings } from './lib/commands/services/mailings-mailings.js';
 import { mailingsRecipients } from './lib/commands/services/mailings-recipients.js';
 import { mailingsSend } from './lib/commands/services/mailings-send.js';
+import { mailingsTemplates } from './lib/commands/services/mailings-templates.js';
 import { mailingsVariants } from './lib/commands/services/mailings-variants.js';
 import { mailingsVocabularies } from './lib/commands/services/mailings-vocabularies.js';
 import { marketingConsentsSubscriptions } from './lib/commands/services/marketing-consents-subscriptions.js';
@@ -131,6 +134,7 @@ import { procurement } from './lib/commands/services/procurement.js';
 import { products } from './lib/commands/services/products.js';
 import { productsDataModel } from './lib/commands/services/products-data-model.js';
 import { productsAssets } from './lib/commands/services/products-assets.js';
+import { productsBadges } from './lib/commands/services/products-badges.js';
 import { productsCategories } from './lib/commands/services/products-categories.js';
 import { productsManufacturers } from './lib/commands/services/products-manufacturers.js';
 import { productsReferences } from './lib/commands/services/products-references.js';
@@ -371,14 +375,15 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(audiencesMembers)
         .addCommand(audiencesRules)
         .addCommand(audit)
+        .addCommand(auth)
         .addCommand(avatars)
         .addCommand(campaignsAssets)
+        .addCommand(campaignsTasks)
         .addCommand(campaignsAttribution)
         .addCommand(campaignsBudgets)
         .addCommand(campaignsCalendar)
         .addCommand(campaignsCampaigns)
         .addCommand(campaignsSpend)
-        .addCommand(campaignsTasks)
         .addCommand(campaignsTouches)
         .addCommand(campaignsVocabularies)
         .addCommand(carts)
@@ -418,6 +423,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(journeysTemplates)
         .addCommand(journeysVersions)
         .addCommand(journeysVocabularies)
+        .addCommand(links)
         .addCommand(locale)
         .addCommand(loyaltyBonus)
         .addCommand(loyaltyMemberships)
@@ -434,6 +440,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(mailingsMailings)
         .addCommand(mailingsRecipients)
         .addCommand(mailingsSend)
+        .addCommand(mailingsTemplates)
         .addCommand(mailingsVariants)
         .addCommand(mailingsVocabularies)
         .addCommand(marketingConsentsSubscriptions)
@@ -455,6 +462,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(products)
         .addCommand(productsDataModel)
         .addCommand(productsAssets)
+        .addCommand(productsBadges)
         .addCommand(productsCategories)
         .addCommand(productsManufacturers)
         .addCommand(productsReferences)

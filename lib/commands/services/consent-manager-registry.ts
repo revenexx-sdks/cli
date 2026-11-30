@@ -243,7 +243,7 @@ const cookiesCreateSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "What the cookie is for, as the banner shows it.", type: "object", required: false },
   { key: "duration", option: "--duration <duration>", name: "duration", description: "How long it lives, as the banner shows it. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
   { key: "host", option: "--host <host>", name: "host", description: "Who sets it: 'first-party' for the shop's own domain, otherwise the third-party host.", type: "string", required: false },
-  { key: "id", option: "--id <id>", name: "id", description: "The row's id, as a form echoes it. Ignored — the path names the row.", type: "string", required: false },
+  { key: "id", option: "--id <id>", name: "id", description: "The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Where on the device it is stored: cookie, local_storage, session_storage, indexeddb or pixel. Null restores the default.", type: "string", required: false, enum: ["cookie","local_storage","session_storage","indexeddb","pixel"] },
   { key: "position", option: "--position <position>", name: "position", description: "Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.", type: "integer", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
@@ -258,7 +258,7 @@ consentManagerRegistry
   .option(`--description <description>`, `What the cookie is for, as the banner shows it.`)
   .option(`--duration <duration>`, `How long it lives, as the banner shows it. A text per language tag, e.g. { "de": "…", "en": "…" }.`)
   .option(`--host <host>`, `Who sets it: 'first-party' for the shop's own domain, otherwise the third-party host.`)
-  .option(`--id <id>`, `The row's id, as a form echoes it. Ignored — the path names the row.`)
+  .option(`--id <id>`, `The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 \`store_owned_field\`.`)
   .option(`--kind <kind>`, `Where on the device it is stored: cookie, local_storage, session_storage, indexeddb or pixel. Null restores the default.`)
   .option(`--position <position>`, `Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.`, parseInteger)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
@@ -397,7 +397,7 @@ const cookiesUpdateSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "What the cookie is for, as the banner shows it.", type: "object", required: false },
   { key: "duration", option: "--duration <duration>", name: "duration", description: "How long it lives, as the banner shows it. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
   { key: "host", option: "--host <host>", name: "host", description: "Who sets it: 'first-party' for the shop's own domain, otherwise the third-party host.", type: "string", required: false },
-  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Ignored — the path names the row.", type: "string", required: false },
+  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Where on the device it is stored: cookie, local_storage, session_storage, indexeddb or pixel. Null restores the default.", type: "string", required: false, enum: ["cookie","local_storage","session_storage","indexeddb","pixel"] },
   { key: "name", option: "--name <name>", name: "name", description: "The cookie or storage key as the browser shows it.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.", type: "integer", required: false },
@@ -413,7 +413,7 @@ consentManagerRegistry
   .option(`--description <description>`, `What the cookie is for, as the banner shows it.`)
   .option(`--duration <duration>`, `How long it lives, as the banner shows it. A text per language tag, e.g. { "de": "…", "en": "…" }.`)
   .option(`--host <host>`, `Who sets it: 'first-party' for the shop's own domain, otherwise the third-party host.`)
-  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Ignored — the path names the row.`)
+  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 \`store_owned_field\`.`)
   .option(`--kind <kind>`, `Where on the device it is stored: cookie, local_storage, session_storage, indexeddb or pixel. Null restores the default.`)
   .option(`--name <name>`, `The cookie or storage key as the browser shows it.`)
   .option(`--position <position>`, `Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.`, parseInteger)
@@ -639,7 +639,7 @@ const purposesCreateSpecs: PromptSpec[] = [
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "The sentence under the purpose in the banner's second layer. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
   { key: "googleSignals", option: "--google-signals [google-signals...]", name: "google_signals", description: "The Google Consent Mode v2 signals this purpose releases when granted — e.g. statistics releases `analytics_storage`. A list drawn from the google-signals vocabulary.", type: "array", required: false, enum: ["ad_storage","ad_user_data","ad_personalization","analytics_storage","functionality_storage","personalization_storage","security_storage"] },
-  { key: "id", option: "--id <id>", name: "id", description: "The row's id, as a form echoes it. Ignored — the path names the row.", type: "string", required: false },
+  { key: "id", option: "--id <id>", name: "id", description: "The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "isActive", option: "--is-active <is-active>", name: "is_active", description: "Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.", type: "boolean", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.", type: "integer", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
@@ -654,7 +654,7 @@ consentManagerRegistry
   .option(`--created-at <created-at>`, `As a form echoes it. Ignored — server-set.`)
   .option(`--description <description>`, `The sentence under the purpose in the banner's second layer. A text per language tag, e.g. { "de": "…", "en": "…" }.`)
   .option(`--google-signals [google-signals...]`, `The Google Consent Mode v2 signals this purpose releases when granted — e.g. statistics releases \`analytics_storage\`. A list drawn from the google-signals vocabulary.`)
-  .option(`--id <id>`, `The row's id, as a form echoes it. Ignored — the path names the row.`)
+  .option(`--id <id>`, `The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 \`store_owned_field\`.`)
   .option(
     `--is-active [value]`,
     `Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.`,
@@ -798,7 +798,7 @@ const purposesUpdateSpecs: PromptSpec[] = [
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "The sentence under the purpose in the banner's second layer. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
   { key: "googleSignals", option: "--google-signals [google-signals...]", name: "google_signals", description: "The Google Consent Mode v2 signals this purpose releases when granted — e.g. statistics releases `analytics_storage`. A list drawn from the google-signals vocabulary.", type: "array", required: false, enum: ["ad_storage","ad_user_data","ad_personalization","analytics_storage","functionality_storage","personalization_storage","security_storage"] },
-  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Ignored — the path names the row.", type: "string", required: false },
+  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "isActive", option: "--is-active <is-active>", name: "is_active", description: "Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.", type: "boolean", required: false },
   { key: "legalBasis", option: "--legal-basis <legal-basis>", name: "legal_basis", description: "Why this purpose may process data at all, and therefore whether its tools load before a decision: `consent` waits for the visitor, `legitimate_interest` runs until the visitor objects, `necessary` always runs. A vendor may override it with its own `legal_basis_override`. Null is refused with 422 `legal_basis_required`.", type: "string", required: false, enum: ["consent","legitimate_interest","necessary"] },
   { key: "name", option: "--name <name>", name: "name", description: "What a visitor reads for this purpose. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
@@ -814,7 +814,7 @@ consentManagerRegistry
   .option(`--created-at <created-at>`, `As a form echoes it. Ignored — server-set.`)
   .option(`--description <description>`, `The sentence under the purpose in the banner's second layer. A text per language tag, e.g. { "de": "…", "en": "…" }.`)
   .option(`--google-signals [google-signals...]`, `The Google Consent Mode v2 signals this purpose releases when granted — e.g. statistics releases \`analytics_storage\`. A list drawn from the google-signals vocabulary.`)
-  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Ignored — the path names the row.`)
+  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 \`store_owned_field\`.`)
   .option(
     `--is-active [value]`,
     `Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.`,
@@ -1071,7 +1071,7 @@ const vendorsCreateSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "What the tool does, in the banner's second layer. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
   { key: "dpaUrl", option: "--dpa-url <dpa-url>", name: "dpa_url", description: "Where the vendor's data processing terms are published, if anywhere.", type: "string", required: false },
   { key: "hosts", option: "--hosts [hosts...]", name: "hosts", description: "The hosts the tool contacts. A storefront blocks requests to them until the vendor is allowed; the Tag Manager checks its tags against them.", type: "array", required: false },
-  { key: "id", option: "--id <id>", name: "id", description: "The row's id, as a form echoes it. Ignored — the path names the row.", type: "string", required: false },
+  { key: "id", option: "--id <id>", name: "id", description: "The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "isActive", option: "--is-active <is-active>", name: "is_active", description: "Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.", type: "boolean", required: false },
   { key: "legalBasisOverride", option: "--legal-basis-override <legal-basis-override>", name: "legal_basis_override", description: "This vendor's own legal basis where it differs from its purpose's — a cookieless statistics tool on `legitimate_interest` while the rest of statistics waits for `consent`. Null means the purpose's basis applies. The effective basis is this ?? the purpose's.", type: "string", required: false, enum: ["consent","legitimate_interest","necessary"] },
   { key: "logo", option: "--logo <logo>", name: "logo", description: "The vendor's logo for the admin UI, as a base64 data URI of an SVG, PNG, JPEG or WebP image, at most 20480 characters. Adoption copies the catalogue's logo. Null shows the vendor's initials. It is never part of the delivered policy. Anything else is refused with 422 `invalid_logo`; an empty string clears it.", type: "string", required: false },
@@ -1101,7 +1101,7 @@ consentManagerRegistry
   .option(`--description <description>`, `What the tool does, in the banner's second layer. A text per language tag, e.g. { "de": "…", "en": "…" }.`)
   .option(`--dpa-url <dpa-url>`, `Where the vendor's data processing terms are published, if anywhere.`)
   .option(`--hosts [hosts...]`, `The hosts the tool contacts. A storefront blocks requests to them until the vendor is allowed; the Tag Manager checks its tags against them.`)
-  .option(`--id <id>`, `The row's id, as a form echoes it. Ignored — the path names the row.`)
+  .option(`--id <id>`, `The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 \`store_owned_field\`.`)
   .option(
     `--is-active [value]`,
     `Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.`,
@@ -1311,7 +1311,7 @@ const vendorsUpdateSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "What the tool does, in the banner's second layer. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
   { key: "dpaUrl", option: "--dpa-url <dpa-url>", name: "dpa_url", description: "Where the vendor's data processing terms are published, if anywhere.", type: "string", required: false },
   { key: "hosts", option: "--hosts [hosts...]", name: "hosts", description: "The hosts the tool contacts. A storefront blocks requests to them until the vendor is allowed; the Tag Manager checks its tags against them.", type: "array", required: false },
-  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Ignored — the path names the row.", type: "string", required: false },
+  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "isActive", option: "--is-active <is-active>", name: "is_active", description: "Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.", type: "boolean", required: false },
   { key: "legalBasisOverride", option: "--legal-basis-override <legal-basis-override>", name: "legal_basis_override", description: "This vendor's own legal basis where it differs from its purpose's — a cookieless statistics tool on `legitimate_interest` while the rest of statistics waits for `consent`. Null means the purpose's basis applies. The effective basis is this ?? the purpose's.", type: "string", required: false, enum: ["consent","legitimate_interest","necessary"] },
   { key: "logo", option: "--logo <logo>", name: "logo", description: "The vendor's logo for the admin UI, as a base64 data URI of an SVG, PNG, JPEG or WebP image, at most 20480 characters. Adoption copies the catalogue's logo. Null shows the vendor's initials. It is never part of the delivered policy. Anything else is refused with 422 `invalid_logo`; an empty string clears it.", type: "string", required: false },
@@ -1342,7 +1342,7 @@ consentManagerRegistry
   .option(`--description <description>`, `What the tool does, in the banner's second layer. A text per language tag, e.g. { "de": "…", "en": "…" }.`)
   .option(`--dpa-url <dpa-url>`, `Where the vendor's data processing terms are published, if anywhere.`)
   .option(`--hosts [hosts...]`, `The hosts the tool contacts. A storefront blocks requests to them until the vendor is allowed; the Tag Manager checks its tags against them.`)
-  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Ignored — the path names the row.`)
+  .option(`--id-body <id-body>`, `The row's id, as a form echoes it. Dropped when it is the path's — the path names the row; another id is refused with 400 \`store_owned_field\`.`)
   .option(
     `--is-active [value]`,
     `Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.`,

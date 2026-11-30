@@ -59,3 +59,11 @@ Credit back what a return took out of an order
 revenexx promotions-redemptions returns \
     --order-id ''
 ```
+
+## revenue
+
+Read the revenue of orders with at least one promotion, each order counted once
+
+```bash
+revenexx promotions-redemptions revenue
+```

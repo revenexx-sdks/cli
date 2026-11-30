@@ -298,6 +298,46 @@ promotionsEvaluation
     ),
   );
 registerPromptSpecs(promotionsEvaluation.commands.at(-1)!, evaluateSpecs, { method: "post" });
+const productsSpecs: PromptSpec[] = [
+  { key: "skus", option: "--skus <skus>", name: "skus", description: "Comma-separated SKUs. At most 200.", type: "string", required: false },
+  { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "Comma-separated product ids. At most 200.", type: "string", required: false },
+];
+promotionsEvaluation
+  .command(`products`)
+  .description(`The read a product page, a listing tile and a cart line make: for each SKU or product id, the promotions running now that mark it — by naming it, or through an effect that selects it — with their label, name and end. Only offers every shopper can get are named: a promotion that needs a code, names a channel, segment, role or market, or asks about the buyer is left out, because this answer is cached for the tenant, not the buyer. A "while in stock" promotion leaves out a product inventories reports with nothing available. Writes nothing and prices nothing; whether a promotion actually reduces a price is \`POST /promotions/evaluate\`. Answered from the gateway cache for up to five minutes.`)
+  .option(`--skus <skus>`, `Comma-separated SKUs. At most 200.`)
+  .option(`--product-ids <product-ids>`, `Comma-separated product ids. At most 200.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { skus, productIds } = await promptForMissing(
+          _options,
+          productsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/promotions/products`;
+        const _payload: RequestParams = {};
+        if (skus !== undefined) {
+          _payload[`skus`] = skus;
+        }
+        if (productIds !== undefined) {
+          _payload[`product_ids`] = productIds;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(promotionsEvaluation.commands.at(-1)!, productsSpecs, { method: "get" });
 promotionsEvaluation
   .command(`vocabularies`)
   .description(`The subjects a condition may ask about, the comparisons it may use, the effect kinds and target scopes, the stacking modes, and the closed lists of refusal, skip and release reasons. A caller building a form reads these rather than hardcoding them.`)

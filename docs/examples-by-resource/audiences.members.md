@@ -114,3 +114,12 @@ Say which audiences one contact is in
 revenexx audiences-members memberships \
     --contact-id ''
 ```
+
+## reach
+
+Count how many people a set of audiences reaches by email
+
+```bash
+revenexx audiences-members reach \
+    --audience-ids one two three
+```

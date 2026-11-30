@@ -20,7 +20,7 @@ import {
 export const campaignsCampaigns = new Command("campaigns-campaigns")
   .description(
     commandDescriptions["campaignsCampaigns"] ??
-      `The campaign records: a named marketing effort with a window, a goal, an owner and a UTM value. The stored status is what the marketer set; the effective state is that status read against the window. Attaching and releasing assets, the performance figures and the UTM link builder hang off one campaign.`,
+      `The campaign records: a named marketing effort with a window, a goal, its audiences, an owner and a UTM value. The stored status is what the marketer set; the effective state is that status read against the window. The workspace (steps, reach, channels), the results, attaching and releasing assets, the performance figures and the UTM link builder hang off one campaign.`,
   )
   .configureHelp({
     ...hiddenAliasHelp,
@@ -38,17 +38,26 @@ const listSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "Keep only rows whose `description` equals this.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Keep only rows whose `status` equals this.", type: "string", required: false },
   { key: "effectiveState", option: "--effective-state <effective-state>", name: "effective_state", description: "Keep only rows whose `effective_state` equals this.", type: "string", required: false },
+  { key: "startMissed", option: "--start-missed <start-missed>", name: "start_missed", description: "Keep only rows whose `start_missed` equals this.", type: "string", required: false },
   { key: "ownerId", option: "--owner-id <owner-id>", name: "owner_id", description: "Keep only rows whose `owner_id` equals this.", type: "string", required: false },
+  { key: "firstAudienceId", option: "--first-audience-id <first-audience-id>", name: "first_audience_id", description: "Keep only rows whose `first_audience_id` equals this.", type: "string", required: false },
   { key: "utmCampaign", option: "--utm-campaign <utm-campaign>", name: "utm_campaign", description: "Keep only rows whose `utm_campaign` equals this.", type: "string", required: false },
   { key: "goalMetric", option: "--goal-metric <goal-metric>", name: "goal_metric", description: "Keep only rows whose `goal_metric` equals this.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Keep only rows whose `currency` equals this.", type: "string", required: false },
+  { key: "attributionModel", option: "--attribution-model <attribution-model>", name: "attribution_model", description: "Keep only rows whose `attribution_model` equals this.", type: "string", required: false },
+  { key: "compareCampaignId", option: "--compare-campaign-id <compare-campaign-id>", name: "compare_campaign_id", description: "Keep only rows whose `compare_campaign_id` equals this.", type: "string", required: false },
   { key: "ordersCount", option: "--orders-count <orders-count>", name: "orders_count", description: "Keep only rows whose `orders_count` equals this.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Keep only rows whose `external_id` equals this.", type: "string", required: false },
+  { key: "deletedBy", option: "--deleted-by <deleted-by>", name: "deleted_by", description: "Keep only rows whose `deleted_by` equals this.", type: "string", required: false },
+  { key: "deletedById", option: "--deleted-by-id <deleted-by-id>", name: "deleted_by_id", description: "Keep only rows whose `deleted_by_id` equals this.", type: "string", required: false },
+  { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "Keep only rows whose `trash_batch` equals this.", type: "string", required: false },
+  { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "Keep only rows whose `purge_blocked_reason` equals this.", type: "string", required: false },
+  { key: "audienceId", option: "--audience-id <audience-id>", name: "audience_id", description: "Keep only the campaigns that name this audience among their `audience_ids`. Echoed in `filter`.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 campaignsCampaigns
   .command(`list`)
-  .description(`Every campaign of this tenant. Filter \`?effective_state=running\` for what runs now, \`?utm_campaign=\` to resolve the campaign a tracked landing names.`)
+  .description(`Every campaign of this tenant. Filter \`?effective_state=running\` for what runs now, \`?utm_campaign=\` to resolve the campaign a tracked landing names, \`?audience_id=\` for the campaigns that speak to an audience (its „Wo verwendet“): every campaign naming it among its \`audience_ids\`, with the usual paging, total and other filters, and \`audience_id\` echoed in \`filter\`. A version without this filter refuses it with 400 \`unknown_filter\`.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'.`)
@@ -59,12 +68,21 @@ campaignsCampaigns
   .option(`--description <description>`, `Keep only rows whose \`description\` equals this.`)
   .option(`--status <status>`, `Keep only rows whose \`status\` equals this.`)
   .option(`--effective-state <effective-state>`, `Keep only rows whose \`effective_state\` equals this.`)
+  .option(`--start-missed <start-missed>`, `Keep only rows whose \`start_missed\` equals this.`)
   .option(`--owner-id <owner-id>`, `Keep only rows whose \`owner_id\` equals this.`)
+  .option(`--first-audience-id <first-audience-id>`, `Keep only rows whose \`first_audience_id\` equals this.`)
   .option(`--utm-campaign <utm-campaign>`, `Keep only rows whose \`utm_campaign\` equals this.`)
   .option(`--goal-metric <goal-metric>`, `Keep only rows whose \`goal_metric\` equals this.`)
   .option(`--currency <currency>`, `Keep only rows whose \`currency\` equals this.`)
+  .option(`--attribution-model <attribution-model>`, `Keep only rows whose \`attribution_model\` equals this.`)
+  .option(`--compare-campaign-id <compare-campaign-id>`, `Keep only rows whose \`compare_campaign_id\` equals this.`)
   .option(`--orders-count <orders-count>`, `Keep only rows whose \`orders_count\` equals this.`)
   .option(`--external-id <external-id>`, `Keep only rows whose \`external_id\` equals this.`)
+  .option(`--deleted-by <deleted-by>`, `Keep only rows whose \`deleted_by\` equals this.`)
+  .option(`--deleted-by-id <deleted-by-id>`, `Keep only rows whose \`deleted_by_id\` equals this.`)
+  .option(`--trash-batch <trash-batch>`, `Keep only rows whose \`trash_batch\` equals this.`)
+  .option(`--purge-blocked-reason <purge-blocked-reason>`, `Keep only rows whose \`purge_blocked_reason\` equals this.`)
+  .option(`--audience-id <audience-id>`, `Keep only the campaigns that name this audience among their \`audience_ids\`. Echoed in \`filter\`.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -74,7 +92,7 @@ campaignsCampaigns
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, trashed, id, code, name, description, status, effectiveState, ownerId, utmCampaign, goalMetric, currency, ordersCount, externalId, filter } = await promptForMissing(
+        const { limit, offset, order, trashed, id, code, name, description, status, effectiveState, startMissed, ownerId, firstAudienceId, utmCampaign, goalMetric, currency, attributionModel, compareCampaignId, ordersCount, externalId, deletedBy, deletedById, trashBatch, purgeBlockedReason, audienceId, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -112,8 +130,14 @@ campaignsCampaigns
         if (effectiveState !== undefined) {
           _payload[`effective_state`] = effectiveState;
         }
+        if (startMissed !== undefined) {
+          _payload[`start_missed`] = startMissed;
+        }
         if (ownerId !== undefined) {
           _payload[`owner_id`] = ownerId;
+        }
+        if (firstAudienceId !== undefined) {
+          _payload[`first_audience_id`] = firstAudienceId;
         }
         if (utmCampaign !== undefined) {
           _payload[`utm_campaign`] = utmCampaign;
@@ -124,11 +148,32 @@ campaignsCampaigns
         if (currency !== undefined) {
           _payload[`currency`] = currency;
         }
+        if (attributionModel !== undefined) {
+          _payload[`attribution_model`] = attributionModel;
+        }
+        if (compareCampaignId !== undefined) {
+          _payload[`compare_campaign_id`] = compareCampaignId;
+        }
         if (ordersCount !== undefined) {
           _payload[`orders_count`] = ordersCount;
         }
         if (externalId !== undefined) {
           _payload[`external_id`] = externalId;
+        }
+        if (deletedBy !== undefined) {
+          _payload[`deleted_by`] = deletedBy;
+        }
+        if (deletedById !== undefined) {
+          _payload[`deleted_by_id`] = deletedById;
+        }
+        if (trashBatch !== undefined) {
+          _payload[`trash_batch`] = trashBatch;
+        }
+        if (purgeBlockedReason !== undefined) {
+          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+        }
+        if (audienceId !== undefined) {
+          _payload[`audience_id`] = audienceId;
         }
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
@@ -152,8 +197,11 @@ campaignsCampaigns
   );
 registerPromptSpecs(campaignsCampaigns.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
-  { key: "code", option: "--code <code>", name: "code", description: "The short identifier a marketer recognises the campaign by. Unique per tenant.", type: "string", required: true },
   { key: "name", option: "--name <name>", name: "name", description: "What the campaign is called, e.g. Black Week 2026.", type: "string", required: true },
+  { key: "attributionModel", option: "--attribution-model <attribution-model>", name: "attribution_model", description: "The attribution model this campaign is judged by: first_touch, last_touch, linear or time_decay. Empty means the tenant default. The mirrored figures and a performance read without `?model=` follow it.", type: "string", required: false, enum: ["first_touch","last_touch","linear","time_decay"] },
+  { key: "audienceIds", option: "--audience-ids <audience-ids>", name: "audience_ids", description: "The audiences the campaign speaks to, as a list of audience ids of the audiences app, all of equal rank. Duplicates are dropped and an empty list is stored as null. Its reach is read in `GET /campaigns/campaigns/{id}/workspace`, and mails, automations and promotions created from the campaign start with them.", type: "any", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "The short identifier a marketer recognises the campaign by. Unique per tenant. Made from the name when a create leaves it out (`Frühjahrsaktion 2027` becomes `FRUEHJAHRSAKTION-2027`, then `-2`, `-3` while taken); an update that empties it makes it again.", type: "string", required: false },
+  { key: "compareCampaignId", option: "--compare-campaign-id <compare-campaign-id>", name: "compare_campaign_id", description: "The campaign this one is compared with in its results, e.g. last year's edition. Empty means the latest campaign that ended before this one started.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "The currency the budget and the revenue figures are stated in.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "What the campaign is for, in the marketer own words.", type: "string", required: false },
   { key: "endsAt", option: "--ends-at <ends-at>", name: "ends_at", description: "When the window closes. Empty means open-ended. Never before `starts_at`.", type: "string", required: false },
@@ -173,8 +221,11 @@ const createSpecs: PromptSpec[] = [
 campaignsCampaigns
   .command(`create`)
   .description(`Write a campaign down`)
-  .option(`--code <code>`, `The short identifier a marketer recognises the campaign by. Unique per tenant.`)
   .option(`--name <name>`, `What the campaign is called, e.g. Black Week 2026.`)
+  .option(`--attribution-model <attribution-model>`, `The attribution model this campaign is judged by: first_touch, last_touch, linear or time_decay. Empty means the tenant default. The mirrored figures and a performance read without \`?model=\` follow it.`)
+  .option(`--audience-ids <audience-ids>`, `The audiences the campaign speaks to, as a list of audience ids of the audiences app, all of equal rank. Duplicates are dropped and an empty list is stored as null. Its reach is read in \`GET /campaigns/campaigns/{id}/workspace\`, and mails, automations and promotions created from the campaign start with them.`)
+  .option(`--code <code>`, `The short identifier a marketer recognises the campaign by. Unique per tenant. Made from the name when a create leaves it out (\`Frühjahrsaktion 2027\` becomes \`FRUEHJAHRSAKTION-2027\`, then \`-2\`, \`-3\` while taken); an update that empties it makes it again.`)
+  .option(`--compare-campaign-id <compare-campaign-id>`, `The campaign this one is compared with in its results, e.g. last year's edition. Empty means the latest campaign that ended before this one started.`)
   .option(`--currency <currency>`, `The currency the budget and the revenue figures are stated in.`)
   .option(`--description <description>`, `What the campaign is for, in the marketer own words.`)
   .option(`--ends-at <ends-at>`, `When the window closes. Empty means open-ended. Never before \`starts_at\`.`)
@@ -193,7 +244,7 @@ campaignsCampaigns
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, ownerId, sourceData, sourceSyncedAt, startsAt, status, tags, utmCampaign } = await promptForMissing(
+        const { name, attributionModel, audienceIds, code, compareCampaignId, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, ownerId, sourceData, sourceSyncedAt, startsAt, status, tags, utmCampaign } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -208,8 +259,17 @@ campaignsCampaigns
           }
           Object.assign(_payload, body as RequestParams);
         }
+        if (attributionModel !== undefined) {
+          _payload[`attribution_model`] = attributionModel;
+        }
+        if (audienceIds !== undefined) {
+          _payload[`audience_ids`] = audienceIds;
+        }
         if (code !== undefined) {
           _payload[`code`] = code;
+        }
+        if (compareCampaignId !== undefined) {
+          _payload[`compare_campaign_id`] = compareCampaignId;
         }
         if (currency !== undefined) {
           _payload[`currency`] = currency;
@@ -384,7 +444,10 @@ campaignsCampaigns
 registerPromptSpecs(campaignsCampaigns.commands.at(-1)!, getSpecs, { method: "get" });
 const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/campaigns/campaigns", hasLimit: true } },
-  { key: "code", option: "--code <code>", name: "code", description: "The short identifier a marketer recognises the campaign by. Unique per tenant.", type: "string", required: false },
+  { key: "attributionModel", option: "--attribution-model <attribution-model>", name: "attribution_model", description: "The attribution model this campaign is judged by: first_touch, last_touch, linear or time_decay. Empty means the tenant default. The mirrored figures and a performance read without `?model=` follow it.", type: "string", required: false, enum: ["first_touch","last_touch","linear","time_decay"] },
+  { key: "audienceIds", option: "--audience-ids <audience-ids>", name: "audience_ids", description: "The audiences the campaign speaks to, as a list of audience ids of the audiences app, all of equal rank. Duplicates are dropped and an empty list is stored as null. Its reach is read in `GET /campaigns/campaigns/{id}/workspace`, and mails, automations and promotions created from the campaign start with them.", type: "any", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "The short identifier a marketer recognises the campaign by. Unique per tenant. Made from the name when a create leaves it out (`Frühjahrsaktion 2027` becomes `FRUEHJAHRSAKTION-2027`, then `-2`, `-3` while taken); an update that empties it makes it again.", type: "string", required: false },
+  { key: "compareCampaignId", option: "--compare-campaign-id <compare-campaign-id>", name: "compare_campaign_id", description: "The campaign this one is compared with in its results, e.g. last year's edition. Empty means the latest campaign that ended before this one started.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "The currency the budget and the revenue figures are stated in.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "What the campaign is for, in the marketer own words.", type: "string", required: false },
   { key: "endsAt", option: "--ends-at <ends-at>", name: "ends_at", description: "When the window closes. Empty means open-ended. Never before `starts_at`.", type: "string", required: false },
@@ -406,7 +469,10 @@ campaignsCampaigns
   .command(`update`)
   .description(`Correct a campaign`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
-  .option(`--code <code>`, `The short identifier a marketer recognises the campaign by. Unique per tenant.`)
+  .option(`--attribution-model <attribution-model>`, `The attribution model this campaign is judged by: first_touch, last_touch, linear or time_decay. Empty means the tenant default. The mirrored figures and a performance read without \`?model=\` follow it.`)
+  .option(`--audience-ids <audience-ids>`, `The audiences the campaign speaks to, as a list of audience ids of the audiences app, all of equal rank. Duplicates are dropped and an empty list is stored as null. Its reach is read in \`GET /campaigns/campaigns/{id}/workspace\`, and mails, automations and promotions created from the campaign start with them.`)
+  .option(`--code <code>`, `The short identifier a marketer recognises the campaign by. Unique per tenant. Made from the name when a create leaves it out (\`Frühjahrsaktion 2027\` becomes \`FRUEHJAHRSAKTION-2027\`, then \`-2\`, \`-3\` while taken); an update that empties it makes it again.`)
+  .option(`--compare-campaign-id <compare-campaign-id>`, `The campaign this one is compared with in its results, e.g. last year's edition. Empty means the latest campaign that ended before this one started.`)
   .option(`--currency <currency>`, `The currency the budget and the revenue figures are stated in.`)
   .option(`--description <description>`, `What the campaign is for, in the marketer own words.`)
   .option(`--ends-at <ends-at>`, `When the window closes. Empty means open-ended. Never before \`starts_at\`.`)
@@ -426,7 +492,7 @@ campaignsCampaigns
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, name, ownerId, sourceData, sourceSyncedAt, startsAt, status, tags, utmCampaign } = await promptForMissing(
+        const { id, attributionModel, audienceIds, code, compareCampaignId, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, name, ownerId, sourceData, sourceSyncedAt, startsAt, status, tags, utmCampaign } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -441,8 +507,17 @@ campaignsCampaigns
           }
           Object.assign(_payload, body as RequestParams);
         }
+        if (attributionModel !== undefined) {
+          _payload[`attribution_model`] = attributionModel;
+        }
+        if (audienceIds !== undefined) {
+          _payload[`audience_ids`] = audienceIds;
+        }
         if (code !== undefined) {
           _payload[`code`] = code;
+        }
+        if (compareCampaignId !== undefined) {
+          _payload[`compare_campaign_id`] = compareCampaignId;
         }
         if (currency !== undefined) {
           _payload[`currency`] = currency;
@@ -802,13 +877,13 @@ campaignsCampaigns
 registerPromptSpecs(campaignsCampaigns.commands.at(-1)!, linksSpecs, { method: "post" });
 const performanceSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/campaigns/campaigns", hasLimit: true } },
-  { key: "model", option: "--model <model>", name: "model", description: "Attribution model. Defaults to the tenant setting.", type: "string", required: false, enum: ["first_touch","last_touch"] },
+  { key: "model", option: "--model <model>", name: "model", description: "Attribution model. Defaults to the campaign own model, else the tenant setting.", type: "string", required: false, enum: ["first_touch","last_touch","linear","time_decay"] },
 ];
 campaignsCampaigns
   .command(`performance`)
-  .description(`Revenue and orders under the chosen model, returns netted out; redemptions, clicks, impressions, subscriptions and leads; goal progress; budget planned and spent with return on ad spend; the same figures per attached asset. \`results\`, \`goal_rows\`, \`budget_rows\` and \`asset_rows\` carry the same figures as rows of label and value, worded and formatted in the caller language (Accept-Language; German unless English is asked for); \`days\` carries clicks, redemptions, sign-ups and credited orders per day.`)
+  .description(`Revenue and orders under the chosen model (first touch, last touch, linear or time decay; the campaign own model, else the tenant default), returns netted out; the same under every model in \`by_model\`; redemptions, clicks, impressions, subscriptions and leads; goal progress; budget planned and spent with return on ad spend; the same figures per attached asset, a form with its submissions and a page with its views instead of revenue (\`metric\`, \`count\`), listed after the revenue ranking. \`results\`, \`goal_rows\`, \`budget_rows\` and \`asset_rows\` carry the same figures as rows of label and value, worded and formatted in the caller language (Accept-Language; German unless English is asked for); \`days\` carries clicks, redemptions, sign-ups and credited orders per day.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
-  .option(`--model <model>`, `Attribution model. Defaults to the tenant setting.`)
+  .option(`--model <model>`, `Attribution model. Defaults to the campaign own model, else the tenant setting.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -869,3 +944,122 @@ campaignsCampaigns
     ),
   );
 registerPromptSpecs(campaignsCampaigns.commands.at(-1)!, restoreSpecs, { method: "post" });
+const resultsSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/campaigns/campaigns", hasLimit: true } },
+  { key: "model", option: "--model <model>", name: "model", description: "The way revenue is counted. Defaults to the campaign own, else the tenant setting.", type: "string", required: false, enum: ["first_touch","last_touch","linear","time_decay"] },
+];
+campaignsCampaigns
+  .command(`results`)
+  .description(`Revenue with goal progress and pace (\`on_track\`, \`behind\`; \`reached\`, \`missed\` once ended), compared with the campaign named in \`compare_campaign_id\`, else the latest one that ended before this one started — over the same number of days while this one runs, as a whole afterwards. Orders and the average order. Revenue per euro of budget, with how much of the spend the ads app booked. \`channels\` is what brought the most: each attached mail, automation and promotion, the ad campaigns together with their costs and what came back per euro, and revenue through links and the shop, the most revenue first; after them each attached form with its submissions and each page with its views (\`metric\`, \`count\`), outside the revenue ranking — never as 0 €. \`view\` names the way revenue is counted in one plain sentence, with the other ways and their revenue. Before the start \`started\` is false and the rows are empty. \`headline_rows\`, \`channel_rows\` and \`view_rows\` carry the same as rows worded in the caller language.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--model <model>`, `The way revenue is counted. Defaults to the campaign own, else the tenant setting.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, model } = await promptForMissing(
+          _options,
+          resultsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/campaigns/campaigns/{id}/results`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (model !== undefined) {
+          _payload[`model`] = model;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(campaignsCampaigns.commands.at(-1)!, resultsSpecs, { method: "get" });
+const workspaceSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/campaigns/campaigns", hasLimit: true } },
+];
+campaignsCampaigns
+  .command(`workspace`)
+  .description(`The campaign as a workspace. \`steps\` are goal, audience, channels, schedule and result, each \`done\`, \`current\` (the first with a gap), \`open\`, \`blocked\` (nobody reachable, an app did not answer, a missed start) or \`pending\` (the result before the start) with a value, a hint and the tab it opens; \`next\` is the next step with one button, \`ready\` and \`items\` the readiness check. \`open_points\` lists every gap in step order, \`next_step\` is the first, \`can_start\` says there is none. \`audience\` is the reach of the campaign audiences: the union of their members without duplicates, \`reachable\` counting only members the audiences app marks as allowed to receive marketing; \`null\` when the audiences app did not answer, \`exact: false\` when one audience was too large to read whole. \`channels\` lists every mail, automation, promotion and form that names the campaign in its own app (attached here or not), every page attached here and every ad campaign the ads app maps to it, each with its date and a state (\`ready\`, \`open\`, \`running\`, \`done\`, \`unknown\`); a draft mail is judged by the mailings app own check (at most ten per read). Ad rows carry the spend the ads app booked. \`prefill\` is what a channel created from the campaign starts with. \`step_rows\`, \`open_rows\`, \`audience_rows\` and \`channel_rows\` carry the same as rows worded in the caller language (Accept-Language; German unless English is asked for). Writes nothing.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          workspaceSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/campaigns/campaigns/{id}/workspace`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(campaignsCampaigns.commands.at(-1)!, workspaceSpecs, { method: "get" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise (de unless en).", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page window; today by default.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page window, the whole day; 14 days after today by default.", type: "string", required: false },
+  { key: "market", option: "--market <market>", name: "market", description: "Only campaigns in this market, or in no market.", type: "string", required: false },
+];
+campaignsCampaigns
+  .command(`summary`)
+  .description(`For the Cockpit marketing start page „Was steht an?“: the campaigns running now (with how many start in the window) and those that ended this month (with how many reached their goal) as KPIs; a draft whose window has opened and tasks past their due date as attention; campaign starts and ends and due tasks in the window as upcoming. States are read against now. Archived and trashed campaigns are left out. Plain strings in the language of \`lang\` or Accept-Language.`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise (de unless en).`)
+  .option(`--from <from>`, `Start of the start page window; today by default.`)
+  .option(`--to <to>`, `End of the start page window, the whole day; 14 days after today by default.`)
+  .option(`--market <market>`, `Only campaigns in this market, or in no market.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to, market } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/campaigns/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        if (market !== undefined) {
+          _payload[`market`] = market;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(campaignsCampaigns.commands.at(-1)!, summarySpecs, { method: "get" });

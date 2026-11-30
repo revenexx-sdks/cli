@@ -29,7 +29,7 @@ export const promotionsPromotions = new Command("promotions-promotions")
   });
 
 const bundlesListSpecs: PromptSpec[] = [
-  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
@@ -44,7 +44,7 @@ promotionsPromotions
   .command(`bundles-list`)
   .description(`The offers that count items rather than money: buy three pay two, the cheapest of any four free, a packet of coffee with every machine. A bundle forms from the units a cart holds and repeats up to a cap.`)
   .alias("promotions-bundles-list")
-  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
@@ -324,7 +324,7 @@ promotionsPromotions
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, bundlesUpdateSpecs, { method: "put" });
 const conditionsListSpecs: PromptSpec[] = [
-  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
@@ -344,7 +344,7 @@ promotionsPromotions
   .command(`conditions-list`)
   .description(`The tree that decides which purchases a promotion catches. A row is either a group, which says whether all or any of what it holds must hold, or a question, which asks one thing from a closed vocabulary. Read the assembled tree at GET /promotions/promotions/{id}/conditions.`)
   .alias("promotions-conditions-list")
-  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
@@ -747,7 +747,7 @@ promotionsPromotions
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, conditionsUpdateSpecs, { method: "put" });
 const customEffectTypesListSpecs: PromptSpec[] = [
-  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
@@ -761,7 +761,7 @@ promotionsPromotions
   .command(`custom-effect-types-list`)
   .description(`Effects a tenant invents: unlock a download, extend a warranty, add a gift message. The engine validates the payload when the promotion is WRITTEN and hands it back verbatim when it applies — it never interprets one.`)
   .alias("promotions-custom-effect-types-list")
-  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
@@ -1067,7 +1067,7 @@ promotionsPromotions
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, customEffectTypesUpdateSpecs, { method: "put" });
 const effectsListSpecs: PromptSpec[] = [
-  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
@@ -1088,7 +1088,7 @@ promotionsPromotions
   .command(`effects-list`)
   .description(`What a promotion takes off. Three amount shapes against six target scopes — the unit price, the line total, the cart subtotal, the grand total, the shipping cost, the payment fee — plus free items, surcharges, notices, bundles and types a tenant registered itself.`)
   .alias("promotions-effects-list")
-  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
@@ -1189,7 +1189,7 @@ registerPromptSpecs(promotionsPromotions.commands.at(-1)!, effectsListSpecs, { m
 const effectsCreateSpecs: PromptSpec[] = [
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion this row belongs to. Deleting the promotion deletes it.", type: "string", required: true },
   { key: "amount", option: "--amount <amount>", name: "amount", description: "The figure the value type is read with.", type: "number", required: false },
-  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line.", type: "any", required: false },
+  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "any", required: false },
   { key: "bundleId", option: "--bundle-id <bundle-id>", name: "bundle_id", description: "The bundle a bundle effect discounts.", type: "string", required: false },
   { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "any", required: false },
   { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
@@ -1214,7 +1214,7 @@ promotionsPromotions
   .alias("promotions-effects-create")
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
   .option(`--amount <amount>`, `The figure the value type is read with.`, parseInteger)
-  .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line.`)
+  .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line. \`exclude: {skus, product_ids, categories, attribute}\` (or the flat \`exclude_skus\`, \`exclude_product_ids\`, \`exclude_categories\`, \`exclude_attribute\` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both \`name\` and \`value\`, and \`exclude\` takes no other keys; anything else is refused with 400.`)
   .option(`--bundle-id <bundle-id>`, `The bundle a bundle effect discounts.`)
   .option(`--custom-payload <custom-payload>`, `What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.`)
   .option(`--custom-shape-version <custom-shape-version>`, `The shape version the payload was checked against.`, parseInteger)
@@ -1404,7 +1404,7 @@ registerPromptSpecs(promotionsPromotions.commands.at(-1)!, effectsGetSpecs, { me
 const effectsUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/effects", hasLimit: true } },
   { key: "amount", option: "--amount <amount>", name: "amount", description: "The figure the value type is read with.", type: "number", required: false },
-  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line.", type: "any", required: false },
+  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "any", required: false },
   { key: "bundleId", option: "--bundle-id <bundle-id>", name: "bundle_id", description: "The bundle a bundle effect discounts.", type: "string", required: false },
   { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "any", required: false },
   { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
@@ -1430,7 +1430,7 @@ promotionsPromotions
   .alias("promotions-effects-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--amount <amount>`, `The figure the value type is read with.`, parseInteger)
-  .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line.`)
+  .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line. \`exclude: {skus, product_ids, categories, attribute}\` (or the flat \`exclude_skus\`, \`exclude_product_ids\`, \`exclude_categories\`, \`exclude_attribute\` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both \`name\` and \`value\`, and \`exclude\` takes no other keys; anything else is refused with 400.`)
   .option(`--bundle-id <bundle-id>`, `The bundle a bundle effect discounts.`)
   .option(`--custom-payload <custom-payload>`, `What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.`)
   .option(`--custom-shape-version <custom-shape-version>`, `The shape version the payload was checked against.`, parseInteger)
@@ -1552,7 +1552,7 @@ promotionsPromotions
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, effectsUpdateSpecs, { method: "put" });
 const groupsListSpecs: PromptSpec[] = [
-  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
@@ -1568,7 +1568,7 @@ promotionsPromotions
   .command(`groups-list`)
   .description(`The sets promotions are weighed in. Whether two offers add up, compete on value or shadow each other is a property of the SET, which a flag on one promotion cannot state. Groups nest, and a nested group competes in its parent as one entry worth what it gives in total.`)
   .alias("promotions-groups-list")
-  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
@@ -1882,10 +1882,12 @@ promotionsPromotions
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, groupsUpdateSpecs, { method: "put" });
 const listSpecs: PromptSpec[] = [
-  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "trashed", option: "--trashed <trashed>", name: "trashed", description: "Whether promotions in the trash are listed: `exclude` (default) leaves them out, `only` is the trash itself, `include` lists both.", type: "string", required: false, enum: ["exclude","only","include"] },
+  { key: "runningFrom", option: "--running-from <running-from>", name: "running_from", description: "Keep only the promotions still running on or after this day (`YYYY-MM-DD`, from its start in UTC) or instant: their window ends then or later, or has no end. With `running_to`, the promotions running at some point in the period. Anything else is a 400 `invalid_value` naming the parameter.", type: "string", required: false },
+  { key: "runningTo", option: "--running-to <running-to>", name: "running_to", description: "Keep only the promotions that have started by this day (`YYYY-MM-DD`, to its end in UTC) or instant: their window opens then or earlier, or has no start. A `running_from` after it is a 400 `invalid_value`.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
   { key: "code", option: "--code <code>", name: "code", description: "Keep only rows whose `code` equals this.", type: "string", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "Keep only rows whose `name` equals this.", type: "string", required: false },
@@ -1904,10 +1906,12 @@ const listSpecs: PromptSpec[] = [
 promotionsPromotions
   .command(`list`)
   .description(`Every promotion this tenant has written down, whatever state it is in. Filter \`?status=active\` for the ones that may apply at all — whether one is live ALSO depends on its window and its recurrence, which GET /promotions/promotions/{id}/state answers.`)
-  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--limit <limit>`, `Page size (default 50). Values above 200 are treated as 200: the list answers at most 200 records per page and never refuses a larger value.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--trashed <trashed>`, `Whether promotions in the trash are listed: \`exclude\` (default) leaves them out, \`only\` is the trash itself, \`include\` lists both.`)
+  .option(`--running-from <running-from>`, `Keep only the promotions still running on or after this day (\`YYYY-MM-DD\`, from its start in UTC) or instant: their window ends then or later, or has no end. With \`running_to\`, the promotions running at some point in the period. Anything else is a 400 \`invalid_value\` naming the parameter.`)
+  .option(`--running-to <running-to>`, `Keep only the promotions that have started by this day (\`YYYY-MM-DD\`, to its end in UTC) or instant: their window opens then or earlier, or has no start. A \`running_from\` after it is a 400 \`invalid_value\`.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
   .option(`--code <code>`, `Keep only rows whose \`code\` equals this.`)
   .option(`--name <name>`, `Keep only rows whose \`name\` equals this.`)
@@ -1930,7 +1934,7 @@ promotionsPromotions
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, trashed, id, code, name, description, reach, status, effectiveState, priority, exclusive, groupId, searchBestCombination, conditionMatch, campaignRef, filter } = await promptForMissing(
+        const { limit, offset, order, trashed, runningFrom, runningTo, id, code, name, description, reach, status, effectiveState, priority, exclusive, groupId, searchBestCombination, conditionMatch, campaignRef, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -1949,6 +1953,12 @@ promotionsPromotions
         }
         if (trashed !== undefined) {
           _payload[`trashed`] = trashed;
+        }
+        if (runningFrom !== undefined) {
+          _payload[`running_from`] = runningFrom;
+        }
+        if (runningTo !== undefined) {
+          _payload[`running_to`] = runningTo;
         }
         if (id !== undefined) {
           _payload[`id`] = id;
@@ -2011,7 +2021,6 @@ promotionsPromotions
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
-  { key: "code", option: "--code <code>", name: "code", description: "The short identifier a merchant recognises the promotion by. Unique per tenant.", type: "string", required: true },
   { key: "name", option: "--name <name>", name: "name", description: "What the promotion is called.", type: "string", required: true },
   { key: "audienceChannels", option: "--audience-channels <audience-channels>", name: "audience_channels", description: "Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.", type: "any", required: false },
   { key: "audienceRoles", option: "--audience-roles <audience-roles>", name: "audience_roles", description: "Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.", type: "any", required: false },
@@ -2020,6 +2029,7 @@ const createSpecs: PromptSpec[] = [
   { key: "budgetRedemptions", option: "--budget-redemptions <budget-redemptions>", name: "budget_redemptions", description: "The most times it may be redeemed in total.", type: "integer", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign this promotion belongs to — the id of a campaign in the campaigns app, written when that app claims the promotion (`PUT { campaign_ref }`, null releases it). Filterable, so the campaigns calendar finds a campaign's promotions. Nothing in an evaluation reads it; `redemption.committed` carries it for attribution.", type: "string", required: false },
   { key: "channelId", option: "--channel-id <channel-id>", name: "channel_id", description: "The sales channel this promotion is limited to. Empty applies in every channel.", type: "string", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "The short identifier a merchant recognises the promotion by. Unique per tenant.", type: "string", required: false },
   { key: "conditionMatch", option: "--condition-match <condition-match>", name: "condition_match", description: "How the outermost conditions are held together when they are a flat list: `all` or `any`.", type: "string", required: false, enum: ["all","any"] },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "The currency this promotion is stated in. A cart in another currency skips it rather than inventing an exchange rate. Empty applies in every currency.", type: "string", required: false },
   { key: "deletedAt", option: "--deleted-at <deleted-at>", name: "deleted_at", description: "When the promotion was moved to the trash. Empty for a promotion that is not in it. A trashed promotion applies nowhere and keeps its code reserved.", type: "string", required: false },
@@ -2029,11 +2039,15 @@ const createSpecs: PromptSpec[] = [
   { key: "endsAt", option: "--ends-at <ends-at>", name: "ends_at", description: "When it stops. Empty means it runs until somebody stops it.", type: "string", required: false },
   { key: "exclusive", option: "--exclusive <exclusive>", name: "exclusive", description: "When true, this promotion applying ends the whole evaluation across every group — the \"cannot be combined with anything\" printed on a voucher.", type: "boolean", required: false },
   { key: "groupId", option: "--group-id <group-id>", name: "group_id", description: "The stacking group this promotion is weighed in. A promotion in no group follows the tenant default.", type: "string", required: false },
+  { key: "labelId", option: "--label-id <label-id>", name: "label_id", description: "The label from the products app's label library (the id of a `badges` row there) the promotion puts on its products while it is scheduled or running, with its own window. Empty (null or an empty string) puts none. Only an offer every shopper can get is labelled: one that needs a code, names a channel, segment, role or market, or asks about the buyer is not.", type: "string", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "any", required: false },
   { key: "limitPerContact", option: "--limit-per-contact <limit-per-contact>", name: "limit_per_contact", description: "How often one person may redeem it.", type: "integer", required: false },
   { key: "limitPerOrganization", option: "--limit-per-organization <limit-per-organization>", name: "limit_per_organization", description: "How often one company may redeem it. In B2B this is usually what a merchant means by \"once per customer\".", type: "integer", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Higher goes first. The order decides the money as soon as two effects touch the same amount, and a tie is settled by creation time so one cart never produces two different bills.", type: "integer", required: false },
+  { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "The same, by product id.", type: "any", required: false },
+  { key: "productSkus", option: "--product-skus <product-skus>", name: "product_skus", description: "The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.", type: "any", required: false },
+  { key: "productSync", option: "--product-sync <product-sync>", name: "product_sync", description: "What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (`attribute_products`), an attribute products lacks (`attribute_missing`), why the promotion marks nothing (`withheld`: `code`, `audience`, `market`, `buyer_condition`), the products out of stock, `state` (`synced`, `pending` while a large set is still being written, or `failed`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.", type: "any", required: false },
   { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "When the daily purge deletes it for good: the moment it was trashed plus the tenant trash retention.", type: "string", required: false },
   { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "Why the purge could not delete it for good. Empty unless a purge tried and was refused; cleared on restore.", type: "string", required: false },
   { key: "reach", option: "--reach <reach>", name: "reach", description: "How a buyer arrives at it: `automatic` applies on its own, `code` applies only to a buyer who entered one of its vouchers.", type: "string", required: false, enum: ["automatic","code"] },
@@ -2050,11 +2064,11 @@ const createSpecs: PromptSpec[] = [
   { key: "template", option: "--template <template>", name: "template", description: "Which template the Cockpit wizard started the promotion from. A record of where it began; nothing reads it.", type: "string", required: false },
   { key: "timezone", option: "--timezone <timezone>", name: "timezone", description: "The IANA timezone the window and the recurrence are read in. Empty follows the market, then the tenant setting — a merchant means their own midnight.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "One id per trash action, shared by everything that went in with it. Restoring brings back exactly that batch.", type: "string", required: false },
+  { key: "whileInStock", option: "--while-in-stock <while-in-stock>", name: "while_in_stock", description: "\"Solange Vorrat reicht\": a product inventories reports with nothing available loses the label and the attribute and is not discounted by this promotion until stock returns.", type: "boolean", required: false },
 ];
 promotionsPromotions
   .command(`create`)
   .description(`Write a promotion down`)
-  .option(`--code <code>`, `The short identifier a merchant recognises the promotion by. Unique per tenant.`)
   .option(`--name <name>`, `What the promotion is called.`)
   .option(`--audience-channels <audience-channels>`, `Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.`)
   .option(`--audience-roles <audience-roles>`, `Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.`)
@@ -2063,6 +2077,7 @@ promotionsPromotions
   .option(`--budget-redemptions <budget-redemptions>`, `The most times it may be redeemed in total.`, parseInteger)
   .option(`--campaign-ref <campaign-ref>`, `The campaign this promotion belongs to — the id of a campaign in the campaigns app, written when that app claims the promotion (\`PUT { campaign_ref }\`, null releases it). Filterable, so the campaigns calendar finds a campaign's promotions. Nothing in an evaluation reads it; \`redemption.committed\` carries it for attribution.`)
   .option(`--channel-id <channel-id>`, `The sales channel this promotion is limited to. Empty applies in every channel.`)
+  .option(`--code <code>`, `The short identifier a merchant recognises the promotion by. Unique per tenant.`)
   .option(`--condition-match <condition-match>`, `How the outermost conditions are held together when they are a flat list: \`all\` or \`any\`.`)
   .option(`--currency <currency>`, `The currency this promotion is stated in. A cart in another currency skips it rather than inventing an exchange rate. Empty applies in every currency.`)
   .option(`--deleted-at <deleted-at>`, `When the promotion was moved to the trash. Empty for a promotion that is not in it. A trashed promotion applies nowhere and keeps its code reserved.`)
@@ -2077,11 +2092,15 @@ promotionsPromotions
       value === undefined ? true : parseBool(value),
   )
   .option(`--group-id <group-id>`, `The stacking group this promotion is weighed in. A promotion in no group follows the tenant default.`)
+  .option(`--label-id <label-id>`, `The label from the products app's label library (the id of a \`badges\` row there) the promotion puts on its products while it is scheduled or running, with its own window. Empty (null or an empty string) puts none. Only an offer every shopper can get is labelled: one that needs a code, names a channel, segment, role or market, or asks about the buyer is not.`)
   .option(`--labels <labels>`, `Display text per locale, e.g. \`{"de": "Sommeraktion", "en": "Summer sale"}\`. What a storefront shows; \`name\` is what a merchant searches by.`)
   .option(`--limit-per-contact <limit-per-contact>`, `How often one person may redeem it.`, parseInteger)
   .option(`--limit-per-organization <limit-per-organization>`, `How often one company may redeem it. In B2B this is usually what a merchant means by "once per customer".`, parseInteger)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--priority <priority>`, `Higher goes first. The order decides the money as soon as two effects touch the same amount, and a tie is settled by creation time so one cart never produces two different bills.`, parseInteger)
+  .option(`--product-ids <product-ids>`, `The same, by product id.`)
+  .option(`--product-skus <product-skus>`, `The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.`)
+  .option(`--product-sync <product-sync>`, `What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (\`attribute_products\`), an attribute products lacks (\`attribute_missing\`), why the promotion marks nothing (\`withheld\`: \`code\`, \`audience\`, \`market\`, \`buyer_condition\`), the products out of stock, \`state\` (\`synced\`, \`pending\` while a large set is still being written, or \`failed\`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.`)
   .option(`--purge-at <purge-at>`, `When the daily purge deletes it for good: the moment it was trashed plus the tenant trash retention.`)
   .option(`--purge-blocked-reason <purge-blocked-reason>`, `Why the purge could not delete it for good. Empty unless a purge tried and was refused; cleared on restore.`)
   .option(`--reach <reach>`, `How a buyer arrives at it: \`automatic\` applies on its own, \`code\` applies only to a buyer who entered one of its vouchers.`)
@@ -2103,10 +2122,16 @@ promotionsPromotions
   .option(`--template <template>`, `Which template the Cockpit wizard started the promotion from. A record of where it began; nothing reads it.`)
   .option(`--timezone <timezone>`, `The IANA timezone the window and the recurrence are read in. Empty follows the market, then the tenant setting — a merchant means their own midnight.`)
   .option(`--trash-batch <trash-batch>`, `One id per trash action, shared by everything that went in with it. Restoring brings back exactly that batch.`)
+  .option(
+    `--while-in-stock [value]`,
+    `"Solange Vorrat reicht": a product inventories reports with nothing available loses the label and the attribute and is not discounted by this promotion until stock returns.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labels, limitPerContact, limitPerOrganization, metadata, priority, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch } = await promptForMissing(
+        const { name, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, code, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labelId, labels, limitPerContact, limitPerOrganization, metadata, priority, productIds, productSkus, productSync, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch, whileInStock } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -2172,6 +2197,9 @@ promotionsPromotions
         if (groupId !== undefined) {
           _payload[`group_id`] = groupId;
         }
+        if (labelId !== undefined) {
+          _payload[`label_id`] = labelId;
+        }
         if (labels !== undefined) {
           _payload[`labels`] = labels;
         }
@@ -2189,6 +2217,15 @@ promotionsPromotions
         }
         if (priority !== undefined) {
           _payload[`priority`] = priority;
+        }
+        if (productIds !== undefined) {
+          _payload[`product_ids`] = productIds;
+        }
+        if (productSkus !== undefined) {
+          _payload[`product_skus`] = productSkus;
+        }
+        if (productSync !== undefined) {
+          _payload[`product_sync`] = productSync;
         }
         if (purgeAt !== undefined) {
           _payload[`purge_at`] = purgeAt;
@@ -2237,6 +2274,9 @@ promotionsPromotions
         }
         if (trashBatch !== undefined) {
           _payload[`trash_batch`] = trashBatch;
+        }
+        if (whileInStock !== undefined) {
+          _payload[`while_in_stock`] = whileInStock;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -2402,12 +2442,16 @@ const updateSpecs: PromptSpec[] = [
   { key: "endsAt", option: "--ends-at <ends-at>", name: "ends_at", description: "When it stops. Empty means it runs until somebody stops it.", type: "string", required: false },
   { key: "exclusive", option: "--exclusive <exclusive>", name: "exclusive", description: "When true, this promotion applying ends the whole evaluation across every group — the \"cannot be combined with anything\" printed on a voucher.", type: "boolean", required: false },
   { key: "groupId", option: "--group-id <group-id>", name: "group_id", description: "The stacking group this promotion is weighed in. A promotion in no group follows the tenant default.", type: "string", required: false },
+  { key: "labelId", option: "--label-id <label-id>", name: "label_id", description: "The label from the products app's label library (the id of a `badges` row there) the promotion puts on its products while it is scheduled or running, with its own window. Empty (null or an empty string) puts none. Only an offer every shopper can get is labelled: one that needs a code, names a channel, segment, role or market, or asks about the buyer is not.", type: "string", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "any", required: false },
   { key: "limitPerContact", option: "--limit-per-contact <limit-per-contact>", name: "limit_per_contact", description: "How often one person may redeem it.", type: "integer", required: false },
   { key: "limitPerOrganization", option: "--limit-per-organization <limit-per-organization>", name: "limit_per_organization", description: "How often one company may redeem it. In B2B this is usually what a merchant means by \"once per customer\".", type: "integer", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the promotion is called.", type: "string", required: false },
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Higher goes first. The order decides the money as soon as two effects touch the same amount, and a tie is settled by creation time so one cart never produces two different bills.", type: "integer", required: false },
+  { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "The same, by product id.", type: "any", required: false },
+  { key: "productSkus", option: "--product-skus <product-skus>", name: "product_skus", description: "The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.", type: "any", required: false },
+  { key: "productSync", option: "--product-sync <product-sync>", name: "product_sync", description: "What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (`attribute_products`), an attribute products lacks (`attribute_missing`), why the promotion marks nothing (`withheld`: `code`, `audience`, `market`, `buyer_condition`), the products out of stock, `state` (`synced`, `pending` while a large set is still being written, or `failed`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.", type: "any", required: false },
   { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "When the daily purge deletes it for good: the moment it was trashed plus the tenant trash retention.", type: "string", required: false },
   { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "Why the purge could not delete it for good. Empty unless a purge tried and was refused; cleared on restore.", type: "string", required: false },
   { key: "reach", option: "--reach <reach>", name: "reach", description: "How a buyer arrives at it: `automatic` applies on its own, `code` applies only to a buyer who entered one of its vouchers.", type: "string", required: false, enum: ["automatic","code"] },
@@ -2424,6 +2468,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "template", option: "--template <template>", name: "template", description: "Which template the Cockpit wizard started the promotion from. A record of where it began; nothing reads it.", type: "string", required: false },
   { key: "timezone", option: "--timezone <timezone>", name: "timezone", description: "The IANA timezone the window and the recurrence are read in. Empty follows the market, then the tenant setting — a merchant means their own midnight.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "One id per trash action, shared by everything that went in with it. Restoring brings back exactly that batch.", type: "string", required: false },
+  { key: "whileInStock", option: "--while-in-stock <while-in-stock>", name: "while_in_stock", description: "\"Solange Vorrat reicht\": a product inventories reports with nothing available loses the label and the attribute and is not discounted by this promotion until stock returns.", type: "boolean", required: false },
 ];
 promotionsPromotions
   .command(`update`)
@@ -2451,12 +2496,16 @@ promotionsPromotions
       value === undefined ? true : parseBool(value),
   )
   .option(`--group-id <group-id>`, `The stacking group this promotion is weighed in. A promotion in no group follows the tenant default.`)
+  .option(`--label-id <label-id>`, `The label from the products app's label library (the id of a \`badges\` row there) the promotion puts on its products while it is scheduled or running, with its own window. Empty (null or an empty string) puts none. Only an offer every shopper can get is labelled: one that needs a code, names a channel, segment, role or market, or asks about the buyer is not.`)
   .option(`--labels <labels>`, `Display text per locale, e.g. \`{"de": "Sommeraktion", "en": "Summer sale"}\`. What a storefront shows; \`name\` is what a merchant searches by.`)
   .option(`--limit-per-contact <limit-per-contact>`, `How often one person may redeem it.`, parseInteger)
   .option(`--limit-per-organization <limit-per-organization>`, `How often one company may redeem it. In B2B this is usually what a merchant means by "once per customer".`, parseInteger)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--name <name>`, `What the promotion is called.`)
   .option(`--priority <priority>`, `Higher goes first. The order decides the money as soon as two effects touch the same amount, and a tie is settled by creation time so one cart never produces two different bills.`, parseInteger)
+  .option(`--product-ids <product-ids>`, `The same, by product id.`)
+  .option(`--product-skus <product-skus>`, `The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.`)
+  .option(`--product-sync <product-sync>`, `What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (\`attribute_products\`), an attribute products lacks (\`attribute_missing\`), why the promotion marks nothing (\`withheld\`: \`code\`, \`audience\`, \`market\`, \`buyer_condition\`), the products out of stock, \`state\` (\`synced\`, \`pending\` while a large set is still being written, or \`failed\`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.`)
   .option(`--purge-at <purge-at>`, `When the daily purge deletes it for good: the moment it was trashed plus the tenant trash retention.`)
   .option(`--purge-blocked-reason <purge-blocked-reason>`, `Why the purge could not delete it for good. Empty unless a purge tried and was refused; cleared on restore.`)
   .option(`--reach <reach>`, `How a buyer arrives at it: \`automatic\` applies on its own, \`code\` applies only to a buyer who entered one of its vouchers.`)
@@ -2478,10 +2527,16 @@ promotionsPromotions
   .option(`--template <template>`, `Which template the Cockpit wizard started the promotion from. A record of where it began; nothing reads it.`)
   .option(`--timezone <timezone>`, `The IANA timezone the window and the recurrence are read in. Empty follows the market, then the tenant setting — a merchant means their own midnight.`)
   .option(`--trash-batch <trash-batch>`, `One id per trash action, shared by everything that went in with it. Restoring brings back exactly that batch.`)
+  .option(
+    `--while-in-stock [value]`,
+    `"Solange Vorrat reicht": a product inventories reports with nothing available loses the label and the attribute and is not discounted by this promotion until stock returns.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, code, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labels, limitPerContact, limitPerOrganization, metadata, name, priority, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch } = await promptForMissing(
+        const { id, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, code, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labelId, labels, limitPerContact, limitPerOrganization, metadata, name, priority, productIds, productSkus, productSync, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch, whileInStock } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -2547,6 +2602,9 @@ promotionsPromotions
         if (groupId !== undefined) {
           _payload[`group_id`] = groupId;
         }
+        if (labelId !== undefined) {
+          _payload[`label_id`] = labelId;
+        }
         if (labels !== undefined) {
           _payload[`labels`] = labels;
         }
@@ -2564,6 +2622,15 @@ promotionsPromotions
         }
         if (priority !== undefined) {
           _payload[`priority`] = priority;
+        }
+        if (productIds !== undefined) {
+          _payload[`product_ids`] = productIds;
+        }
+        if (productSkus !== undefined) {
+          _payload[`product_skus`] = productSkus;
+        }
+        if (productSync !== undefined) {
+          _payload[`product_sync`] = productSync;
         }
         if (purgeAt !== undefined) {
           _payload[`purge_at`] = purgeAt;
@@ -2612,6 +2679,9 @@ promotionsPromotions
         }
         if (trashBatch !== undefined) {
           _payload[`trash_batch`] = trashBatch;
+        }
+        if (whileInStock !== undefined) {
+          _payload[`while_in_stock`] = whileInStock;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -2959,3 +3029,48 @@ promotionsPromotions
     ),
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, timelineSpecs, { method: "get" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; today when left out.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; 14 days after `from` when left out.", type: "string", required: false },
+];
+promotionsPromotions
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: the promotions running now (with how many are scheduled and how many ended this month) and this month's revenue of orders with a promotion, each order once, as KPIs; drafts meant to run by the end of the window but not released, and running promotions whose discount budget is used up or nearly so, as things that need attention; released promotions starting or ending inside the window as upcoming. Plain strings in the language of \`lang\` or Accept-Language (de unless en). Days are read in each promotion's time zone, Berlin when it names none.`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; today when left out.`)
+  .option(`--to <to>`, `End of the start page's window; 14 days after \`from\` when left out.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/promotions/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(promotionsPromotions.commands.at(-1)!, summarySpecs, { method: "get" });

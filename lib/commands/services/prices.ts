@@ -127,14 +127,15 @@ const entryCreateSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.", type: "string", required: false },
   { key: "discountPercent", option: "--discount-percent <discount-percent>", name: "discount_percent", description: "The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.", type: "number", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.", type: "object", required: false },
-  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.", type: "number", required: false },
-  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.", type: "string", required: false },
+  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.", type: "number", required: false },
+  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into `unit` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins `on_request` with `unit_not_convertible`, never a wrong price.", type: "string", required: false },
   { key: "priceType", option: "--price-type <price-type>", name: "price_type", description: "Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers \"price on request\" even where a cheaper list exists.", type: "string", required: false, enum: ["standard","on_request"] },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.", type: "string", required: false },
   { key: "quantityMin", option: "--quantity-min <quantity-min>", name: "quantity_min", description: "Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.", type: "number", required: false },
+  { key: "referencePrice", option: "--reference-price <reference-price>", name: "reference_price", description: "The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.", type: "string", required: false },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s `quantity` is counted in it.", type: "string", required: false },
-  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "Price for ONE unit of `unit`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
+  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
 ];
@@ -147,20 +148,21 @@ prices
   .option(`--description <description>`, `The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.`)
   .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.`, parseInteger)
-  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.`)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
   .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `Price for ONE unit of \`unit\`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { priceListId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { priceListId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
           _options,
           entryCreateSpecs,
           _command,
@@ -201,6 +203,9 @@ prices
         }
         if (quantityMin !== undefined) {
           _payload[`quantity_min`] = quantityMin;
+        }
+        if (referencePrice !== undefined) {
+          _payload[`reference_price`] = referencePrice;
         }
         if (sku !== undefined) {
           _payload[`sku`] = sku;
@@ -328,14 +333,15 @@ const entryUpdateSpecs: PromptSpec[] = [
   { key: "discountPercent", option: "--discount-percent <discount-percent>", name: "discount_percent", description: "The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.", type: "number", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.", type: "object", required: false },
   { key: "priceListId", option: "--price-list-id <price-list-id>", name: "price_list_id", description: "Echo only: the list the entry is on. Another list is refused with 400 `entry_list_fixed` — an entry stays on its list.", type: "string", required: false },
-  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.", type: "number", required: false },
-  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.", type: "string", required: false },
+  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.", type: "number", required: false },
+  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into `unit` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins `on_request` with `unit_not_convertible`, never a wrong price.", type: "string", required: false },
   { key: "priceType", option: "--price-type <price-type>", name: "price_type", description: "Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers \"price on request\" even where a cheaper list exists.", type: "string", required: false, enum: ["standard","on_request"] },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.", type: "string", required: false },
   { key: "quantityMin", option: "--quantity-min <quantity-min>", name: "quantity_min", description: "Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.", type: "number", required: false },
+  { key: "referencePrice", option: "--reference-price <reference-price>", name: "reference_price", description: "The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.", type: "string", required: false },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s `quantity` is counted in it.", type: "string", required: false },
-  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "Price for ONE unit of `unit`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
+  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
 ];
@@ -349,20 +355,21 @@ An entry stays on its list: \`price_list_id\` may be echoed as stored and is ref
   .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
   .option(`--price-list-id <price-list-id>`, `Echo only: the list the entry is on. Another list is refused with 400 \`entry_list_fixed\` — an entry stays on its list.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.`, parseInteger)
-  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.`)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
   .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `Price for ONE unit of \`unit\`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, description, discountPercent, metadata, priceListId, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { id, description, discountPercent, metadata, priceListId, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
           _options,
           entryUpdateSpecs,
           _command,
@@ -404,6 +411,9 @@ An entry stays on its list: \`price_list_id\` may be echoed as stored and is ref
         if (quantityMin !== undefined) {
           _payload[`quantity_min`] = quantityMin;
         }
+        if (referencePrice !== undefined) {
+          _payload[`reference_price`] = referencePrice;
+        }
         if (sku !== undefined) {
           _payload[`sku`] = sku;
         }
@@ -440,6 +450,7 @@ const listsListSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "Filter by the exact description text. Exact match, not a search.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Filter to one ISO 4217 currency. Resolution only ever considers lists in the currency of the call, so this is how to see the set a given quote can draw on.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Filter by status. Only `active` lists take part in resolution, so `?status=active` is the candidate set.", type: "string", required: false, enum: ["active","inactive"] },
+  { key: "kind", option: "--kind <kind>", name: "kind", description: "Filter by kind. `?kind=promotion` is every promotion list — the lists whose win makes resolve answer a compare price with reason `promotion`.", type: "string", required: false, enum: ["standard","promotion"] },
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Filter to one exact priority value — the tie-break within a specificity group.", type: "integer", required: false },
   { key: "isDefault", option: "--is-default <is-default>", name: "is_default", description: "Filter to the default list — the one `prices.lists.make-default` moves the flag onto. `?is_default=true` should answer exactly one row; two is the state that leaves a tie unsettled.", type: "boolean", required: false },
   { key: "taxBasis", option: "--tax-basis <tax-basis>", name: "tax_basis", description: "Filter by declared basis. `?tax_basis=` cannot select the lists that state NONE (a filter is an equality, never a null test) — those are the lists that inherit the tenant’s `tax_inclusive_default`, and the resolve answer names them with `tax_basis_source: \"tenant\"`.", type: "string", required: false, enum: ["net","gross"] },
@@ -474,6 +485,7 @@ Market is deliberately not among them: a list is scoped to a market by an assign
   .option(`--description <description>`, `Filter by the exact description text. Exact match, not a search.`)
   .option(`--currency <currency>`, `Filter to one ISO 4217 currency. Resolution only ever considers lists in the currency of the call, so this is how to see the set a given quote can draw on.`)
   .option(`--status <status>`, `Filter by status. Only \`active\` lists take part in resolution, so \`?status=active\` is the candidate set.`)
+  .option(`--kind <kind>`, `Filter by kind. \`?kind=promotion\` is every promotion list — the lists whose win makes resolve answer a compare price with reason \`promotion\`.`)
   .option(`--priority <priority>`, `Filter to one exact priority value — the tie-break within a specificity group.`, parseInteger)
   .option(
     `--is-default [value]`,
@@ -517,7 +529,7 @@ Market is deliberately not among them: a list is scoped to a market by an assign
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, name, description, currency, status, priority, isDefault, taxBasis, taxIncluded, requiresAuth, contactId, organizationId, segmentCode, channelId, validFrom, validUntil, createdAt, updatedAt, externalId, sourceSyncedAt, trashed, limit, offset, order, filter } = await promptForMissing(
+        const { id, code, name, description, currency, status, kind, priority, isDefault, taxBasis, taxIncluded, requiresAuth, contactId, organizationId, segmentCode, channelId, validFrom, validUntil, createdAt, updatedAt, externalId, sourceSyncedAt, trashed, limit, offset, order, filter } = await promptForMissing(
           _options,
           listsListSpecs,
           _command,
@@ -542,6 +554,9 @@ Market is deliberately not among them: a list is scoped to a market by an assign
         }
         if (status !== undefined) {
           _payload[`status`] = status;
+        }
+        if (kind !== undefined) {
+          _payload[`kind`] = kind;
         }
         if (priority !== undefined) {
           _payload[`priority`] = priority;
@@ -629,6 +644,7 @@ const listsCreateSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code (default EUR) — the currency of EVERY amount in this list, since entries carry none of their own. Resolution only considers lists matching the currency of the call; nothing is ever converted.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Free text for whoever maintains the list — why it exists and who it is for. Never shown to a buyer.", type: "string", required: false },
   { key: "isDefault", option: "--is-default <is-default>", name: "is_default", description: "The fallback list. Within its group it sorts LAST, so it wins only where nothing more specific priced the item. Taken on a create only while no list carries the flag (409 default_exists otherwise); a change may restate it but never move it (400 default_via_make_default). prices.lists.make-default moves it.", type: "boolean", required: false },
+  { key: "kind", option: "--kind <kind>", name: "kind", description: "Default 'standard'. 'promotion' marks the list's prices as a promotion: when it prices an item, resolve can answer the price without any promotion list as the compare price (setting compare_price_promotion). Anything else is refused with 400 invalid_kind.", type: "string", required: false, enum: ["standard","promotion"] },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Localised names, keyed by language tag — {\"de\": \"Händlerpreise\", \"en\": \"Dealer prices\"}. Omit to show `name` everywhere.", type: "object", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours — ERP provenance is the usual content.", type: "object", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "Scope: only buyers of this organization. Beats channel-scoped and open lists.", type: "string", required: false },
@@ -664,6 +680,7 @@ A new list prices nothing at all until it has entries, so it is inert until you 
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--kind <kind>`, `Default 'standard'. 'promotion' marks the list's prices as a promotion: when it prices an item, resolve can answer the price without any promotion list as the compare price (setting compare_price_promotion). Anything else is refused with 400 invalid_kind.`)
   .option(`--labels <labels>`, `Localised names, keyed by language tag — {"de": "Händlerpreise", "en": "Dealer prices"}. Omit to show \`name\` everywhere.`)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours — ERP provenance is the usual content.`)
   .option(`--organization-id <organization-id>`, `Scope: only buyers of this organization. Beats channel-scoped and open lists.`)
@@ -688,7 +705,7 @@ A new list prices nothing at all until it has entries, so it is inert until you 
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, channelId, contactId, currency, description, isDefault, labels, metadata, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil } = await promptForMissing(
+        const { code, name, channelId, contactId, currency, description, isDefault, kind, labels, metadata, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil } = await promptForMissing(
           _options,
           listsCreateSpecs,
           _command,
@@ -720,6 +737,9 @@ A new list prices nothing at all until it has entries, so it is inert until you 
         }
         if (isDefault !== undefined) {
           _payload[`is_default`] = isDefault;
+        }
+        if (kind !== undefined) {
+          _payload[`kind`] = kind;
         }
         if (labels !== undefined) {
           _payload[`labels`] = resolveBodyParam(labels);
@@ -914,6 +934,7 @@ const listsUpdateSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code (default EUR) — the currency of EVERY amount in this list, since entries carry none of their own. Resolution only considers lists matching the currency of the call; nothing is ever converted.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Free text for whoever maintains the list — why it exists and who it is for. Never shown to a buyer.", type: "string", required: false },
   { key: "isDefault", option: "--is-default <is-default>", name: "is_default", description: "The fallback list. Within its group it sorts LAST, so it wins only where nothing more specific priced the item. Taken on a create only while no list carries the flag (409 default_exists otherwise); a change may restate it but never move it (400 default_via_make_default). prices.lists.make-default moves it.", type: "boolean", required: false },
+  { key: "kind", option: "--kind <kind>", name: "kind", description: "Default 'standard'. 'promotion' marks the list's prices as a promotion: when it prices an item, resolve can answer the price without any promotion list as the compare price (setting compare_price_promotion). Anything else is refused with 400 invalid_kind.", type: "string", required: false, enum: ["standard","promotion"] },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Localised names, keyed by language tag — {\"de\": \"Händlerpreise\", \"en\": \"Dealer prices\"}. Omit to show `name` everywhere.", type: "object", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours — ERP provenance is the usual content.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "Operator-facing name, shown wherever a human picks a list.", type: "string", required: false },
@@ -946,6 +967,7 @@ Three edits do more than their field names suggest. \`currency\` is the currency
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--kind <kind>`, `Default 'standard'. 'promotion' marks the list's prices as a promotion: when it prices an item, resolve can answer the price without any promotion list as the compare price (setting compare_price_promotion). Anything else is refused with 400 invalid_kind.`)
   .option(`--labels <labels>`, `Localised names, keyed by language tag — {"de": "Händlerpreise", "en": "Dealer prices"}. Omit to show \`name\` everywhere.`)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours — ERP provenance is the usual content.`)
   .option(`--name <name>`, `Operator-facing name, shown wherever a human picks a list.`)
@@ -971,7 +993,7 @@ Three edits do more than their field names suggest. \`currency\` is the currency
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, channelId, code, contactId, currency, description, isDefault, labels, metadata, name, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil } = await promptForMissing(
+        const { id, channelId, code, contactId, currency, description, isDefault, kind, labels, metadata, name, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil } = await promptForMissing(
           _options,
           listsUpdateSpecs,
           _command,
@@ -1003,6 +1025,9 @@ Three edits do more than their field names suggest. \`currency\` is the currency
         }
         if (isDefault !== undefined) {
           _payload[`is_default`] = isDefault;
+        }
+        if (kind !== undefined) {
+          _payload[`kind`] = kind;
         }
         if (labels !== undefined) {
           _payload[`labels`] = resolveBodyParam(labels);
@@ -1156,6 +1181,7 @@ const entriesListSpecs: PromptSpec[] = [
   { key: "unit", option: "--unit <unit>", name: "unit", description: "Filter by exact unit of measure.", type: "string", required: false },
   { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "Filter to the entries whose amount is the price of exactly this many units — `?price_quantity=100` is every line priced per hundred. Equality, not a range.", type: "number", required: false },
   { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "Filter by the exact unit the price quantity counts in. It is not the same column as `unit`: a line can be priced per 100 kg for an article sold by the piece.", type: "string", required: false },
+  { key: "referencePrice", option: "--reference-price <reference-price>", name: "reference_price", description: "Filter to the entries stating exactly this reference price (RRP). Equality, not a range. The column is never priced with; it only feeds the compare price.", type: "number", required: false },
   { key: "discountPercent", option: "--discount-percent <discount-percent>", name: "discount_percent", description: "Filter to the entries carrying exactly this stated line discount. The column is never applied to a price, so this audits what a source sent, not what a buyer pays.", type: "number", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Filter by the exact label the source gave the line. Exact match, not a search.", type: "string", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Exact equality on the start of the entry’s own validity — matched to the stored microsecond, not a range. This app publishes no from/until query; narrow a period client-side, or by `order` plus `limit`.", type: "string", required: false },
@@ -1184,6 +1210,7 @@ The ladder of one item is the set of entries sharing an identity, so \`?product_
   .option(`--unit <unit>`, `Filter by exact unit of measure.`)
   .option(`--price-quantity <price-quantity>`, `Filter to the entries whose amount is the price of exactly this many units — \`?price_quantity=100\` is every line priced per hundred. Equality, not a range.`, parseInteger)
   .option(`--price-quantity-unit <price-quantity-unit>`, `Filter by the exact unit the price quantity counts in. It is not the same column as \`unit\`: a line can be priced per 100 kg for an article sold by the piece.`)
+  .option(`--reference-price <reference-price>`, `Filter to the entries stating exactly this reference price (RRP). Equality, not a range. The column is never priced with; it only feeds the compare price.`, parseInteger)
   .option(`--discount-percent <discount-percent>`, `Filter to the entries carrying exactly this stated line discount. The column is never applied to a price, so this audits what a source sent, not what a buyer pays.`, parseInteger)
   .option(`--description <description>`, `Filter by the exact label the source gave the line. Exact match, not a search.`)
   .option(`--valid-from <valid-from>`, `Exact equality on the start of the entry’s own validity — matched to the stored microsecond, not a range. This app publishes no from/until query; narrow a period client-side, or by \`order\` plus \`limit\`.`)
@@ -1204,7 +1231,7 @@ The ladder of one item is the set of entries sharing an identity, so \`?product_
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, id, productId, sku, priceType, quantityMin, unitPrice, unit, priceQuantity, priceQuantityUnit, discountPercent, description, validFrom, validUntil, createdAt, updatedAt, externalId, sourceSyncedAt, limit, offset, order, filter } = await promptForMissing(
+        const { listId, id, productId, sku, priceType, quantityMin, unitPrice, unit, priceQuantity, priceQuantityUnit, referencePrice, discountPercent, description, validFrom, validUntil, createdAt, updatedAt, externalId, sourceSyncedAt, limit, offset, order, filter } = await promptForMissing(
           _options,
           entriesListSpecs,
           _command,
@@ -1238,6 +1265,9 @@ The ladder of one item is the set of entries sharing an identity, so \`?product_
         }
         if (priceQuantityUnit !== undefined) {
           _payload[`price_quantity_unit`] = priceQuantityUnit;
+        }
+        if (referencePrice !== undefined) {
+          _payload[`reference_price`] = referencePrice;
         }
         if (discountPercent !== undefined) {
           _payload[`discount_percent`] = discountPercent;
@@ -1298,14 +1328,15 @@ const entriesCreateSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.", type: "string", required: false },
   { key: "discountPercent", option: "--discount-percent <discount-percent>", name: "discount_percent", description: "The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.", type: "number", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.", type: "object", required: false },
-  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.", type: "number", required: false },
-  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.", type: "string", required: false },
+  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.", type: "number", required: false },
+  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into `unit` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins `on_request` with `unit_not_convertible`, never a wrong price.", type: "string", required: false },
   { key: "priceType", option: "--price-type <price-type>", name: "price_type", description: "Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers \"price on request\" even where a cheaper list exists.", type: "string", required: false, enum: ["standard","on_request"] },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.", type: "string", required: false },
   { key: "quantityMin", option: "--quantity-min <quantity-min>", name: "quantity_min", description: "Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.", type: "number", required: false },
+  { key: "referencePrice", option: "--reference-price <reference-price>", name: "reference_price", description: "The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.", type: "string", required: false },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s `quantity` is counted in it.", type: "string", required: false },
-  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "Price for ONE unit of `unit`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
+  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
 ];
@@ -1322,20 +1353,21 @@ This route is for a rung at a time. A whole ladder in one call is \`POST …/ent
   .option(`--description <description>`, `The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.`)
   .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.`, parseInteger)
-  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.`)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
   .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `Price for ONE unit of \`unit\`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { listId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
           _options,
           entriesCreateSpecs,
           _command,
@@ -1373,6 +1405,9 @@ This route is for a rung at a time. A whole ladder in one call is \`POST …/ent
         }
         if (quantityMin !== undefined) {
           _payload[`quantity_min`] = quantityMin;
+        }
+        if (referencePrice !== undefined) {
+          _payload[`reference_price`] = referencePrice;
         }
         if (sku !== undefined) {
           _payload[`sku`] = sku;
@@ -1702,7 +1737,7 @@ const entriesGetSpecs: PromptSpec[] = [
 ];
 prices
   .command(`entries-get`)
-  .description(`One rung of one ladder, exactly as stored — nothing is rounded, converted or taxed on the way out. \`unit_price\` is per ONE unit of \`unit\`, in the LIST's currency and on the LIST's tax basis; the entry itself carries neither, which is why a rung read on its own is not yet a price you can show a buyer. \`POST /prices/resolve\` is what turns it into one: it picks the rung that applies to a quantity, names the basis, and adds the net/gross pair and the tax rate. The id is checked against the list in the path, so an entry belonging to another list answers 404 rather than being read through the wrong parent.`)
+  .description(`One rung of one ladder, exactly as stored — nothing is rounded, converted or taxed on the way out. \`unit_price\` is the price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST's currency and on the LIST's tax basis; the entry itself carries neither, which is why a rung read on its own is not yet a price you can show a buyer. \`POST /prices/resolve\` is what turns it into one: it picks the rung that applies to a quantity, names the basis, and adds the net/gross pair and the tax rate. The id is checked against the list in the path, so an entry belonging to another list answers 404 rather than being read through the wrong parent.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
   .option(`--id <id>`, `The price entry, by id. An entry that belongs to a different list answers 404.`)
   .action(
@@ -1736,14 +1771,15 @@ const entriesUpdateSpecs: PromptSpec[] = [
   { key: "description", option: "--description <description>", name: "description", description: "The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.", type: "string", required: false },
   { key: "discountPercent", option: "--discount-percent <discount-percent>", name: "discount_percent", description: "The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.", type: "number", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.", type: "object", required: false },
-  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.", type: "number", required: false },
-  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.", type: "string", required: false },
+  { key: "priceQuantity", option: "--price-quantity <price-quantity>", name: "price_quantity", description: "How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.", type: "number", required: false },
+  { key: "priceQuantityUnit", option: "--price-quantity-unit <price-quantity-unit>", name: "price_quantity_unit", description: "The unit price_quantity counts in — NOT a duplicate of `unit`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into `unit` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins `on_request` with `unit_not_convertible`, never a wrong price.", type: "string", required: false },
   { key: "priceType", option: "--price-type <price-type>", name: "price_type", description: "Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers \"price on request\" even where a cheaper list exists.", type: "string", required: false, enum: ["standard","on_request"] },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.", type: "string", required: false },
   { key: "quantityMin", option: "--quantity-min <quantity-min>", name: "quantity_min", description: "Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.", type: "number", required: false },
+  { key: "referencePrice", option: "--reference-price <reference-price>", name: "reference_price", description: "The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.", type: "string", required: false },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s `quantity` is counted in it.", type: "string", required: false },
-  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "Price for ONE unit of `unit`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
+  { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
 ];
@@ -1759,20 +1795,21 @@ What this route cannot change is what the amount MEANS: currency and tax basis b
   .option(`--description <description>`, `The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.`)
   .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. Nothing divides by it: unit_price stays the number a resolve answer quotes.`, parseInteger)
-  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line.`)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
   .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `Price for ONE unit of \`unit\`, in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, id, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { listId, id, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
           _options,
           entriesUpdateSpecs,
           _command,
@@ -1810,6 +1847,9 @@ What this route cannot change is what the amount MEANS: currency and tax basis b
         }
         if (quantityMin !== undefined) {
           _payload[`quantity_min`] = quantityMin;
+        }
+        if (referencePrice !== undefined) {
+          _payload[`reference_price`] = referencePrice;
         }
         if (sku !== undefined) {
           _payload[`sku`] = sku;
@@ -1906,9 +1946,9 @@ Which price wins when several match is the whole value of this app, and it is no
 4. **A genuine tie** (same specificity, same priority, same default flag) is settled by the tenant’s \`price_list_priority_tiebreak\` setting — \`lowest_price\`, \`highest_price\`, \`newest\` or \`code\` — never by the order the database happened to return rows in. The setting in force is echoed in \`basis.price_list_priority_tiebreak\`.
 5. **The first list that prices the item wins, and the search stops there** — even if a later, less specific list is cheaper. Its FULL tier ladder comes back in \`tiers\`; the rung with the highest \`quantity_min\` at or below the requested \`quantity\` sets \`unit_price\`, and below the first rung the first rung applies.
 6. **An \`on_request\` entry stops the search too**, and inside a tie it outranks every price: a list that says "ask us" for this buyer is authoritative, and cannot be undercut by a list that happens to sort after it.
-7. **Nothing found → \`on_request\`, never 0**, with a reason (\`not_priced\`, \`on_request_entry\`, \`anonymous_denied\`, \`no_identity\`). A storefront shows "price on request"; it must never show €0.
+7. **Nothing found → \`on_request\`, never 0**, with a reason (\`not_priced\`, \`on_request_entry\`, \`unit_not_convertible\`, \`anonymous_denied\`, \`no_identity\`). A storefront shows "price on request"; it must never show €0.
 
-Amounts: \`unit_price\` is per ONE unit of the entry’s \`unit\`, in \`currency\`, as a decimal in MAJOR units (19.90) — never minor units/cents — and on the basis \`tax_basis\` names. \`tax_basis\` comes from the list’s own column, else from a legacy \`tax_included: true\` on it, else from the tenant’s \`tax_inclusive_default\`; \`tax_basis_source\` says which of the three. Read \`unit_price_net\`/\`unit_price_gross\` where you need an unambiguous number.
+Amounts: \`unit_price\` is per ONE unit of the entry’s \`unit\` — a rung stated per \`price_quantity\` units is divided by it and rounded to \`basis.price_precision\` — in \`currency\`, as a decimal in MAJOR units (19.90) — never minor units/cents — and on the basis \`tax_basis\` names. \`tax_basis\` comes from the list’s own column, else from a legacy \`tax_included: true\` on it, else from the tenant’s \`tax_inclusive_default\`; \`tax_basis_source\` says which of the three. Read \`unit_price_net\`/\`unit_price_gross\` where you need an unambiguous number.
 
 Whose prices: a request acting for a contact (the gateway resolved the principal) is priced for THAT contact and its organization, taken from the platform. The body may restate them; a \`contact_id\` or \`organization_id\` naming anybody else is refused with 400 \`buyer_mismatch\`, and \`segment_codes\` with 400 \`segments_not_accepted\`, because the platform does not state segment membership yet. A call acting for no contact — the back office, another app — states its buyer context in the body. The market and the channel are the caller's to choose on either plane.
 
@@ -1986,7 +2026,7 @@ const vocabulariesListSpecs: PromptSpec[] = [
 ];
 prices
   .command(`vocabularies-list`)
-  .description(`Discovery for the vocabulary routes: the enums this app enforces, each with its name, its title and its description — and deliberately WITHOUT its values, so a UI can cache this one small answer and then fetch only the value sets it actually renders. Names: list-statuses, price-types, tax-bases. Fetch one with GET /prices/vocabularies/{name}; a client holding the qualified pair 'prices.<name>' builds that URL from the pair alone.`)
+  .description(`Discovery for the vocabulary routes: the enums this app enforces, each with its name, its title and its description — and deliberately WITHOUT its values, so a UI can cache this one small answer and then fetch only the value sets it actually renders. Names: list-kinds, list-statuses, price-types, tax-bases. Fetch one with GET /prices/vocabularies/{name}; a client holding the qualified pair 'prices.<name>' builds that URL from the pair alone.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -2026,11 +2066,11 @@ prices
   );
 registerPromptSpecs(prices.commands.at(-1)!, vocabulariesListSpecs, { method: "get" });
 const vocabulariesGetSpecs: PromptSpec[] = [
-  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary name — the part after the dot in the qualified id.", type: "string", required: true, enum: ["list-statuses","price-types","tax-bases"], resource: { listPath: "/prices/vocabularies", hasLimit: false } },
+  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary name — the part after the dot in the qualified id.", type: "string", required: true, enum: ["list-kinds","list-statuses","price-types","tax-bases"], resource: { listPath: "/prices/vocabularies", hasLimit: false } },
 ];
 prices
   .command(`vocabularies-get`)
-  .description(`One vocabulary in full: every permitted value, each with the title and description a human reads for it and the badge tone a UI colours it with — enough to render a select or a status chip without keeping a private copy of an enum this app enforces. The values are read out of the column's CHECK constraint, so the served set IS the enforced set and the two cannot drift — a value added to the constraint appears here even before anyone labels it, titled from its own key. Values come back in constraint order, which is the order a select should offer. 'closed' says the set is exhaustive, so a value outside it is stale data rather than a missing label. Answers 404 for an unknown name. Names: list-statuses, price-types, tax-bases.`)
+  .description(`One vocabulary in full: every permitted value, each with the title and description a human reads for it and the badge tone a UI colours it with — enough to render a select or a status chip without keeping a private copy of an enum this app enforces. The values are read out of the column's CHECK constraint, so the served set IS the enforced set and the two cannot drift — a value added to the constraint appears here even before anyone labels it, titled from its own key. Values come back in constraint order, which is the order a select should offer. 'closed' says the set is exhaustive, so a value outside it is stale data rather than a missing label. Answers 404 for an unknown name. Names: list-kinds, list-statuses, price-types, tax-bases.`)
   .option(`--name <name>`, `The vocabulary name — the part after the dot in the qualified id.`)
   .action(
     actionRunner(

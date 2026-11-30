@@ -156,6 +156,15 @@ revenexx journeys-journeys run \
     --body '{ "key": "value" }'
 ```
 
+## story
+
+Read a journey as sentences with its gaps and Startklar list
+
+```bash
+revenexx journeys-journeys story \
+    --id ''
+```
+
 ## timeline
 
 Read entries and reached goals of a journey per day
@@ -163,4 +172,12 @@ Read entries and reached goals of a journey per day
 ```bash
 revenexx journeys-journeys timeline \
     --id ''
+```
+
+## summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx journeys-journeys summary
 ```

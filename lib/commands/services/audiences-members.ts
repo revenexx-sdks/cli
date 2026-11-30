@@ -32,7 +32,7 @@ const compositionSpecs: PromptSpec[] = [
 ];
 audiencesMembers
   .command(`composition`)
-  .description(`Members per market (largest first, at most eight named, the rest summed, members without a market last) and per source (rule, import, by hand), each with its share. Labels follow Accept-Language (de or en).`)
+  .description(`Members per market (largest first, at most eight named, the rest summed, members without a market last — they are reached in every market, which is no error) and per source (rule, import, by hand), each with its share. Labels follow Accept-Language (de or en).`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -706,3 +706,50 @@ audiencesMembers
     ),
   );
 registerPromptSpecs(audiencesMembers.commands.at(-1)!, membershipsSpecs, { method: "post" });
+const reachSpecs: PromptSpec[] = [
+  { key: "audienceIds", option: "--audience-ids [audience-ids...]", name: "audience_ids", description: "The audiences; duplicates are ignored.", type: "array", required: true },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Only email is counted (the default).", type: "string", required: false, enum: ["email"] },
+];
+audiencesMembers
+  .command(`reach`)
+  .description(`The union of 1 to 50 audiences without duplicates: \`members\` are distinct contacts, \`reachable\` those among them whose member row says they may get marketing mail (customers' consent flag at each audience's last recompute). A person in two audiences counts once — the reachable size of a campaign with several equal-ranked audiences. An audience in the trash counts nobody and says \`in_trash\`; an unknown id is listed in \`missing\`. When nobody is reachable, \`reason\` says why (\`no_audiences\`, \`no_members\`, \`consents_without_contact\` with \`count\` and a \`link\` to the consent list „Ohne Kontakt“, \`no_consents\`, \`members_without_consent\`, \`consents_unknown\`), in the language of Accept-Language. A planning figure: whoever sends still asks marketing-consents per batch. Each audience is counted in full; the union of several reads at most 100,000 member rows in all, and says \`capped\` when it stopped there.`)
+  .option(`--audience-ids [audience-ids...]`, `The audiences; duplicates are ignored.`)
+  .option(`--channel <channel>`, `Only email is counted (the default).`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { audienceIds, channel } = await promptForMissing(
+          _options,
+          reachSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/audiences/reach`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (audienceIds !== undefined) {
+          _payload[`audience_ids`] = audienceIds;
+        }
+        if (channel !== undefined) {
+          _payload[`channel`] = channel;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(audiencesMembers.commands.at(-1)!, reachSpecs, { method: "post" });

@@ -19,6 +19,14 @@ revenexx marketing-consents-types consent-texts-create \
     --wording 'Ja, ich möchte den Newsletter mit Neuheiten und Aktionen erhalten. Abmeldung jederzeit über den Link in jeder Mail.'
 ```
 
+## consent-texts-suggestion
+
+Read the suggested consent text
+
+```bash
+revenexx marketing-consents-types consent-texts-suggestion
+```
+
 ## consent-texts-empty-trash
 
 Empty the consent text trash, deleting each one for good
@@ -80,6 +88,14 @@ Bring a consent text back out of the trash
 ```bash
 revenexx marketing-consents-types consent-texts-restore \
     --id ''
+```
+
+## setup-consent-texts
+
+Draft the suggested consent text for a Verteiler
+
+```bash
+revenexx marketing-consents-types setup-consent-texts
 ```
 
 ## subscription-types-list

@@ -8,6 +8,7 @@ import {
   commandDescriptions,
   cliConfig,
   parse,
+  parseInteger,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -25,6 +26,48 @@ export const reviewsModeration = new Command("reviews-moderation")
     helpWidth: process.stdout.columns || 80,
   });
 
+const publishPendingSpecs: PromptSpec[] = [
+  { key: "rating", option: "--rating <rating>", name: "rating", description: "The star rating to publish: a JSON number in the body, or a single digit as `?rating=`.", type: "integer", required: true },
+];
+reviewsModeration
+  .command(`publish-pending`)
+  .description(`The batch approval of the review inbox ("Alle 5-Sterne freigeben"): publishes the reviews that wait for approval with exactly this rating, oldest first, at most 200 per call, leaving reviews in the trash alone. Each product's figures are recomputed once, also when the batch breaks off. A review rejected or trashed after it was read is skipped. \`remaining\` is true when more wait, \`waiting\` says how many; call again.`)
+  .option(`--rating <rating>`, `The star rating to publish: a JSON number in the body, or a single digit as \`?rating=\`.`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { rating } = await promptForMissing(
+          _options,
+          publishPendingSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/reviews/reviews/publish-pending`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (rating !== undefined) {
+          _payload[`rating`] = rating;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(reviewsModeration.commands.at(-1)!, publishPendingSpecs, { method: "post" });
 const publishSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
@@ -155,3 +198,48 @@ reviewsModeration
     ),
   );
 registerPromptSpecs(reviewsModeration.commands.at(-1)!, replySpecs, { method: "post" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; not used.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; not used.", type: "string", required: false },
+];
+reviewsModeration
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: reviews waiting for moderation (outside the trash, with how long the oldest waits) and the average stars over every published review of every market as KPIs; waiting reviews (a warning once the oldest waits over seven days) and published one- and two-star reviews of the last 30 days without an answer as something that needs attention. Reads only; not cut by market. Plain strings in the language of \`lang\` or Accept-Language (de unless en).`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; not used.`)
+  .option(`--to <to>`, `End of the start page's window; not used.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/reviews/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(reviewsModeration.commands.at(-1)!, summarySpecs, { method: "get" });

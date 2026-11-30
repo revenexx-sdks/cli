@@ -1,5 +1,14 @@
 # reviews.moderation
 
+## publish-pending
+
+Publish every waiting review of one star rating
+
+```bash
+revenexx reviews-moderation publish-pending \
+    --rating 1
+```
+
 ## publish
 
 Publish a review
@@ -27,4 +36,12 @@ Answer a review publicly, or remove the answer
 ```bash
 revenexx reviews-moderation reply \
     --id ''
+```
+
+## summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx reviews-moderation summary
 ```

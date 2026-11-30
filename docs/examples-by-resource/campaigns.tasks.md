@@ -1,5 +1,13 @@
 # campaigns.tasks
 
+## assignees
+
+List the Cockpit team members a task can be assigned to
+
+```bash
+revenexx campaigns-tasks assignees
+```
+
 ## list
 
 List campaign tasks

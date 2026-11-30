@@ -14,7 +14,6 @@ Add a tier to a programme
 
 ```bash
 revenexx loyalty-tiers create \
-    --code '' \
     --labels  \
     --program-id ''
 ```

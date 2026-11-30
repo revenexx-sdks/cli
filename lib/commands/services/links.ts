@@ -1,0 +1,1027 @@
+import { Command } from "commander";
+import { hiddenAliasHelp } from "../../legacy-names.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam } from "../../utils.js";
+import { sdkForProject } from "../../sdks.js";
+import type { RequestParams } from "../../types.js";
+import {
+  actionRunner,
+  commandDescriptions,
+  cliConfig,
+  parse,
+  parseBool,
+  parseInteger,
+} from "../../parser.js";
+import {
+  confirmDestructive,
+  promptForMissing,
+  type PromptSpec,
+  registerPromptSpecs,
+} from "../../interactive.js";
+
+export const links = new Command("links")
+  .description(
+    commandDescriptions["links"] ??
+      `Short links, fixed links, redirects, QR codes and their click counts on the tenant's link hosts (the cue links service).`,
+  )
+  .configureHelp({
+    ...hiddenAliasHelp,
+    helpWidth: process.stdout.columns || 80,
+  });
+
+const hostIndexSpecs: PromptSpec[] = [
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+links
+  .command(`host-index`)
+  .description(`The tenant's link hosts.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { filter } = await promptForMissing(
+          _options,
+          hostIndexSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/hosts`;
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, hostIndexSpecs, { method: "get" });
+const hostUpdateSpecs: PromptSpec[] = [
+  { key: "host", option: "--host <host>", name: "host", type: "string", required: true, resource: { listPath: "/links/hosts", hasLimit: false } },
+  { key: "codeAlphabet", option: "--code-alphabet <code-alphabet>", name: "code_alphabet", type: "string", required: false, enum: ["print_safe","alphanumeric","digits"] },
+  { key: "codeCaseSensitive", option: "--code-case-sensitive <code-case-sensitive>", name: "code_case_sensitive", type: "boolean", required: false },
+  { key: "codeLength", option: "--code-length <code-length>", name: "code_length", type: "integer", required: false },
+  { key: "rootRedirect", option: "--root-redirect <root-redirect>", name: "root_redirect", type: "string", required: false },
+  { key: "unknownPath", option: "--unknown-path <unknown-path>", name: "unknown_path", type: "string", required: false, enum: ["redirect_root","not_found"] },
+];
+links
+  .command(`host-update`)
+  .description(`Change a host's link settings. Administrator role.`)
+  .option(`--host <host>`, ``)
+  .option(`--code-alphabet <code-alphabet>`, ``)
+  .option(
+    `--code-case-sensitive [value]`,
+    ``,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--code-length <code-length>`, ``, parseInteger)
+  .option(`--root-redirect <root-redirect>`, ``)
+  .option(`--unknown-path <unknown-path>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { host, codeAlphabet, codeCaseSensitive, codeLength, rootRedirect, unknownPath } = await promptForMissing(
+          _options,
+          hostUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/hosts/{host}`.replace(`{host}`, host);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (codeAlphabet !== undefined) {
+          _payload[`code_alphabet`] = codeAlphabet;
+        }
+        if (codeCaseSensitive !== undefined) {
+          _payload[`code_case_sensitive`] = codeCaseSensitive;
+        }
+        if (codeLength !== undefined) {
+          _payload[`code_length`] = codeLength;
+        }
+        if (rootRedirect !== undefined) {
+          _payload[`root_redirect`] = rootRedirect;
+        }
+        if (unknownPath !== undefined) {
+          _payload[`unknown_path`] = unknownPath;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `patch`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, hostUpdateSpecs, { method: "patch" });
+const linkIndexSpecs: PromptSpec[] = [
+  { key: "host", option: "--host <host>", name: "host", type: "string", required: false },
+  { key: "kind", option: "--kind <kind>", name: "kind", type: "string", required: false },
+  { key: "q", option: "--q <q>", name: "q", type: "string", required: false },
+  { key: "page", option: "--page <page>", name: "page", type: "string", required: false },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+links
+  .command(`link-index`)
+  .description(`The tenant's links, newest first.`)
+  .option(`--host <host>`, ``)
+  .option(`--kind <kind>`, ``)
+  .option(`--q <q>`, ``)
+  .option(`--page <page>`, ``)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { host, kind, q, page, filter } = await promptForMissing(
+          _options,
+          linkIndexSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links`;
+        const _payload: RequestParams = {};
+        if (host !== undefined) {
+          _payload[`host`] = host;
+        }
+        if (kind !== undefined) {
+          _payload[`kind`] = kind;
+        }
+        if (q !== undefined) {
+          _payload[`q`] = q;
+        }
+        if (page !== undefined) {
+          _payload[`page`] = page;
+        }
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkIndexSpecs, { method: "get" });
+const linkStoreSpecs: PromptSpec[] = [
+  { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", type: "string", required: false },
+  { key: "expiresAt", option: "--expires-at <expires-at>", name: "expires_at", type: "string", required: false },
+  { key: "host", option: "--host <host>", name: "host", description: "Tenant surface only: one of the tenant's link hosts.", type: "string", required: false },
+  { key: "kind", option: "--kind <kind>", name: "kind", type: "string", required: false, enum: ["short","fixed","redirect_rule"] },
+  { key: "match", option: "--match <match>", name: "match", type: "string", required: false, enum: ["exact","prefix"] },
+  { key: "passQuery", option: "--pass-query <pass-query>", name: "pass_query", type: "boolean", required: false },
+  { key: "path", option: "--path <path>", name: "path", description: "Leave out for a short link to get a code from the host's settings.", type: "string", required: false },
+  { key: "redirectStatus", option: "--redirect-status <redirect-status>", name: "redirect_status", type: "integer", required: false, enum: ["301","302"] },
+  { key: "status", option: "--status <status>", name: "status", type: "string", required: false, enum: ["active","paused"] },
+  { key: "tags", option: "--tags [tags...]", name: "tags", type: "array", required: false },
+  { key: "targets", option: "--targets [targets...]", name: "targets", type: "array", required: false },
+  { key: "title", option: "--title <title>", name: "title", type: "string", required: false },
+];
+links
+  .command(`link-store`)
+  .description(`Create a link on one of the tenant's hosts. Administrator role.`)
+  .option(`--campaign-id <campaign-id>`, ``)
+  .option(`--expires-at <expires-at>`, ``)
+  .option(`--host <host>`, `Tenant surface only: one of the tenant's link hosts.`)
+  .option(`--kind <kind>`, ``)
+  .option(`--match <match>`, ``)
+  .option(
+    `--pass-query [value]`,
+    ``,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--path <path>`, `Leave out for a short link to get a code from the host's settings.`)
+  .option(`--redirect-status <redirect-status>`, ``, parseInteger)
+  .option(`--status <status>`, ``)
+  .option(`--tags [tags...]`, ``)
+  .option(`--targets [targets...]`, ``)
+  .option(`--title <title>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { campaignId, expiresAt, host, kind, match, passQuery, path, redirectStatus, status, tags, targets, title } = await promptForMissing(
+          _options,
+          linkStoreSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (campaignId !== undefined) {
+          _payload[`campaign_id`] = campaignId;
+        }
+        if (expiresAt !== undefined) {
+          _payload[`expires_at`] = expiresAt;
+        }
+        if (host !== undefined) {
+          _payload[`host`] = host;
+        }
+        if (kind !== undefined) {
+          _payload[`kind`] = kind;
+        }
+        if (match !== undefined) {
+          _payload[`match`] = match;
+        }
+        if (passQuery !== undefined) {
+          _payload[`pass_query`] = passQuery;
+        }
+        if (path !== undefined) {
+          _payload[`path`] = path;
+        }
+        if (redirectStatus !== undefined) {
+          _payload[`redirect_status`] = redirectStatus;
+        }
+        if (status !== undefined) {
+          _payload[`status`] = status;
+        }
+        if (tags !== undefined) {
+          _payload[`tags`] = tags;
+        }
+        if (targets !== undefined) {
+          _payload[`targets`] = targets;
+        }
+        if (title !== undefined) {
+          _payload[`title`] = title;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkStoreSpecs, { method: "post" });
+const linkDestroySpecs: PromptSpec[] = [
+  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+];
+links
+  .command(`link-destroy`)
+  .description(`Delete a link. Administrator role.`)
+  .option(`--link <link>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { link } = await promptForMissing(
+          _options,
+          linkDestroySpecs,
+          _command,
+        );
+        await confirmDestructive(`links link-destroy`);
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links/{link}`.replace(`{link}`, link);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkDestroySpecs, { method: "delete", destructive: true });
+const linkShowSpecs: PromptSpec[] = [
+  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+];
+links
+  .command(`link-show`)
+  .description(`One link.`)
+  .option(`--link <link>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { link } = await promptForMissing(
+          _options,
+          linkShowSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links/{link}`.replace(`{link}`, link);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkShowSpecs, { method: "get" });
+const linkUpdateSpecs: PromptSpec[] = [
+  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", type: "string", required: false },
+  { key: "expiresAt", option: "--expires-at <expires-at>", name: "expires_at", type: "string", required: false },
+  { key: "host", option: "--host <host>", name: "host", description: "Tenant surface only: one of the tenant's link hosts.", type: "string", required: false },
+  { key: "kind", option: "--kind <kind>", name: "kind", type: "string", required: false, enum: ["short","fixed","redirect_rule"] },
+  { key: "match", option: "--match <match>", name: "match", type: "string", required: false, enum: ["exact","prefix"] },
+  { key: "passQuery", option: "--pass-query <pass-query>", name: "pass_query", type: "boolean", required: false },
+  { key: "path", option: "--path <path>", name: "path", description: "Leave out for a short link to get a code from the host's settings.", type: "string", required: false },
+  { key: "redirectStatus", option: "--redirect-status <redirect-status>", name: "redirect_status", type: "integer", required: false, enum: ["301","302"] },
+  { key: "status", option: "--status <status>", name: "status", type: "string", required: false, enum: ["active","paused"] },
+  { key: "tags", option: "--tags [tags...]", name: "tags", type: "array", required: false },
+  { key: "targets", option: "--targets [targets...]", name: "targets", type: "array", required: false },
+  { key: "title", option: "--title <title>", name: "title", type: "string", required: false },
+];
+links
+  .command(`link-update`)
+  .description(`Change a link. Administrator role.`)
+  .option(`--link <link>`, ``)
+  .option(`--campaign-id <campaign-id>`, ``)
+  .option(`--expires-at <expires-at>`, ``)
+  .option(`--host <host>`, `Tenant surface only: one of the tenant's link hosts.`)
+  .option(`--kind <kind>`, ``)
+  .option(`--match <match>`, ``)
+  .option(
+    `--pass-query [value]`,
+    ``,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--path <path>`, `Leave out for a short link to get a code from the host's settings.`)
+  .option(`--redirect-status <redirect-status>`, ``, parseInteger)
+  .option(`--status <status>`, ``)
+  .option(`--tags [tags...]`, ``)
+  .option(`--targets [targets...]`, ``)
+  .option(`--title <title>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { link, campaignId, expiresAt, host, kind, match, passQuery, path, redirectStatus, status, tags, targets, title } = await promptForMissing(
+          _options,
+          linkUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links/{link}`.replace(`{link}`, link);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (campaignId !== undefined) {
+          _payload[`campaign_id`] = campaignId;
+        }
+        if (expiresAt !== undefined) {
+          _payload[`expires_at`] = expiresAt;
+        }
+        if (host !== undefined) {
+          _payload[`host`] = host;
+        }
+        if (kind !== undefined) {
+          _payload[`kind`] = kind;
+        }
+        if (match !== undefined) {
+          _payload[`match`] = match;
+        }
+        if (passQuery !== undefined) {
+          _payload[`pass_query`] = passQuery;
+        }
+        if (path !== undefined) {
+          _payload[`path`] = path;
+        }
+        if (redirectStatus !== undefined) {
+          _payload[`redirect_status`] = redirectStatus;
+        }
+        if (status !== undefined) {
+          _payload[`status`] = status;
+        }
+        if (tags !== undefined) {
+          _payload[`tags`] = tags;
+        }
+        if (targets !== undefined) {
+          _payload[`targets`] = targets;
+        }
+        if (title !== undefined) {
+          _payload[`title`] = title;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `patch`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkUpdateSpecs, { method: "patch" });
+const linkQrSpecs: PromptSpec[] = [
+  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "format", option: "--format <format>", name: "format", type: "string", required: false },
+  { key: "design", option: "--design <design>", name: "design", type: "string", required: false },
+  { key: "size", option: "--size <size>", name: "size", type: "string", required: false },
+];
+links
+  .command(`link-qr`)
+  .description(`The link's QR code as SVG or PNG; it encodes the link, never the target.`)
+  .option(`--link <link>`, ``)
+  .option(`--format <format>`, ``)
+  .option(`--design <design>`, ``)
+  .option(`--size <size>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { link, format, design, size } = await promptForMissing(
+          _options,
+          linkQrSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links/{link}/qr`.replace(`{link}`, link);
+        const _payload: RequestParams = {};
+        if (format !== undefined) {
+          _payload[`format`] = format;
+        }
+        if (design !== undefined) {
+          _payload[`design`] = design;
+        }
+        if (size !== undefined) {
+          _payload[`size`] = size;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkQrSpecs, { method: "get" });
+const linkQrCheckSpecs: PromptSpec[] = [
+  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "design", option: "--design <design>", name: "design", type: "string", required: false },
+  { key: "distanceCm", option: "--distance-cm <distance-cm>", name: "distance_cm", type: "string", required: false },
+];
+links
+  .command(`link-qr-check`)
+  .description(`Whether the QR code will scan, and its minimum print width.`)
+  .option(`--link <link>`, ``)
+  .option(`--design <design>`, ``)
+  .option(`--distance-cm <distance-cm>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { link, design, distanceCm } = await promptForMissing(
+          _options,
+          linkQrCheckSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links/{link}/qr/check`.replace(`{link}`, link);
+        const _payload: RequestParams = {};
+        if (design !== undefined) {
+          _payload[`design`] = design;
+        }
+        if (distanceCm !== undefined) {
+          _payload[`distance_cm`] = distanceCm;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkQrCheckSpecs, { method: "get" });
+const linkStatsSpecs: PromptSpec[] = [
+  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "from", option: "--from <from>", name: "from", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", type: "string", required: false },
+];
+links
+  .command(`link-stats`)
+  .description(`The clicks of a link, per day, by source, country, device and referrer, from beats.`)
+  .option(`--link <link>`, ``)
+  .option(`--from <from>`, ``)
+  .option(`--to <to>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { link, from, to } = await promptForMissing(
+          _options,
+          linkStatsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/links/{link}/stats`.replace(`{link}`, link);
+        const _payload: RequestParams = {};
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, linkStatsSpecs, { method: "get" });
+links
+  .command(`me-show`)
+  .description(`The signed-in merchant, in the tenant they named.`)
+  .action(
+    actionRunner(
+      async () => {
+        const _client = await sdkForProject();
+        const _apiPath = `/links/me`;
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+const qrColorIndexSpecs: PromptSpec[] = [
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+links
+  .command(`qr-color-index`)
+  .description(`The QR palette.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { filter } = await promptForMissing(
+          _options,
+          qrColorIndexSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/colors`;
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrColorIndexSpecs, { method: "get" });
+const qrColorStoreSpecs: PromptSpec[] = [
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: false },
+];
+links
+  .command(`qr-color-store`)
+  .description(`Add a colour to the QR palette.`)
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { body } = await promptForMissing(
+          _options,
+          qrColorStoreSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/colors`;
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrColorStoreSpecs, { method: "post" });
+const qrColorDestroySpecs: PromptSpec[] = [
+  { key: "color", option: "--color <color>", name: "color", type: "string", required: true, resource: { listPath: "/links/qr/colors", hasLimit: false } },
+];
+links
+  .command(`qr-color-destroy`)
+  .description(`Remove a palette colour.`)
+  .option(`--color <color>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { color } = await promptForMissing(
+          _options,
+          qrColorDestroySpecs,
+          _command,
+        );
+        await confirmDestructive(`links qr-color-destroy`);
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/colors/{color}`.replace(`{color}`, color);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrColorDestroySpecs, { method: "delete", destructive: true });
+const qrColorUpdateSpecs: PromptSpec[] = [
+  { key: "color", option: "--color <color>", name: "color", type: "string", required: true, resource: { listPath: "/links/qr/colors", hasLimit: false } },
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: false },
+];
+links
+  .command(`qr-color-update`)
+  .description(`Change a palette colour.`)
+  .option(`--color <color>`, ``)
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { color, body } = await promptForMissing(
+          _options,
+          qrColorUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/colors/{color}`.replace(`{color}`, color);
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `patch`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrColorUpdateSpecs, { method: "patch" });
+const qrDesignIndexSpecs: PromptSpec[] = [
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+links
+  .command(`qr-design-index`)
+  .description(`The QR designs.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { filter } = await promptForMissing(
+          _options,
+          qrDesignIndexSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/designs`;
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrDesignIndexSpecs, { method: "get" });
+const qrDesignStoreSpecs: PromptSpec[] = [
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: false },
+];
+links
+  .command(`qr-design-store`)
+  .description(`Create a QR design.`)
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { body } = await promptForMissing(
+          _options,
+          qrDesignStoreSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/designs`;
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrDesignStoreSpecs, { method: "post" });
+const qrDesignDestroySpecs: PromptSpec[] = [
+  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+];
+links
+  .command(`qr-design-destroy`)
+  .description(`Delete a QR design and its logo.`)
+  .option(`--design <design>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { design } = await promptForMissing(
+          _options,
+          qrDesignDestroySpecs,
+          _command,
+        );
+        await confirmDestructive(`links qr-design-destroy`);
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/designs/{design}`.replace(`{design}`, design);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrDesignDestroySpecs, { method: "delete", destructive: true });
+const qrDesignUpdateSpecs: PromptSpec[] = [
+  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: false },
+];
+links
+  .command(`qr-design-update`)
+  .description(`Change a QR design.`)
+  .option(`--design <design>`, ``)
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { design, body } = await promptForMissing(
+          _options,
+          qrDesignUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/designs/{design}`.replace(`{design}`, design);
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `patch`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrDesignUpdateSpecs, { method: "patch" });
+const qrDesignLogoDestroySpecs: PromptSpec[] = [
+  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+];
+links
+  .command(`qr-design-logo-destroy`)
+  .description(`Remove the design's logo.`)
+  .option(`--design <design>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { design } = await promptForMissing(
+          _options,
+          qrDesignLogoDestroySpecs,
+          _command,
+        );
+        await confirmDestructive(`links qr-design-logo-destroy`);
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/designs/{design}/logo`.replace(`{design}`, design);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrDesignLogoDestroySpecs, { method: "delete", destructive: true });
+const qrDesignLogoStoreSpecs: PromptSpec[] = [
+  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+  { key: "logo", option: "--logo <logo>", name: "logo", type: "file", required: false },
+];
+links
+  .command(`qr-design-logo-store`)
+  .description(`Upload the design's logo (PNG, JPEG, WebP or SVG, at most 512 KB).`)
+  .option(`--design <design>`, ``)
+  .option(`--logo <logo>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { design, logo } = await promptForMissing(
+          _options,
+          qrDesignLogoStoreSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/links/qr/designs/{design}/logo`.replace(`{design}`, design);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (logo !== undefined) {
+          _payload[`logo`] = logo !== undefined ? await resolveFileParam(logo) : undefined;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "multipart/form-data",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(links.commands.at(-1)!, qrDesignLogoStoreSpecs, { method: "post" });

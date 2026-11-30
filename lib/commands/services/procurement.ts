@@ -1521,6 +1521,63 @@ procurement
     ),
   );
 registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsListSpecs, { method: "get" });
+const purchaseRequestsImportSpecs: PromptSpec[] = [
+  { key: "rows", option: "--rows [rows...]", name: "rows", description: "The rows, answered in this order. A row is an object of purchase-request columns as a file carries them: an empty cell keeps the stored value, a jsonb column is its JSON text, a boolean is true or false. A column the request has not got fails the row (unknown_field); `updated_at` is ignored.", type: "array", required: true },
+  { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True: answer what would happen, write nothing.", type: "boolean", required: false, default: "false" },
+  { key: "unmatched", option: "--unmatched <unmatched>", name: "unmatched", description: "What a row whose key names no request does. reject: it fails with request_not_found. history: it is taken over as a request that ended in another system — status ordered, declined or cancelled, its number required — written with its own number, stamps and totals and marked imported_at. A request from history reserves no budget, opens no approval, places no order, announces nothing, and the reconciliation sweep passes it by.", type: "string", required: false, default: "reject", enum: ["reject","history"] },
+];
+procurement
+  .command(`purchase-requests-import`)
+  .description(`What the Cockpit's CSV import of purchase requests calls (RAD-433). Each row finds a request by the first of \`id\`, \`number\`, \`external_id\` it carries and is held to every rule of the correction address: the state columns and their stamps, what the request was submitted for, the settled spend of a decided request and the addresses of an ordered one are refused with that address's codes. A row whose key names no request fails with \`request_not_found\` (a purchase request is created by submitting a cart, where its rules, approvals and budget are decided), unless the run sends \`unmatched: "history"\`: then it is taken over as a request that ended in another system — ordered, declined or cancelled, with its own number, stamps and totals, marked \`imported_at\` — and nothing a submission or a decision does follows (no budget, no approval, no order, no announcement). A row that says what is stored is \`unchanged\`. One row per request per batch (\`duplicate_in_batch\`). 1 to 100 rows per call (400 \`batch_too_large\` / \`invalid_batch\`); rows the call has no time left for are answered \`not_processed\`.`)
+  .option(`--rows [rows...]`, `The rows, answered in this order. A row is an object of purchase-request columns as a file carries them: an empty cell keeps the stored value, a jsonb column is its JSON text, a boolean is true or false. A column the request has not got fails the row (unknown_field); \`updated_at\` is ignored.`)
+  .option(
+    `--dry-run [value]`,
+    `True: answer what would happen, write nothing.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--unmatched <unmatched>`, `What a row whose key names no request does. reject: it fails with request_not_found. history: it is taken over as a request that ended in another system — status ordered, declined or cancelled, its number required — written with its own number, stamps and totals and marked imported_at. A request from history reserves no budget, opens no approval, places no order, announces nothing, and the reconciliation sweep passes it by.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { rows, dryRun, unmatched } = await promptForMissing(
+          _options,
+          purchaseRequestsImportSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/procurement/purchase-requests/import`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (dryRun !== undefined) {
+          _payload[`dry_run`] = dryRun;
+        }
+        if (rows !== undefined) {
+          _payload[`rows`] = rows;
+        }
+        if (unmatched !== undefined) {
+          _payload[`unmatched`] = unmatched;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsImportSpecs, { method: "post" });
 const purchaseRequestsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/purchase-requests", hasLimit: true } },
 ];
@@ -1602,6 +1659,7 @@ const purchaseRequestsUpdateSpecs: PromptSpec[] = [
   { key: "externalRef", option: "--external-ref <external-ref>", name: "external_ref", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this purchase request, keyed by system name. `external_id` names the leading system; this is the rest, and the next one costs no column. Answered on read and carrying no query parameter: the store compares such a field as a WHOLE document, so a filter over part of one is refused. Look the row up by `external_id` and read this off the answer.", type: "object", required: false },
   { key: "grandTotal", option: "--grand-total <grand-total>", name: "grand_total", type: "number", required: false },
+  { key: "importedAt", option: "--imported-at <imported-at>", name: "imported_at", type: "string", required: false },
   { key: "itemCount", option: "--item-count <item-count>", name: "item_count", type: "integer", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", type: "object", required: false },
   { key: "number", option: "--number <number>", name: "number", type: "string", required: false },
@@ -1640,6 +1698,7 @@ procurement
   .option(`--external-ref <external-ref>`, ``)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this purchase request, keyed by system name. \`external_id\` names the leading system; this is the rest, and the next one costs no column. Answered on read and carrying no query parameter: the store compares such a field as a WHOLE document, so a filter over part of one is refused. Look the row up by \`external_id\` and read this off the answer.`)
   .option(`--grand-total <grand-total>`, ``, parseInteger)
+  .option(`--imported-at <imported-at>`, ``)
   .option(`--item-count <item-count>`, ``, parseInteger)
   .option(`--metadata <metadata>`, ``)
   .option(`--number <number>`, ``)
@@ -1657,7 +1716,7 @@ procurement
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, billingAddress, budgetBasis, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discountIncludesZeroRated, discounts, externalId, externalRef, externalRefs, grandTotal, itemCount, metadata, number, organizationId, payment, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, subtotal, taxTotal, userData } = await promptForMissing(
+        const { id, billingAddress, budgetBasis, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discountIncludesZeroRated, discounts, externalId, externalRef, externalRefs, grandTotal, importedAt, itemCount, metadata, number, organizationId, payment, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, subtotal, taxTotal, userData } = await promptForMissing(
           _options,
           purchaseRequestsUpdateSpecs,
           _command,
@@ -1713,6 +1772,9 @@ procurement
         }
         if (grandTotal !== undefined) {
           _payload[`grand_total`] = grandTotal;
+        }
+        if (importedAt !== undefined) {
+          _payload[`imported_at`] = importedAt;
         }
         if (itemCount !== undefined) {
           _payload[`item_count`] = itemCount;

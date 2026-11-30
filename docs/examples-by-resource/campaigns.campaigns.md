@@ -14,7 +14,6 @@ Write a campaign down
 
 ```bash
 revenexx campaigns-campaigns create \
-    --code '' \
     --name ''
 ```
 
@@ -116,4 +115,30 @@ Bring a campaign back out of the trash
 ```bash
 revenexx campaigns-campaigns restore \
     --id ''
+```
+
+## results
+
+Read the result of a campaign: one main figure, a comparison, revenue per euro of budget, the best channels
+
+```bash
+revenexx campaigns-campaigns results \
+    --id ''
+```
+
+## workspace
+
+Read where a campaign stands: its five steps, what is open, its reach and its channels
+
+```bash
+revenexx campaigns-campaigns workspace \
+    --id ''
+```
+
+## summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx campaigns-campaigns summary
 ```

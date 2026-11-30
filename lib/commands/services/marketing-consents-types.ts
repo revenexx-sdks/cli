@@ -221,6 +221,42 @@ marketingConsentsTypes
     ),
   );
 registerPromptSpecs(marketingConsentsTypes.commands.at(-1)!, consentTextsCreateSpecs, { method: "post" });
+const consentTextsSuggestionSpecs: PromptSpec[] = [
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "Language; Accept-Language otherwise, de unless en.", type: "string", required: false, enum: ["de","en"] },
+];
+marketingConsentsTypes
+  .command(`consent-texts-suggestion`)
+  .description(`A short, plain B2B consent text — what the person agrees to, that a confirmation mail follows (double opt-in) and that they can withdraw at any time — plus the objection notice the checkout shows for the existing-customer basis (§ 7 Abs. 3 UWG), which is not consent. Names the mail sender's name from mailings as the company, or a placeholder to fill in. Always "Vorschlag, vor Verwendung rechtlich prüfen" / "Suggestion — have it checked legally before use": the wording is a starting point to edit and have checked, never legal advice.`)
+  .alias("marketing-consents-consent-texts-suggestion")
+  .option(`--locale <locale>`, `Language; Accept-Language otherwise, de unless en.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { locale } = await promptForMissing(
+          _options,
+          consentTextsSuggestionSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/marketing-consents/consent-texts/suggestion`;
+        const _payload: RequestParams = {};
+        if (locale !== undefined) {
+          _payload[`locale`] = locale;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsTypes.commands.at(-1)!, consentTextsSuggestionSpecs, { method: "get" });
 marketingConsentsTypes
   .command(`consent-texts-empty-trash`)
   .description(`Every consent text in the trash is deleted for good on its own terms. One that something still blocks stays in the trash and is named with its reason, so a partial success says exactly what remained. Not for a storefront contact.`)
@@ -455,6 +491,54 @@ marketingConsentsTypes
     ),
   );
 registerPromptSpecs(marketingConsentsTypes.commands.at(-1)!, consentTextsRestoreSpecs, { method: "post" });
+const setupConsentTextsSpecs: PromptSpec[] = [
+  { key: "locales", option: "--locales [locales...]", name: "locales", description: "Default [\"de\", \"en\"].", type: "array", required: false, enum: ["de","en"] },
+  { key: "subscriptionTypeId", option: "--subscription-type-id <subscription-type-id>", name: "subscription_type_id", description: "The Verteiler; the first live one on email when left out.", type: "string", required: false },
+];
+marketingConsentsTypes
+  .command(`setup-consent-texts`)
+  .description(`Writes the suggestion as a DRAFT consent text per language for the named Verteiler (or the first one on email), where that language has no text yet. Never publishes: a person edits it, has it checked and publishes it. Always "Vorschlag, vor Verwendung rechtlich prüfen" / "Suggestion — have it checked legally before use": the wording is a starting point to edit and have checked, never legal advice.`)
+  .alias("marketing-consents-setup-consent-texts")
+  .option(`--locales [locales...]`, `Default ["de", "en"].`)
+  .option(`--subscription-type-id <subscription-type-id>`, `The Verteiler; the first live one on email when left out.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { locales, subscriptionTypeId } = await promptForMissing(
+          _options,
+          setupConsentTextsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/marketing-consents/setup/consent-texts`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (locales !== undefined) {
+          _payload[`locales`] = locales;
+        }
+        if (subscriptionTypeId !== undefined) {
+          _payload[`subscription_type_id`] = subscriptionTypeId;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsTypes.commands.at(-1)!, setupConsentTextsSpecs, { method: "post" });
 const subscriptionTypesListSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "Filter to rows whose `id` is exactly this value. The row's own id, generated by the database. A caller never sends one; it reads one back and puts it in the path of later calls.", type: "string", required: false },
   { key: "code", option: "--code <code>", name: "code", description: "Filter to rows whose `code` is exactly this value. The type's fixed identity, named by every mailing, journey step, eligibility call and bus event. Lowercase letters, digits and '_'; never changes once created.", type: "string", required: false },

@@ -14,7 +14,6 @@ Create a loyalty programme
 
 ```bash
 revenexx loyalty-programs create \
-    --code '' \
     --kind points \
     --labels 
 ```
@@ -62,12 +61,30 @@ revenexx loyalty-programs update \
     --id ''
 ```
 
+## checklist
+
+Check whether a programme is ready to start
+
+```bash
+revenexx loyalty-programs checklist \
+    --id ''
+```
+
 ## figures
 
 Read the active members of a programme per tier
 
 ```bash
 revenexx loyalty-programs figures \
+    --id ''
+```
+
+## near-next-tier
+
+List the holders just below their next tier
+
+```bash
+revenexx loyalty-programs near-next-tier \
     --id ''
 ```
 
@@ -80,6 +97,15 @@ revenexx loyalty-programs open-period \
     --id ''
 ```
 
+## preview
+
+Preview who would hold which tier today, and what the programme would cost
+
+```bash
+revenexx loyalty-programs preview \
+    --id ''
+```
+
 ## restore
 
 Bring a programme back out of the trash
@@ -87,4 +113,22 @@ Bring a programme back out of the trash
 ```bash
 revenexx loyalty-programs restore \
     --id ''
+```
+
+## start
+
+Start a programme
+
+```bash
+revenexx loyalty-programs start \
+    --id '' \
+    --body '{ "key": "value" }'
+```
+
+## summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx loyalty-programs summary
 ```

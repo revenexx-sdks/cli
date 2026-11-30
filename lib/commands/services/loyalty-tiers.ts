@@ -148,11 +148,11 @@ loyaltyTiers
   );
 registerPromptSpecs(loyaltyTiers.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
-  { key: "code", option: "--code <code>", name: "code", description: "The tier code, unique within the programme. This is what a promotion condition and an audience rule name.", type: "string", required: true },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "What it is called, as `{ de, en }`. A bare string is taken for both.", type: "any", required: true },
   { key: "programId", option: "--program-id <program-id>", name: "program_id", description: "The programme this row belongs to.", type: "string", required: true },
   { key: "active", option: "--active <active>", name: "active", description: "Switched on. A switched-off row stays for its history and is not offered.", type: "boolean", required: false },
   { key: "bonusPercent", option: "--bonus-percent <bonus-percent>", name: "bonus_percent", description: "Turnover bonus: the percentage of the whole year turnover paid at this tier. Not cumulative.", type: "number", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "The tier code, unique within the programme. This is what a promotion condition and an audience rule name.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this record, keyed by system name. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.", type: "any", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
@@ -167,7 +167,6 @@ const createSpecs: PromptSpec[] = [
 loyaltyTiers
   .command(`create`)
   .description(`Add a tier to a programme`)
-  .option(`--code <code>`, `The tier code, unique within the programme. This is what a promotion condition and an audience rule name.`)
   .option(`--labels <labels>`, `What it is called, as \`{ de, en }\`. A bare string is taken for both.`)
   .option(`--program-id <program-id>`, `The programme this row belongs to.`)
   .option(
@@ -177,6 +176,7 @@ loyaltyTiers
       value === undefined ? true : parseBool(value),
   )
   .option(`--bonus-percent <bonus-percent>`, `Turnover bonus: the percentage of the whole year turnover paid at this tier. Not cumulative.`, parseInteger)
+  .option(`--code <code>`, `The tier code, unique within the programme. This is what a promotion condition and an audience rule name.`)
   .option(`--external-id <external-id>`, `The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this record, keyed by system name. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
@@ -190,7 +190,7 @@ loyaltyTiers
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, labels, programId, active, bonusPercent, externalId, externalRefs, metadata, perks, pointsMultiplier, position, sourceData, sourceSyncedAt, thresholdKind, thresholdValue } = await promptForMissing(
+        const { labels, programId, active, bonusPercent, code, externalId, externalRefs, metadata, perks, pointsMultiplier, position, sourceData, sourceSyncedAt, thresholdKind, thresholdValue } = await promptForMissing(
           _options,
           createSpecs,
           _command,

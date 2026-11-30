@@ -410,22 +410,40 @@ registerPromptSpecs(pages.commands.at(-1)!, menusGetSpecs, { method: "get" });
 const menusUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The menu row id.", type: "string", required: true, resource: { listPath: "/pages/menus", hasLimit: true } },
   { key: "actor", option: "---actor <-actor>", name: "_actor", description: "Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and `_actor` only lends a name to the same id; otherwise `_actor` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.", type: "object", required: false },
+  { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "When the menu was created, as the read answered it. Dropped when it is the same instant, however it is spelled; any other is refused with 400 `read_only_field`.", type: "string", required: false },
+  { key: "createdBy", option: "--created-by <created-by>", name: "created_by", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — it is who created the menu.", type: "string", required: false },
+  { key: "deletedAt", option: "--deleted-at <deleted-at>", name: "deleted_at", description: "The tombstone, as the read answered it — `null` on a live menu, and dropped as such. A value is refused with 400 `read_only_field`: a menu goes to the trash through DELETE.", type: "string", required: false },
+  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The menu id, as the read answered it. Dropped when it is the id in the path; any other id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "items", option: "--items [items...]", name: "items", description: "The ordered navigation tree. Replaces the stored one completely.", type: "array", required: false },
   { key: "label", option: "--label <label>", name: "label", description: "What this menu is called for the people who edit it.", type: "string", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "The menu's own bag, replaced wholesale. This route is the only way to write it — the upsert reads `menuKey`, `label` and `items` and nothing else — so a caller that seeds a menu by key names its metadata here afterwards.", type: "object", required: false },
+  { key: "menuKey", option: "--menu-key <menu-key>", name: "menu_key", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — the key is the handle a theme reads the menu by; the upsert by key is where a key is chosen.", type: "string", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "The menu's own bag, replaced wholesale; `null`, as the read answers a menu without one, clears it. This route is the only way to write it — the upsert reads `menuKey`, `label` and `items` and nothing else — so a caller that seeds a menu by key names its metadata here afterwards.", type: "object", required: false },
+  { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — it is when a menu in the trash is deleted for good, set by the delete and the nightly purge.", type: "string", required: false },
+  { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — it is why the nightly purge could not delete a menu in the trash.", type: "string", required: false },
+  { key: "tenantId", option: "--tenant-id <tenant-id>", name: "tenant_id", description: "The tenant. A read no longer answers it; a body that still carries it has it dropped when it is the menu's own, and any other is refused with 400 `store_owned_field`.", type: "string", required: false },
+  { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "When the record last changed, as the read answered it. Always dropped: the change time is stamped by every write, and a cached read carries an older one.", type: "string", required: false },
 ];
 pages
   .command(`menus-update`)
-  .description(`The same write as the upsert, for a caller that already holds the row id — use this when editing a menu a person picked from a list, and the upsert when reconciling a theme's defaults. \`menu_key\` is deliberately not editable here: the key is the handle every theme reads the menu by, so changing it would empty whatever is rendering that key without anything reporting an error.`)
+  .description(`The same write as the upsert, for a caller that already holds the row id — use this when editing a menu a person picked from a list, and the upsert when reconciling a theme's defaults. \`menu_key\` is deliberately not editable here: the key is the handle every theme reads the menu by, so changing it would empty whatever is rendering that key without anything reporting an error. The menu as \`GET /pages/menus/{id}\` answered it may be sent back whole: \`menu_key\` and the other fields of the read are dropped when they repeat the record and refused with 400 when they say something else (\`store_owned_field\` for \`id\` and \`tenant_id\`, \`read_only_field\` for the rest), and a body that changes nothing is answered with the menu. Any other key is refused with 400 \`unknown_field\`.`)
   .option(`--id <id>`, `The menu row id.`)
   .option(`---actor <-actor>`, `Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and \`_actor\` only lends a name to the same id; otherwise \`_actor\` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.`)
+  .option(`--created-at <created-at>`, `When the menu was created, as the read answered it. Dropped when it is the same instant, however it is spelled; any other is refused with 400 \`read_only_field\`.`)
+  .option(`--created-by <created-by>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — it is who created the menu.`)
+  .option(`--deleted-at <deleted-at>`, `The tombstone, as the read answered it — \`null\` on a live menu, and dropped as such. A value is refused with 400 \`read_only_field\`: a menu goes to the trash through DELETE.`)
+  .option(`--id-body <id-body>`, `The menu id, as the read answered it. Dropped when it is the id in the path; any other id is refused with 400 \`store_owned_field\`.`)
   .option(`--items [items...]`, `The ordered navigation tree. Replaces the stored one completely.`)
   .option(`--label <label>`, `What this menu is called for the people who edit it.`)
-  .option(`--metadata <metadata>`, `The menu's own bag, replaced wholesale. This route is the only way to write it — the upsert reads \`menuKey\`, \`label\` and \`items\` and nothing else — so a caller that seeds a menu by key names its metadata here afterwards.`)
+  .option(`--menu-key <menu-key>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — the key is the handle a theme reads the menu by; the upsert by key is where a key is chosen.`)
+  .option(`--metadata <metadata>`, `The menu's own bag, replaced wholesale; \`null\`, as the read answers a menu without one, clears it. This route is the only way to write it — the upsert reads \`menuKey\`, \`label\` and \`items\` and nothing else — so a caller that seeds a menu by key names its metadata here afterwards.`)
+  .option(`--purge-at <purge-at>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — it is when a menu in the trash is deleted for good, set by the delete and the nightly purge.`)
+  .option(`--purge-blocked-reason <purge-blocked-reason>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — it is why the nightly purge could not delete a menu in the trash.`)
+  .option(`--tenant-id <tenant-id>`, `The tenant. A read no longer answers it; a body that still carries it has it dropped when it is the menu's own, and any other is refused with 400 \`store_owned_field\`.`)
+  .option(`--updated-at <updated-at>`, `When the record last changed, as the read answered it. Always dropped: the change time is stamped by every write, and a cached read carries an older one.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, actor, items, label, metadata } = await promptForMissing(
+        const { id, actor, createdAt, createdBy, deletedAt, idBody, items, label, menuKey, metadata, purgeAt, purgeBlockedReason, tenantId, updatedAt } = await promptForMissing(
           _options,
           menusUpdateSpecs,
           _command,
@@ -443,14 +461,41 @@ pages
         if (actor !== undefined) {
           _payload[`_actor`] = resolveBodyParam(actor);
         }
+        if (createdAt !== undefined) {
+          _payload[`created_at`] = createdAt;
+        }
+        if (createdBy !== undefined) {
+          _payload[`created_by`] = createdBy;
+        }
+        if (deletedAt !== undefined) {
+          _payload[`deleted_at`] = deletedAt;
+        }
+        if (idBody !== undefined) {
+          _payload[`id`] = idBody;
+        }
         if (items !== undefined) {
           _payload[`items`] = items;
         }
         if (label !== undefined) {
           _payload[`label`] = label;
         }
+        if (menuKey !== undefined) {
+          _payload[`menu_key`] = menuKey;
+        }
         if (metadata !== undefined) {
           _payload[`metadata`] = resolveBodyParam(metadata);
+        }
+        if (purgeAt !== undefined) {
+          _payload[`purge_at`] = purgeAt;
+        }
+        if (purgeBlockedReason !== undefined) {
+          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+        }
+        if (tenantId !== undefined) {
+          _payload[`tenant_id`] = tenantId;
+        }
+        if (updatedAt !== undefined) {
+          _payload[`updated_at`] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -724,12 +769,54 @@ pages
     ),
   );
 registerPromptSpecs(pages.commands.at(-1)!, pagesPublishSourceTranslationsSpecs, { method: "post" });
+const pagesTrashEmptySpecs: PromptSpec[] = [
+  { key: "actor", option: "---actor <-actor>", name: "_actor", description: "Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and `_actor` only lends a name to the same id; otherwise `_actor` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.", type: "object", required: false },
+];
+pages
+  .command(`pages-trash-empty`)
+  .description(`Deletes every page in the trash for good, longest deleted first and at most fifty per call. A page deleted for good takes everything that hangs off it — its translations, blocks, edit state and its log, revisions, comments and preview grants — and cannot be restored; each one is announced as \`page.deleted\`. Live pages are never touched. A page the data backend refuses to remove stays in the trash and is listed in \`blocked\` with the reason. POST again while \`more\` is true. The back office's right, never a buyer's.`)
+  .option(`---actor <-actor>`, `Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and \`_actor\` only lends a name to the same id; otherwise \`_actor\` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { actor } = await promptForMissing(
+          _options,
+          pagesTrashEmptySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/pages/pages/trash/empty`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (actor !== undefined) {
+          _payload[`_actor`] = resolveBodyParam(actor);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(pages.commands.at(-1)!, pagesTrashEmptySpecs, { method: "post" });
 const pagesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The page id.", type: "string", required: true, resource: { listPath: "/pages/pages", hasLimit: true } },
 ];
 pages
   .command(`pages-delete`)
-  .description(`Writes a tombstone. The page leaves every list, every read and all delivery at once, and its slug is immediately free for another page — the unique index counts live rows only. Nothing is erased: the translations, blocks, edit state, revisions, comments and preview grants that hang off the page all keep their rows, because their \`on delete cascade\` belongs to a hard delete and this is not one. So a page comes back intact through \`POST /pages/pages/{id}/restore\`, and until then it is listed in the trash at \`GET /pages/pages?deleted=only\`. Announced as \`page.trashed\`, with the page id as \`topic_id\`.`)
+  .description(`Writes a tombstone. The page leaves every list, every read and all delivery at once, and its slug is immediately free for another page — the unique index counts live rows only. Nothing is erased: the translations, blocks, edit state, revisions, comments and preview grants that hang off the page all keep their rows, because their \`on delete cascade\` belongs to a hard delete and this is not one. So a page comes back intact through \`POST /pages/pages/{id}/restore\`, and until then it is listed in the trash at \`GET /pages/pages?deleted=only\`; \`POST /pages/pages/{id}/purge\` or \`POST /pages/pages/trash/empty\` deletes it for good. Announced as \`page.trashed\`, with the page id as \`topic_id\`.`)
   .option(`--id <id>`, `The page id.`)
   .action(
     actionRunner(
@@ -792,28 +879,56 @@ registerPromptSpecs(pages.commands.at(-1)!, pagesGetSpecs, { method: "get" });
 const pagesUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The page id.", type: "string", required: true, resource: { listPath: "/pages/pages", hasLimit: true } },
   { key: "actor", option: "---actor <-actor>", name: "_actor", description: "Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and `_actor` only lends a name to the same id; otherwise `_actor` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.", type: "object", required: false },
+  { key: "analyzeIgnored", option: "--analyze-ignored [analyze-ignored...]", name: "analyze_ignored", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — ignored findings change through the editor's `set_ignored_analyze` step.", type: "array", required: false },
   { key: "bundle", option: "--bundle <bundle>", name: "bundle", description: "The page type. Changing it changes which template the theme renders.", type: "string", required: false },
+  { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "When the page was created, as the read answered it. Dropped when it is the same instant, however it is spelled; any other is refused with 400 `read_only_field`.", type: "string", required: false },
+  { key: "createdBy", option: "--created-by <created-by>", name: "created_by", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — it is who created the page.", type: "string", required: false },
+  { key: "deletedAt", option: "--deleted-at <deleted-at>", name: "deleted_at", description: "The tombstone, as the read answered it — `null` on a live page, and dropped as such. A value is refused with 400 `read_only_field`: a page goes to the trash through DELETE.", type: "string", required: false },
+  { key: "hostOptions", option: "--host-options <host-options>", name: "host_options", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — display options change through the editor's `update_host_options` step.", type: "object", required: false },
+  { key: "idBody", option: "--id-body <id-body>", name: "id_body", description: "The page id, as the read answered it. Dropped when it is the id in the path; any other id is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "meta", option: "--meta <meta>", name: "meta", description: "The page's metadata bag. Replaced wholesale, not merged.", type: "object", required: false },
+  { key: "publishedRevisionId", option: "--published-revision-id <published-revision-id>", name: "published_revision_id", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — only `POST /pages/editor/{page_id}/publish` moves the live revision.", type: "string", required: false },
+  { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — it is when a page in the trash is deleted for good, set by the delete and the nightly purge.", type: "string", required: false },
+  { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — it is why the nightly purge could not delete a page in the trash.", type: "string", required: false },
   { key: "route", option: "--route <route>", name: "route", description: "The storefront route the page is served at — `/` makes it the home. A route another live page holds answers 409 naming that page; null or an empty string clears it, and the page is served at its slug again. A path starting with `/`, without spaces, `?` or `#`; anything else is refused with 400.", type: "string", required: false },
+  { key: "searchText", option: "--search-text <search-text>", name: "search_text", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — the database computes it from the title and the slug.", type: "string", required: false },
   { key: "slug", option: "--slug <slug>", name: "slug", description: "The path segment the storefront routes it under. Sending a slug another live page holds answers 409; sending null makes the page unreachable by path.", type: "string", required: false },
+  { key: "sourceLanguage", option: "--source-language <source-language>", name: "source_language", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — the language a page is authored in is chosen when it is created.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "The lifecycle status. `draft` and `archived` take a page off the storefront. `published` is refused unless the page already is published — only `POST /pages/editor/{page_id}/publish` makes a page published, because it writes the revision delivery serves.", type: "string", required: false, enum: ["draft","published","archived"] },
+  { key: "tenantId", option: "--tenant-id <tenant-id>", name: "tenant_id", description: "The tenant. A read no longer answers it; a body that still carries it has it dropped when it is the page's own, and any other is refused with 400 `store_owned_field`.", type: "string", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "The page title in its source language.", type: "string", required: false },
+  { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "When the record last changed, as the read answered it. Always dropped: the change time is stamped by every write, and a cached read carries an older one.", type: "string", required: false },
+  { key: "updatedBy", option: "--updated-by <updated-by>", name: "updated_by", description: "As the read answered it. Dropped when it repeats the record; any other value is refused with 400 `read_only_field` — it is stamped from the person acting.", type: "string", required: false },
 ];
 pages
   .command(`pages-update`)
-  .description(`Corrects the page RECORD — the six fields an editor changes without opening the visual editor, which are \`title\`, \`slug\`, \`route\`, \`status\`, \`meta\` and \`bundle\`, and no others. Any other key in the body is refused with 400 (\`unknown_field\`, naming the keys) and nothing is written — only \`_actor\` and \`at\`, which every write may carry, are accepted besides the six. The block tree is unreachable from here by design: content moves only through the editor's mutation log, so a caller cannot half-edit a page behind the undo history's back. Two consequences worth knowing before you call it: a slug and a route are each unique among live pages, so claiming one that is held answers 409; and a page becomes published only through \`POST /pages/editor/{page_id}/publish\`, which writes the revision delivery serves — writing \`status: published\` here onto a page that is not published is refused with 400, while a published page may be sent the status it already has. Setting a published page back to draft announces \`page.unpublished\`, and archiving a page announces \`page.archived\`.`)
+  .description(`Corrects the page RECORD — the six fields an editor changes without opening the visual editor, which are \`title\`, \`slug\`, \`route\`, \`status\`, \`meta\` and \`bundle\`, and no others. The page as \`GET /pages/pages/{id}\` answered it may be sent back whole with some of those changed: every other field of the read is dropped when it repeats the record and refused with 400 when it says something else (\`store_owned_field\` for \`id\` and \`tenant_id\`, \`read_only_field\` for the rest, \`details.field\` naming it), and a body that changes nothing is answered with the record and writes nothing. A key that is neither one of the six nor a field of the read is refused with 400 (\`unknown_field\`, naming the keys) and nothing is written — only \`_actor\` and \`at\`, which every write may carry, are accepted besides. The block tree is unreachable from here by design: content moves only through the editor's mutation log, so a caller cannot half-edit a page behind the undo history's back. Two consequences worth knowing before you call it: a slug and a route are each unique among live pages, so claiming one that is held answers 409; and a page becomes published only through \`POST /pages/editor/{page_id}/publish\`, which writes the revision delivery serves — writing \`status: published\` here onto a page that is not published is refused with 400, while a published page may be sent the status it already has. Setting a published page back to draft announces \`page.unpublished\`, and archiving a page announces \`page.archived\`.`)
   .option(`--id <id>`, `The page id.`)
   .option(`---actor <-actor>`, `Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and \`_actor\` only lends a name to the same id; otherwise \`_actor\` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.`)
+  .option(`--analyze-ignored [analyze-ignored...]`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — ignored findings change through the editor's \`set_ignored_analyze\` step.`)
   .option(`--bundle <bundle>`, `The page type. Changing it changes which template the theme renders.`)
+  .option(`--created-at <created-at>`, `When the page was created, as the read answered it. Dropped when it is the same instant, however it is spelled; any other is refused with 400 \`read_only_field\`.`)
+  .option(`--created-by <created-by>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — it is who created the page.`)
+  .option(`--deleted-at <deleted-at>`, `The tombstone, as the read answered it — \`null\` on a live page, and dropped as such. A value is refused with 400 \`read_only_field\`: a page goes to the trash through DELETE.`)
+  .option(`--host-options <host-options>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — display options change through the editor's \`update_host_options\` step.`)
+  .option(`--id-body <id-body>`, `The page id, as the read answered it. Dropped when it is the id in the path; any other id is refused with 400 \`store_owned_field\`.`)
   .option(`--meta <meta>`, `The page's metadata bag. Replaced wholesale, not merged.`)
+  .option(`--published-revision-id <published-revision-id>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — only \`POST /pages/editor/{page_id}/publish\` moves the live revision.`)
+  .option(`--purge-at <purge-at>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — it is when a page in the trash is deleted for good, set by the delete and the nightly purge.`)
+  .option(`--purge-blocked-reason <purge-blocked-reason>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — it is why the nightly purge could not delete a page in the trash.`)
   .option(`--route <route>`, `The storefront route the page is served at — \`/\` makes it the home. A route another live page holds answers 409 naming that page; null or an empty string clears it, and the page is served at its slug again. A path starting with \`/\`, without spaces, \`?\` or \`#\`; anything else is refused with 400.`)
+  .option(`--search-text <search-text>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — the database computes it from the title and the slug.`)
   .option(`--slug <slug>`, `The path segment the storefront routes it under. Sending a slug another live page holds answers 409; sending null makes the page unreachable by path.`)
+  .option(`--source-language <source-language>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — the language a page is authored in is chosen when it is created.`)
   .option(`--status <status>`, `The lifecycle status. \`draft\` and \`archived\` take a page off the storefront. \`published\` is refused unless the page already is published — only \`POST /pages/editor/{page_id}/publish\` makes a page published, because it writes the revision delivery serves.`)
+  .option(`--tenant-id <tenant-id>`, `The tenant. A read no longer answers it; a body that still carries it has it dropped when it is the page's own, and any other is refused with 400 \`store_owned_field\`.`)
   .option(`--title <title>`, `The page title in its source language.`)
+  .option(`--updated-at <updated-at>`, `When the record last changed, as the read answered it. Always dropped: the change time is stamped by every write, and a cached read carries an older one.`)
+  .option(`--updated-by <updated-by>`, `As the read answered it. Dropped when it repeats the record; any other value is refused with 400 \`read_only_field\` — it is stamped from the person acting.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, actor, bundle, meta, route, slug, status, title } = await promptForMissing(
+        const { id, actor, analyzeIgnored, bundle, createdAt, createdBy, deletedAt, hostOptions, idBody, meta, publishedRevisionId, purgeAt, purgeBlockedReason, route, searchText, slug, sourceLanguage, status, tenantId, title, updatedAt, updatedBy } = await promptForMissing(
           _options,
           pagesUpdateSpecs,
           _command,
@@ -831,23 +946,65 @@ pages
         if (actor !== undefined) {
           _payload[`_actor`] = resolveBodyParam(actor);
         }
+        if (analyzeIgnored !== undefined) {
+          _payload[`analyze_ignored`] = analyzeIgnored;
+        }
         if (bundle !== undefined) {
           _payload[`bundle`] = bundle;
+        }
+        if (createdAt !== undefined) {
+          _payload[`created_at`] = createdAt;
+        }
+        if (createdBy !== undefined) {
+          _payload[`created_by`] = createdBy;
+        }
+        if (deletedAt !== undefined) {
+          _payload[`deleted_at`] = deletedAt;
+        }
+        if (hostOptions !== undefined) {
+          _payload[`host_options`] = resolveBodyParam(hostOptions);
+        }
+        if (idBody !== undefined) {
+          _payload[`id`] = idBody;
         }
         if (meta !== undefined) {
           _payload[`meta`] = resolveBodyParam(meta);
         }
+        if (publishedRevisionId !== undefined) {
+          _payload[`published_revision_id`] = publishedRevisionId;
+        }
+        if (purgeAt !== undefined) {
+          _payload[`purge_at`] = purgeAt;
+        }
+        if (purgeBlockedReason !== undefined) {
+          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+        }
         if (route !== undefined) {
           _payload[`route`] = route;
+        }
+        if (searchText !== undefined) {
+          _payload[`search_text`] = searchText;
         }
         if (slug !== undefined) {
           _payload[`slug`] = slug;
         }
+        if (sourceLanguage !== undefined) {
+          _payload[`source_language`] = sourceLanguage;
+        }
         if (status !== undefined) {
           _payload[`status`] = status;
         }
+        if (tenantId !== undefined) {
+          _payload[`tenant_id`] = tenantId;
+        }
         if (title !== undefined) {
           _payload[`title`] = title;
+        }
+        if (updatedAt !== undefined) {
+          _payload[`updated_at`] = updatedAt;
+        }
+        if (updatedBy !== undefined) {
+          _payload[`updated_by`] = updatedBy;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -917,6 +1074,50 @@ pages
     ),
   );
 registerPromptSpecs(pages.commands.at(-1)!, pagesDuplicateSpecs, { method: "post" });
+const pagesPurgeSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The page in the trash, as `GET /pages/pages?deleted=only` lists it.", type: "string", required: true, resource: { listPath: "/pages/pages", hasLimit: true } },
+  { key: "actor", option: "---actor <-actor>", name: "_actor", description: "Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and `_actor` only lends a name to the same id; otherwise `_actor` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.", type: "object", required: false },
+];
+pages
+  .command(`pages-purge`)
+  .description(`Deletes one page in the trash for good, with everything that hangs off it — its translations, blocks, edit state and its log, revisions, comments and preview grants. It cannot be restored afterwards, and it is announced as \`page.deleted\`. Only a page already in the trash: a live page is refused with 409, so destroying one always takes a DELETE first. The back office's right, never a buyer's.`)
+  .option(`--id <id>`, `The page in the trash, as \`GET /pages/pages?deleted=only\` lists it.`)
+  .option(`---actor <-actor>`, `Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and \`_actor\` only lends a name to the same id; otherwise \`_actor\` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, actor } = await promptForMissing(
+          _options,
+          pagesPurgeSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/pages/pages/{id}/purge`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (actor !== undefined) {
+          _payload[`_actor`] = resolveBodyParam(actor);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(pages.commands.at(-1)!, pagesPurgeSpecs, { method: "post" });
 const pagesRestoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The deleted page, as the trash lists it.", type: "string", required: true, resource: { listPath: "/pages/pages", hasLimit: true } },
 ];

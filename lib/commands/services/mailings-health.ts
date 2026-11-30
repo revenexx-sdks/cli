@@ -7,6 +7,11 @@ import {
   commandDescriptions,
   parse,
 } from "../../parser.js";
+import {
+  promptForMissing,
+  type PromptSpec,
+  registerPromptSpecs,
+} from "../../interactive.js";
 
 export const mailingsHealth = new Command("mailings-health")
   .description(
@@ -40,3 +45,48 @@ mailingsHealth
       },
     ),
   );
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "First day of the window (tenant time zone); today when absent.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "Last day of the window; 14 days after `from` when absent.", type: "string", required: false },
+];
+mailingsHealth
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: mails sent this month (tenant time zone) as a KPI with how many are scheduled; the complaint alert of the sending health and mails that failed in the last 14 days as things that need attention; the scheduled mails whose send time lies in the window \`from\`…\`to\` (today … today + 14 days by default), dated in the tenant time zone, and mails being sent or prepared now as \`ongoing\`. Plain strings in the language of \`lang\` or Accept-Language (de unless en).`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `First day of the window (tenant time zone); today when absent.`)
+  .option(`--to <to>`, `Last day of the window; 14 days after \`from\` when absent.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/mailings/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(mailingsHealth.commands.at(-1)!, summarySpecs, { method: "get" });

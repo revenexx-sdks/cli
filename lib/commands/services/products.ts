@@ -469,6 +469,7 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
   );
 registerPromptSpecs(products.commands.at(-1)!, createSpecs, { method: "post" });
 const batchSpecs: PromptSpec[] = [
+  { key: "badges", option: "--badges <badges>", name: "badges", description: "True adds `badges` — the labels each product shows, lowest priority first — to the four-field reference too. The whole row carries them anyway.", type: "boolean", required: false, default: "false" },
   { key: "full", option: "--full <full>", name: "full", description: "True answers each product as its whole row (`ProductBatchRow`) instead of the four-field reference (`ProductTaxRef`). For a caller that must hand a whole product on — every column and attribute value — without a read per line.", type: "boolean", required: false, default: "false" },
   { key: "ids", option: "--ids [ids...]", name: "ids", description: "Product ids, when the caller already holds them. At most 500.", type: "array", required: false },
   { key: "skus", option: "--skus [skus...]", name: "skus", description: "Product SKUs — the identifier a foreign system carries, which is why this route exists at all. At most 500.", type: "array", required: false },
@@ -481,6 +482,12 @@ With \`full: true\` each item is the whole row instead — what \`GET /products/
 
 Either way it answers what it FOUND: an id or SKU that names nothing is simply absent from \`items\` rather than an error, so compare the length of what you sent with what came back if a miss matters. For a scannable list use \`GET /products/grid\`.`)
   .option(
+    `--badges [value]`,
+    `True adds \`badges\` — the labels each product shows, lowest priority first — to the four-field reference too. The whole row carries them anyway.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(
     `--full [value]`,
     `True answers each product as its whole row (\`ProductBatchRow\`) instead of the four-field reference (\`ProductTaxRef\`). For a caller that must hand a whole product on — every column and attribute value — without a read per line.`,
     (value: string | undefined) =>
@@ -491,7 +498,7 @@ Either way it answers what it FOUND: an id or SKU that names nothing is simply a
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { full, ids, skus } = await promptForMissing(
+        const { badges, full, ids, skus } = await promptForMissing(
           _options,
           batchSpecs,
           _command,
@@ -505,6 +512,9 @@ Either way it answers what it FOUND: an id or SKU that names nothing is simply a
             throw new Error("--data must be a JSON object");
           }
           Object.assign(_payload, body as RequestParams);
+        }
+        if (badges !== undefined) {
+          _payload[`badges`] = badges;
         }
         if (full !== undefined) {
           _payload[`full`] = full;

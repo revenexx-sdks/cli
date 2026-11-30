@@ -21,7 +21,7 @@ import {
 export const productsManufacturers = new Command("products-manufacturers")
   .description(
     commandDescriptions["productsManufacturers"] ??
-      `The companies that make what this catalog sells, as records of their own: a name and logo for a brand page, a description per language, and the data the EU General Product Safety Regulation requires an online offer to show — legal name, postal address, e-mail address, and the responsible person in the EEA for a manufacturer outside it. Manufacturers are global records that can be restricted to markets. A product points at one through \`manufacturer_id\`; the routes here also list a manufacturer's products, set its logo, check its GPSR data, and move a catalog off the older free-text manufacturer value.`,
+      `The companies that make what this catalog sells, as records of their own: a name and logo for a brand page, a description per language, and the data the EU General Product Safety Regulation requires an online offer to show — legal name, postal address, e-mail address, and the responsible person in the EEA for a manufacturer outside it. Manufacturers are global records that can be restricted to markets. A product points at one through \`manufacturer_id\`; the routes here also list a manufacturer's products, set its logo, check its GPSR data, and move a catalog off the free-text manufacturer value, which is deprecated: still accepted, refusing it is a 2.0 — write \`manufacturer_id\`.`,
   )
   .configureHelp({
     ...hiddenAliasHelp,

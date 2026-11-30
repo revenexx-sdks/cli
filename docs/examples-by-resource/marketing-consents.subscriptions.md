@@ -10,6 +10,15 @@ revenexx marketing-consents-subscriptions confirm \
     --purchase-request-id ''
 ```
 
+## contacts-link-run
+
+Link subscriptions to the one contact holding their address
+
+```bash
+revenexx marketing-consents-subscriptions contacts-link-run \
+    --body '{ "key": "value" }'
+```
+
 ## eligibility-check
 
 Ask which recipients may get a marketing send of a type
@@ -18,6 +27,14 @@ Ask which recipients may get a marketing send of a type
 revenexx marketing-consents-subscriptions eligibility-check \
     --recipients one two three \
     --subscription-type newsletter
+```
+
+## setup-overview
+
+Read the setup checklist and the figures of the consent page
+
+```bash
+revenexx marketing-consents-subscriptions setup-overview
 ```
 
 ## preferences-links
@@ -73,6 +90,25 @@ revenexx marketing-consents-subscriptions get \
     --id ''
 ```
 
+## create-contact
+
+Create the contact of a subscription without one
+
+```bash
+revenexx marketing-consents-subscriptions create-contact \
+    --id ''
+```
+
+## link-contact
+
+Link a subscription without a contact to a contact
+
+```bash
+revenexx marketing-consents-subscriptions link-contact \
+    --id '' \
+    --contact-id ''
+```
+
 ## withdraw
 
 Withdraw a subscription from the back office
@@ -81,4 +117,12 @@ Withdraw a subscription from the back office
 revenexx marketing-consents-subscriptions withdraw \
     --id '' \
     --purchase-request-id ''
+```
+
+## setup-summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx marketing-consents-subscriptions setup-summary
 ```

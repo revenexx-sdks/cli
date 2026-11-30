@@ -245,5 +245,5 @@ Read one vocabulary
 
 ```bash
 revenexx prices vocabularies-get \
-    --name list-statuses
+    --name list-kinds
 ```

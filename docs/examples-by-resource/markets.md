@@ -87,6 +87,16 @@ revenexx markets update \
     --id ''
 ```
 
+## activate
+
+Activate a market once it is ready to sell
+
+```bash
+revenexx markets activate \
+    --id northwind \
+    --body '{ "key": "value" }'
+```
+
 ## backfill
 
 Fill a market's gaps from another market

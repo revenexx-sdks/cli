@@ -91,6 +91,47 @@ marketingConsentsSubscriptions
     ),
   );
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, confirmSpecs, { method: "post" });
+const contactsLinkRunSpecs: PromptSpec[] = [
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+];
+marketingConsentsSubscriptions
+  .command(`contacts-link-run`)
+  .description(`Every subscription without a contact whose address exactly one customers contact holds gets that contact — the backfill for consents that came in before their contact existed. An address no contact or several contacts hold is left for a person ("Ohne Kontakt"); no contact is ever created. Idempotent; the hourly \`sweep-events\` schedule runs the same pass.`)
+  .alias("marketing-consents-contacts-link-run")
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { body } = await promptForMissing(
+          _options,
+          contactsLinkRunSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/marketing-consents/contacts/link/run`;
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, contactsLinkRunSpecs, { method: "post" });
 const eligibilityCheckSpecs: PromptSpec[] = [
   { key: "recipients", option: "--recipients [recipients...]", name: "recipients", description: "Up to 500 recipients.", type: "array", required: true },
   { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The code of the type the send is under.", type: "string", required: true },
@@ -144,6 +185,42 @@ marketingConsentsSubscriptions
     ),
   );
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, eligibilityCheckSpecs, { method: "post" });
+const setupOverviewSpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the panel rows; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+];
+marketingConsentsSubscriptions
+  .command(`setup-overview`)
+  .description(`"Marketing einrichten": the four steps before the first advertising mail — a Verteiler on email, its published consent text, sender and postal address for the mail footer (read from mailings' settings), and consent asked in the shop or a form (done once a sign-up came from there) — each done, open or unknown. With the figures of email subscriptions: how many may receive advertising, new and withdrawn in 30 days, awaiting confirmation, without a contact, and where consents come from (every confirmed email consent counted per source, its share of those who may receive advertising). Labels follow \`lang\` or Accept-Language (de unless en).`)
+  .alias("marketing-consents-setup-overview")
+  .option(`--lang <lang>`, `Language of the panel rows; Accept-Language otherwise.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang } = await promptForMissing(
+          _options,
+          setupOverviewSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/marketing-consents/overview`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, setupOverviewSpecs, { method: "get" });
 const preferencesLinksSpecs: PromptSpec[] = [
   { key: "recipients", option: "--recipients [recipients...]", name: "recipients", description: "Up to 500.", type: "array", required: true },
   { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
@@ -643,6 +720,104 @@ marketingConsentsSubscriptions
     ),
   );
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, getSpecs, { method: "get" });
+const createContactSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The subscription.", type: "string", required: true, resource: { listPath: "/marketing-consents/subscriptions", hasLimit: true } },
+  { key: "firstName", option: "--first-name <first-name>", name: "first_name", description: "First name, if known.", type: "string", required: false },
+  { key: "lastName", option: "--last-name <last-name>", name: "last_name", description: "Last name, if known.", type: "string", required: false },
+  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The customers organisation the person works for, if any.", type: "string", required: false },
+];
+marketingConsentsSubscriptions
+  .command(`create-contact`)
+  .description(`"Kontakt anlegen": on a person's request in the back office, for an imported or older consent — imports and the linking run never create a contact (a real sign-up creates its own). Creates a customers contact with the subscription's address at lifecycle stage \`subscriber\` and links every subscription of that address to it. Refused when a contact already holds the address: that one is linked with \`link-contact\` instead, so an address never gets a second person.`)
+  .option(`--id <id>`, `The subscription.`)
+  .option(`--first-name <first-name>`, `First name, if known.`)
+  .option(`--last-name <last-name>`, `Last name, if known.`)
+  .option(`--organization-id <organization-id>`, `The customers organisation the person works for, if any.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, firstName, lastName, organizationId } = await promptForMissing(
+          _options,
+          createContactSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/marketing-consents/subscriptions/{id}/create-contact`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (firstName !== undefined) {
+          _payload[`first_name`] = firstName;
+        }
+        if (lastName !== undefined) {
+          _payload[`last_name`] = lastName;
+        }
+        if (organizationId !== undefined) {
+          _payload[`organization_id`] = organizationId;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, createContactSpecs, { method: "post" });
+const linkContactSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The subscription.", type: "string", required: true, resource: { listPath: "/marketing-consents/subscriptions", hasLimit: true } },
+  { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The customers contact this address belongs to.", type: "string", required: true },
+];
+marketingConsentsSubscriptions
+  .command(`link-contact`)
+  .description(`"Kontakt zuordnen": the back office names the customers contact an address belongs to. Every subscription of that address and channel without a contact gets it, as do their consent events and preference link without one; a contact already there is never replaced. The proof itself is not touched. Linking the same contact again changes nothing. customers' consent mirror and the audiences follow at their next hourly run.`)
+  .option(`--id <id>`, `The subscription.`)
+  .option(`--contact-id <contact-id>`, `The customers contact this address belongs to.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, contactId } = await promptForMissing(
+          _options,
+          linkContactSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/marketing-consents/subscriptions/{id}/link-contact`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (contactId !== undefined) {
+          _payload[`contact_id`] = contactId;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, linkContactSpecs, { method: "post" });
 const withdrawSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The subscription.", type: "string", required: true, resource: { listPath: "/marketing-consents/subscriptions", hasLimit: true } },
   { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: true },
@@ -702,3 +877,49 @@ marketingConsentsSubscriptions
     ),
   );
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, withdrawSpecs, { method: "post" });
+const setupSummarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; not used.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; not used.", type: "string", required: false },
+];
+marketingConsentsSubscriptions
+  .command(`setup-summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: who may receive advertising by email as a KPI, and confirmed consents that belong to no contact as something that needs attention (audiences cannot count them). Plain strings in the language of \`lang\` or Accept-Language (de unless en). The \`from\`/\`to\` window the start page sends is accepted and has no effect: nothing here is dated.`)
+  .alias("marketing-consents-setup-summary")
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; not used.`)
+  .option(`--to <to>`, `End of the start page's window; not used.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          setupSummarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/marketing-consents/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, setupSummarySpecs, { method: "get" });

@@ -233,6 +233,15 @@ List PurchaseRequest
 revenexx procurement purchase-requests-list
 ```
 
+## purchase-requests-import
+
+Import purchase-request corrections from a file — each row judged as PUT /procurement/purchase-requests/{id} judges it, with a dry run
+
+```bash
+revenexx procurement purchase-requests-import \
+    --rows one two three
+```
+
 ## purchase-requests-delete
 
 Delete a purchase request

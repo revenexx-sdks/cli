@@ -19,7 +19,7 @@ import {
 export const campaignsAttribution = new Command("campaigns-attribution")
   .description(
     commandDescriptions["campaignsAttribution"] ??
-      `The attribution ledger: one fact per order, campaign and touch, with first- and last-touch flags so a report can pick its model. Facts are never deleted; a return reduces the amount still credited. The sweep records what the owning apps keep to be read.`,
+      `The attribution ledger: one fact per order, campaign and touch, with first- and last-touch flags and linear and time-decay weights so a report can pick its model. Facts are never deleted; a return reduces the amount still credited. The sweep records what the owning apps keep to be read.`,
   )
   .configureHelp({
     ...hiddenAliasHelp,
@@ -41,7 +41,9 @@ const listSpecs: PromptSpec[] = [
   { key: "market", option: "--market <market>", name: "market", description: "Keep only rows whose `market` equals this.", type: "string", required: false },
   { key: "touchKind", option: "--touch-kind <touch-kind>", name: "touch_kind", description: "Keep only rows whose `touch_kind` equals this.", type: "string", required: false },
   { key: "touchRef", option: "--touch-ref <touch-ref>", name: "touch_ref", description: "Keep only rows whose `touch_ref` equals this.", type: "string", required: false },
+  { key: "variantId", option: "--variant-id <variant-id>", name: "variant_id", description: "Keep only rows whose `variant_id` equals this.", type: "string", required: false },
   { key: "isFirstTouch", option: "--is-first-touch <is-first-touch>", name: "is_first_touch", description: "Keep only rows whose `is_first_touch` equals this.", type: "string", required: false },
+  { key: "isLastTouch", option: "--is-last-touch <is-last-touch>", name: "is_last_touch", description: "Keep only rows whose `is_last_touch` equals this.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 campaignsAttribution
@@ -61,7 +63,9 @@ campaignsAttribution
   .option(`--market <market>`, `Keep only rows whose \`market\` equals this.`)
   .option(`--touch-kind <touch-kind>`, `Keep only rows whose \`touch_kind\` equals this.`)
   .option(`--touch-ref <touch-ref>`, `Keep only rows whose \`touch_ref\` equals this.`)
+  .option(`--variant-id <variant-id>`, `Keep only rows whose \`variant_id\` equals this.`)
   .option(`--is-first-touch <is-first-touch>`, `Keep only rows whose \`is_first_touch\` equals this.`)
+  .option(`--is-last-touch <is-last-touch>`, `Keep only rows whose \`is_last_touch\` equals this.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -71,7 +75,7 @@ campaignsAttribution
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, factKey, campaignId, orderId, orderNumber, contactId, organizationId, currency, market, touchKind, touchRef, isFirstTouch, filter } = await promptForMissing(
+        const { limit, offset, order, id, factKey, campaignId, orderId, orderNumber, contactId, organizationId, currency, market, touchKind, touchRef, variantId, isFirstTouch, isLastTouch, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -121,8 +125,14 @@ campaignsAttribution
         if (touchRef !== undefined) {
           _payload[`touch_ref`] = touchRef;
         }
+        if (variantId !== undefined) {
+          _payload[`variant_id`] = variantId;
+        }
         if (isFirstTouch !== undefined) {
           _payload[`is_first_touch`] = isFirstTouch;
+        }
+        if (isLastTouch !== undefined) {
+          _payload[`is_last_touch`] = isLastTouch;
         }
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");

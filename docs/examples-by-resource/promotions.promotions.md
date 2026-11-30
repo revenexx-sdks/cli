@@ -244,7 +244,6 @@ Write a promotion down
 
 ```bash
 revenexx promotions-promotions create \
-    --code '' \
     --name ''
 ```
 
@@ -379,4 +378,12 @@ Read the redemptions of a promotion per day
 ```bash
 revenexx promotions-promotions timeline \
     --id ''
+```
+
+## summary
+
+Read this app's part of the marketing start page
+
+```bash
+revenexx promotions-promotions summary
 ```

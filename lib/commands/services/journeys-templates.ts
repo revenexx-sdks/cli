@@ -202,17 +202,19 @@ journeysTemplates
 registerPromptSpecs(journeysTemplates.commands.at(-1)!, ensureSpecs, { method: "post" });
 const copySpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "e.g. cart_recovery", type: "string", required: true, resource: { listPath: "/journeys/templates", hasLimit: true } },
+  { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign the copy belongs to, when a campaign creates it.", type: "string", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "Defaults to the template name.", type: "string", required: false },
 ];
 journeysTemplates
   .command(`copy`)
   .description(`Copy a template into a new draft journey`)
   .option(`--code <code>`, `e.g. cart_recovery`)
+  .option(`--campaign-ref <campaign-ref>`, `The campaign the copy belongs to, when a campaign creates it.`)
   .option(`--name <name>`, `Defaults to the template name.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name } = await promptForMissing(
+        const { code, campaignRef, name } = await promptForMissing(
           _options,
           copySpecs,
           _command,
@@ -226,6 +228,9 @@ journeysTemplates
             throw new Error("--data must be a JSON object");
           }
           Object.assign(_payload, body as RequestParams);
+        }
+        if (campaignRef !== undefined) {
+          _payload[`campaign_ref`] = campaignRef;
         }
         if (name !== undefined) {
           _payload[`name`] = name;

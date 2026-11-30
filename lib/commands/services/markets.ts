@@ -170,7 +170,7 @@ const createSpecs: PromptSpec[] = [
 ];
 markets
   .command(`create`)
-  .description(`A market needs a 'code' and a 'name' — currency defaults to EUR. A tenant's first market starts active and becomes the default market when the body names neither (a first market created inactive stays unflagged); every later market starts inactive unless the body names a status, because it still needs its locales, currencies and tax classes before it sells. To get a market that can actually trade, clone an existing one instead: POST /markets/{id}/clone.`)
+  .description(`A market needs a 'code' and a 'name' — currency defaults to EUR. A tenant's first market starts active unless the body names a status, and becomes the default market unless the body sends \`is_default: false\` or creates it inactive; \`is_default: true\` on an inactive market is refused with 409 \`default_market_inactive\`. Every later market starts inactive unless the body names a status, because it still needs its locales, currencies and tax classes before it sells. To get a market that can actually trade, clone an existing one instead: POST /markets/{id}/clone.`)
   .option(`--code <code>`, `Market code — the market scope slug every other app stores. Lowercase letters, digits and underscores, starting with a letter, at most 63 characters (400 \`invalid_market_code\`). Fixed once the market exists: an update that changes it is refused with 409 \`code_immutable\`; the same value sent back is accepted and ignored.`)
   .option(`--name <name>`, `Display name, in the operator's own language. Cockpit copy only — nothing resolves a market by it.`)
   .option(`--currency <currency>`, `Base currency, upper-case ISO 4217 (400 \`invalid_currency\` otherwise — it is not uppercased for you). Defaults to EUR.`)
@@ -546,6 +546,48 @@ markets
     ),
   );
 registerPromptSpecs(markets.commands.at(-1)!, updateSpecs, { method: "put" });
+const activateSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The market to switch on — a uuid or a market code.", type: "string", required: true, resource: { listPath: "/markets", hasLimit: true } },
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+];
+markets
+  .command(`activate`)
+  .description(`Switches an inactive market to \`active\`, but only while its readiness verdict is green — the same verdict \`GET /markets/{id}/readiness\` answers, so a guided setup's last step cannot disagree with the readiness tile. A market that is not ready is refused with 409 \`market_not_ready\`, and \`details.blocking\` names what blocks it. An active market is answered unchanged and nothing is written. Accepts an id or a market CODE. \`PUT /markets/{id}\` with \`status: active\` is unchanged: this is the guarded way to switch a market on, not the only one.`)
+  .option(`--id <id>`, `The market to switch on — a uuid or a market code.`)
+  .option(`--body <body>`, `Request body`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { id, body } = await promptForMissing(
+          _options,
+          activateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/markets/{id}/activate`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(markets.commands.at(-1)!, activateSpecs, { method: "post" });
 const backfillSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The market being REPAIRED — a uuid or a market code.", type: "string", required: true, resource: { listPath: "/markets", hasLimit: true } },
   { key: "source", option: "--source <source>", name: "source", description: "The market to copy the missing pieces FROM — a uuid or a market code. Must not be the market in the path. Pick a market that is already right; nothing about it is changed.", type: "string", required: true },

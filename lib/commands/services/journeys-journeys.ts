@@ -33,6 +33,12 @@ const listSpecs: PromptSpec[] = [
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0).", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'.", type: "string", required: false },
   { key: "trashed", option: "--trashed <trashed>", name: "trashed", description: "`exclude` (default) leaves the trash out, `only` is the trash itself, `include` lists both.", type: "string", required: false, enum: ["exclude","only","include"] },
+  { key: "runningFrom", option: "--running-from <running-from>", name: "running_from", description: "Keep journeys live at some moment from this day on: not archived before it (`live_until`). A date is the whole day, UTC; a date-time is taken as it is.", type: "string", required: false },
+  { key: "runningTo", option: "--running-to <running-to>", name: "running_to", description: "Keep journeys live at some moment up to this day: went live (`live_from`) on or before it. A paused journey counts as live until it is archived.", type: "string", required: false },
+  { key: "createdFrom", option: "--created-from <created-from>", name: "created_from", description: "Keep journeys created on or after this day.", type: "string", required: false },
+  { key: "createdTo", option: "--created-to <created-to>", name: "created_to", description: "Keep journeys created on or before this day.", type: "string", required: false },
+  { key: "audienceId", option: "--audience-id <audience-id>", name: "audience_id", description: "Keep journeys that name this audience: an audience trigger on it, or an add-to-audience step in the live or draft version — what audiences lists as where it is used. Send `audience_code` with it: an audience trigger may name its audience by code alone.", type: "string", required: false },
+  { key: "audienceCode", option: "--audience-code <audience-code>", name: "audience_code", description: "Keep journeys that name the audience by this code: an audience trigger or an add-to-audience step naming it. With `audience_id` as well, a journey naming either answers.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "Keep only rows whose `name` equals this.", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Keep only rows whose `description` equals this.", type: "string", required: false },
@@ -51,11 +57,17 @@ const listSpecs: PromptSpec[] = [
 ];
 journeysJourneys
   .command(`list`)
-  .description(`Every journey of this tenant, without the trash unless \`trashed\` asks for it. Filter \`?status=live\`, \`?campaign_ref=\` for the journeys a campaign claimed (the calendar reads \`live_from\`/\`live_until\`).`)
+  .description(`Every journey of this tenant, without the trash unless \`trashed\` asks for it. Filter \`?status=live\`, \`?campaign_ref=\` for the journeys a campaign claimed (the calendar reads \`live_from\`/\`live_until\`), \`running_from\`/\`running_to\` for the journeys live at some moment of a period, \`created_from\`/\`created_to\` for those created in it, \`audience_id\` and \`audience_code\` for those that name an audience. These are read from at most 1000 candidate rows, newest change first; \`capped: true\` in the answer says the read was cut and the oldest may be missing.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'.`)
   .option(`--trashed <trashed>`, `\`exclude\` (default) leaves the trash out, \`only\` is the trash itself, \`include\` lists both.`)
+  .option(`--running-from <running-from>`, `Keep journeys live at some moment from this day on: not archived before it (\`live_until\`). A date is the whole day, UTC; a date-time is taken as it is.`)
+  .option(`--running-to <running-to>`, `Keep journeys live at some moment up to this day: went live (\`live_from\`) on or before it. A paused journey counts as live until it is archived.`)
+  .option(`--created-from <created-from>`, `Keep journeys created on or after this day.`)
+  .option(`--created-to <created-to>`, `Keep journeys created on or before this day.`)
+  .option(`--audience-id <audience-id>`, `Keep journeys that name this audience: an audience trigger on it, or an add-to-audience step in the live or draft version — what audiences lists as where it is used. Send \`audience_code\` with it: an audience trigger may name its audience by code alone.`)
+  .option(`--audience-code <audience-code>`, `Keep journeys that name the audience by this code: an audience trigger or an add-to-audience step naming it. With \`audience_id\` as well, a journey naming either answers.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
   .option(`--name <name>`, `Keep only rows whose \`name\` equals this.`)
   .option(`--description <description>`, `Keep only rows whose \`description\` equals this.`)
@@ -79,7 +91,7 @@ journeysJourneys
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, trashed, id, name, description, status, triggerKind, reenrol, reenrolGapDays, campaignRef, templateCode, currentVersion, draftVersion, triggerRanOn, enrolledCount, activeCount, filter } = await promptForMissing(
+        const { limit, offset, order, trashed, runningFrom, runningTo, createdFrom, createdTo, audienceId, audienceCode, id, name, description, status, triggerKind, reenrol, reenrolGapDays, campaignRef, templateCode, currentVersion, draftVersion, triggerRanOn, enrolledCount, activeCount, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -98,6 +110,24 @@ journeysJourneys
         }
         if (trashed !== undefined) {
           _payload[`trashed`] = trashed;
+        }
+        if (runningFrom !== undefined) {
+          _payload[`running_from`] = runningFrom;
+        }
+        if (runningTo !== undefined) {
+          _payload[`running_to`] = runningTo;
+        }
+        if (createdFrom !== undefined) {
+          _payload[`created_from`] = createdFrom;
+        }
+        if (createdTo !== undefined) {
+          _payload[`created_to`] = createdTo;
+        }
+        if (audienceId !== undefined) {
+          _payload[`audience_id`] = audienceId;
+        }
+        if (audienceCode !== undefined) {
+          _payload[`audience_code`] = audienceCode;
         }
         if (id !== undefined) {
           _payload[`id`] = id;
@@ -901,6 +931,43 @@ journeysJourneys
     ),
   );
 registerPromptSpecs(journeysJourneys.commands.at(-1)!, runSpecs, { method: "post" });
+const storySpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/journeys/journeys", hasLimit: true } },
+  { key: "journeysVersion", option: "--journeys-version <journeys-version>", name: "version", description: "`draft` (default: the draft, else the live version), `live`, or a number.", type: "string", required: false },
+];
+journeysJourneys
+  .command(`story`)
+  .description(`The trigger, every step in travel order and the goal as sentences ("Startet, wenn …", "Dann warten: 90 Tage"), each with the gaps it still has and the action that fills them; a Startklar checklist (label, state ok/warning/error, message, action) and a count of what is done and open; and \`lines\` for a list without a canvas. Worded in the caller language. Decides nothing — publishing refuses on the same problems.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--journeys-version <journeys-version>`, `\`draft\` (default: the draft, else the live version), \`live\`, or a number.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, journeysVersion } = await promptForMissing(
+          _options,
+          storySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/journeys/journeys/{id}/story`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (journeysVersion !== undefined) {
+          _payload[`version`] = journeysVersion;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(journeysJourneys.commands.at(-1)!, storySpecs, { method: "get" });
 const timelineSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/journeys/journeys", hasLimit: true } },
 ];
@@ -933,3 +1000,48 @@ journeysJourneys
     ),
   );
 registerPromptSpecs(journeysJourneys.commands.at(-1)!, timelineSpecs, { method: "get" });
+const summarySpecs: PromptSpec[] = [
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; not used.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "End of the start page's window; not used.", type: "string", required: false },
+];
+journeysJourneys
+  .command(`summary`)
+  .description(`For the Cockpit's marketing start page „Was steht an?“: running automations and the people inside as a KPI, paused automations that still hold people as something that needs attention, the busiest running automations as ongoing items. Plain strings in the language of \`lang\` or Accept-Language (de unless en). The \`from\`/\`to\` window the start page sends is accepted and has no effect: an automation has no date to plan.`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(`--from <from>`, `Start of the start page's window; not used.`)
+  .option(`--to <to>`, `End of the start page's window; not used.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { lang, from, to } = await promptForMissing(
+          _options,
+          summarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/journeys/summary`;
+        const _payload: RequestParams = {};
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        if (from !== undefined) {
+          _payload[`from`] = from;
+        }
+        if (to !== undefined) {
+          _payload[`to`] = to;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(journeysJourneys.commands.at(-1)!, summarySpecs, { method: "get" });
