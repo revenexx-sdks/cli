@@ -1,5 +1,5 @@
 ```bash
-revenexx integrations create \
+revenexx integrations create-package \
     --integration-id '' \
     --name ''
 ```

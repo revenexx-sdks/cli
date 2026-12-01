@@ -1,3 +1,7 @@
+## v0.8.0
+- Node packages moved to /integrations/packages (listPackages, getPackage, …)
+- New Integration Studio operations under /integrations: workflows, runs, triggers, schedules, templates, nodes, credentials, secrets, dead letters (PE-1670)
+
 ## v0.7.12
 - Breaking: GET /v1/reviews/reviews (parameter author_first_name (query) removed, parameter author_last_name (query) removed, parameter body (query) removed, +5 more)
 - Breaking: POST /v1/customers/auth/mfa/challenge (new required body field session_secret, body field user_id removed)

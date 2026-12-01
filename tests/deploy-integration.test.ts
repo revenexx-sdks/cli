@@ -76,14 +76,14 @@ const gateway = (opts: GatewayOptions = {}) => (call: Call): unknown => {
   const { status = "ready", buildLogs = "Published @acme/integrations-nodes-shopware@0.3.0 to org acme.", existing = true } = opts;
   const integration = { $id: INTEGRATION_ID, name: "integrations-nodes-shopware", installationId: "", providerRepositoryId: "", providerBranch: "", ...opts.integration };
   const rounds = opts.rounds === undefined ? [round()] : opts.rounds;
-  const base = `/integrations/${INTEGRATION_ID}`;
+  const base = `/integrations/packages/${INTEGRATION_ID}`;
   if (call.method === "get" && call.path === `${base}/releases`) {
     if (rounds === null) throw Object.assign(new Error("Route not found"), { code: 404 });
     return { data: rounds };
   }
   if (call.method === "post" && call.path === `${base}/releases/accept`) return round({ mode: "preview", state: "in_review", version: call.params.version });
-  if (call.method === "get" && call.path === "/integrations") return { total: existing ? 1 : 0, integrations: existing ? [integration] : [] };
-  if (call.method === "post" && call.path === "/integrations") return integration;
+  if (call.method === "get" && call.path === "/integrations/packages") return { total: existing ? 1 : 0, integrations: existing ? [integration] : [] };
+  if (call.method === "post" && call.path === "/integrations/packages") return integration;
   if (call.method === "get" && call.path === base) return integration;
   if (call.method === "post" && call.path === `${base}/deployments`) return { $id: DEPLOYMENT_ID, status: "waiting" };
   if (call.method === "post" && call.path === `${base}/deployments/vcs`) return { $id: DEPLOYMENT_ID, status: "waiting" };
@@ -184,12 +184,12 @@ describe("deploy integration", () => {
     respond = gateway({ existing: false });
     await deployIntegration(workdir, baseFlags());
 
-    expect(paths("post")).toEqual(["/integrations", `/integrations/${INTEGRATION_ID}/deployments`]);
-    expect(calls.find((c) => c.method === "post" && c.path === "/integrations")?.params).toEqual({
+    expect(paths("post")).toEqual(["/integrations/packages", `/integrations/packages/${INTEGRATION_ID}/deployments`]);
+    expect(calls.find((c) => c.method === "post" && c.path === "/integrations/packages")?.params).toEqual({
       integrationId: "unique()",
       name: "integrations-nodes-shopware",
     });
-    const upload = calls.find((c) => c.path === `/integrations/${INTEGRATION_ID}/deployments`);
+    const upload = calls.find((c) => c.path === `/integrations/packages/${INTEGRATION_ID}/deployments`);
     expect(upload?.params).toMatchObject({ activate: true, releaseMode: "deploy" });
     expect(upload?.params.code).toBeInstanceOf(File);
     expect(stdout.join("\n")).toContain("Integration acme/integrations-nodes-shopware@0.3.0 approved and deployed");
@@ -198,16 +198,16 @@ describe("deploy integration", () => {
   it("reuses an integration found by name, and --integration-id skips the lookup", async () => {
     respond = gateway();
     await deployIntegration(workdir, baseFlags());
-    expect(paths("post")).toEqual([`/integrations/${INTEGRATION_ID}/deployments`]);
+    expect(paths("post")).toEqual([`/integrations/packages/${INTEGRATION_ID}/deployments`]);
     calls.length = 0;
     await deployIntegration(workdir, baseFlags({ integrationId: INTEGRATION_ID }));
-    expect(paths("get")).not.toContain("/integrations");
+    expect(paths("get")).not.toContain("/integrations/packages");
   });
 
   it("--name overrides the registry name", async () => {
     respond = gateway({ existing: false });
     await deployIntegration(workdir, baseFlags({ name: "shopware" }));
-    expect(calls.find((c) => c.method === "post" && c.path === "/integrations")?.params.name).toBe("shopware");
+    expect(calls.find((c) => c.method === "post" && c.path === "/integrations/packages")?.params.name).toBe("shopware");
   });
 
   it("writes only the result document to stdout under --json", async () => {
@@ -230,7 +230,7 @@ describe("deploy integration", () => {
   it("preview integration uploads a preview candidate and holds it", async () => {
     respond = gateway({ rounds: [round({ mode: "preview", state: "candidate" })] });
     await deployIntegration(workdir, baseFlags({ releaseMode: "preview" }));
-    expect(calls.find((c) => c.path === `/integrations/${INTEGRATION_ID}/deployments`)?.params).toMatchObject({ releaseMode: "preview" });
+    expect(calls.find((c) => c.path === `/integrations/packages/${INTEGRATION_ID}/deployments`)?.params).toMatchObject({ releaseMode: "preview" });
     const out = stdout.join("\n");
     expect(out).toContain("is candidate: the build is uploaded but not live until it is approved");
     expect(out).toContain(`preview accept --integration-id ${INTEGRATION_ID}`);
@@ -268,7 +268,7 @@ describe("deploy integration", () => {
     respond = gateway();
     await deployIntegration(workdir, baseFlags({ integrationId: INTEGRATION_ID, deploymentId: DEPLOYMENT_ID }));
     expect(paths("post")).toEqual([]);
-    expect(paths("get")).toContain(`/integrations/${INTEGRATION_ID}`);
+    expect(paths("get")).toContain(`/integrations/packages/${INTEGRATION_ID}`);
   });
 
   it("refuses a directory that is no integration package", async () => {
@@ -281,7 +281,7 @@ describe("deploy integration", () => {
   it("--from-git triggers a deploy-mode build of the production branch", async () => {
     respond = gateway({ integration: { installationId: "inst-1", providerRepositoryId: "repo-1", providerBranch: "main" } });
     await asJson(() => deployIntegration(workdir, baseFlags({ fromGit: true })));
-    expect(calls.find((c) => c.path === `/integrations/${INTEGRATION_ID}/deployments/vcs`)?.params).toEqual({ type: "branch", reference: "main", activate: true });
+    expect(calls.find((c) => c.path === `/integrations/packages/${INTEGRATION_ID}/deployments/vcs`)?.params).toEqual({ type: "branch", reference: "main", activate: true });
     expect(JSON.parse(stdout.join("\n"))).toMatchObject({ source: "git", releaseMode: "deploy" });
   });
 
@@ -296,7 +296,7 @@ describe("integration release commands", () => {
   it("release status detects the package and reads the integration's rounds", async () => {
     respond = gateway({ rounds: [round({ state: "in_review" })] });
     await asJson(() => releaseStatus(workdir, {}));
-    expect(paths("get")).toEqual(["/integrations", `/integrations/${INTEGRATION_ID}/releases`]);
+    expect(paths("get")).toEqual(["/integrations/packages", `/integrations/packages/${INTEGRATION_ID}/releases`]);
     expect(JSON.parse(stdout.join("\n"))).toMatchObject({ integration: "integrations-nodes-shopware", id: INTEGRATION_ID });
   });
 
@@ -304,7 +304,7 @@ describe("integration release commands", () => {
     respond = gateway();
     await previewAccept(workdir, { integrationId: INTEGRATION_ID, rc: 2 });
     const accept = calls.find((c) => c.method === "post");
-    expect(accept?.path).toBe(`/integrations/${INTEGRATION_ID}/releases/accept`);
+    expect(accept?.path).toBe(`/integrations/packages/${INTEGRATION_ID}/releases/accept`);
     expect(accept?.params).toEqual({ version: "0.3.0", rc: 2 });
   });
 });

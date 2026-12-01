@@ -241,8 +241,11 @@ export interface ReleaseTarget {
   id: string;
 }
 
+/** Gateway collection of integration (node) packages; `/integrations` itself is the Integration Studio namespace. */
+const INTEGRATION_PACKAGES_COLLECTION = "/integrations/packages";
+
 /** The platform collection each release kind lives in. */
-const RELEASE_COLLECTION: Record<ReleaseKind, string> = { app: "/apps", theme: "/sites", cube: "/cubes", integration: "/integrations" };
+const RELEASE_COLLECTION: Record<ReleaseKind, string> = { app: "/apps", theme: "/sites", cube: "/cubes", integration: INTEGRATION_PACKAGES_COLLECTION };
 
 /** The option that names a target of each kind directly. */
 export const RELEASE_ID_FLAG: Record<ReleaseKind, string> = {
@@ -973,7 +976,7 @@ const INTEGRATION_RESOURCE: PackageResource = {
   kind: "integration",
   noun: "integration",
   title: "Integration",
-  collection: "/integrations",
+  collection: INTEGRATION_PACKAGES_COLLECTION,
   idParam: "integrationId",
   packExcludes: INTEGRATION_PACK_EXCLUDES,
 };
@@ -1210,7 +1213,7 @@ export const deployIntegration = async (dir: string, flags: DeployIntegrationFla
   let name = flags.name ?? pkg?.name ?? "";
   if (!name && flags.integrationId && (resuming || flags.fromGit)) {
     const client = await sdkForProject();
-    const integration = (await client.call("get", `/integrations/${flags.integrationId}`, JSON_HEADERS, {})) as Json;
+    const integration = (await client.call("get", `${INTEGRATION_PACKAGES_COLLECTION}/${flags.integrationId}`, JSON_HEADERS, {})) as Json;
     name = stringField(integration, "name");
   }
   if (!name) {
