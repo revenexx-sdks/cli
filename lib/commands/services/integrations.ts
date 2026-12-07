@@ -633,12 +633,12 @@ as "not loaded yet".`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, getDeadLettersSummarySpecs, { method: "get" });
 const discardDeadLetterSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", description: "The dead letter id.", type: "integer", required: true, resource: { listPath: "/integrations/dead-letters", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "The dead letter id.", type: "string", required: true, resource: { listPath: "/integrations/dead-letters", hasLimit: false, search: true } },
 ];
 integrations
   .command(`discard-dead-letter`)
   .description(`Marks the dead letter \`discarded\` without starting a run.`)
-  .option(`--id <id>`, `The dead letter id.`, parseInteger)
+  .option(`--id <id>`, `The dead letter id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -665,13 +665,13 @@ integrations
   );
 registerPromptSpecs(integrations.commands.at(-1)!, discardDeadLetterSpecs, { method: "post" });
 const replayDeadLetterSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", description: "The dead letter id.", type: "integer", required: true, resource: { listPath: "/integrations/dead-letters", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "The dead letter id.", type: "string", required: true, resource: { listPath: "/integrations/dead-letters", hasLimit: false, search: true } },
 ];
 integrations
   .command(`replay-dead-letter`)
   .description(`Starts a fresh run from the captured trigger payload + handle. Requires
 the workflow to be runnable again; marks the dead letter \`replayed\`.`)
-  .option(`--id <id>`, `The dead letter id.`, parseInteger)
+  .option(`--id <id>`, `The dead letter id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2446,13 +2446,13 @@ registered for the supplied \`blob_definition_version\`.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, createWorkflowSpecs, { method: "post" });
 const deleteWorkflowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
 ];
 integrations
   .command(`delete-workflow`)
   .description(`Removes the workflow identified by \`{id}\` for the current tenant.
 Associated history rows are removed via cascade.`)
-  .option(`--id <id>`, `The workflow id.`, parseInteger)
+  .option(`--id <id>`, `The workflow id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2480,12 +2480,12 @@ Associated history rows are removed via cascade.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, deleteWorkflowSpecs, { method: "delete", destructive: true });
 const getWorkflowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
 ];
 integrations
   .command(`get-workflow`)
   .description(`Returns a single workflow by id within the current tenant.`)
-  .option(`--id <id>`, `The workflow id.`, parseInteger)
+  .option(`--id <id>`, `The workflow id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2512,7 +2512,7 @@ integrations
   );
 registerPromptSpecs(integrations.commands.at(-1)!, getWorkflowSpecs, { method: "get" });
 const updateWorkflowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "active", option: "--active <active>", name: "active", description: "Whether the workflow is active.", type: "boolean", required: true },
   { key: "blobDefinitionVersion", option: "--blob-definition-version <blob-definition-version>", name: "blob_definition_version", description: "Identifier of the blob schema version. See `GET /v1/schemas/workflow`.", type: "string", required: true, enum: ["v0-draft"] },
   { key: "executionMode", option: "--execution-mode <execution-mode>", name: "execution_mode", description: "Execution policy for run mode resolution. One of: async_only, sync_only, caller_decides.", type: "string", required: true, enum: ["async_only","sync_only","caller_decides"] },
@@ -2527,7 +2527,7 @@ integrations
 domain fields are required. The \`revision\` counter is incremented
 exactly when the supplied \`blob\` differs from the stored one, in which
 case the previous revision is snapshotted into the workflow history.`)
-  .option(`--id <id>`, `The workflow id.`, parseInteger)
+  .option(`--id <id>`, `The workflow id.`)
   .option(`--active <active>`, `Whether the workflow is active.`, parseBool)
   .option(`--blob-definition-version <blob-definition-version>`, `Identifier of the blob schema version. See \`GET /v1/schemas/workflow\`.`)
   .option(`--execution-mode <execution-mode>`, `Execution policy for run mode resolution. One of: async_only, sync_only, caller_decides.`)
@@ -2589,7 +2589,7 @@ case the previous revision is snapshotted into the workflow history.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, updateWorkflowSpecs, { method: "put" });
 const listWorkflowDeadLettersSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "page", option: "--page <page>", name: "page", description: "Page number to retrieve (1-based). Defaults to 1. Must be at least 1.", type: "integer", required: false },
   { key: "perPage", option: "--per-page <per-page>", name: "per_page", description: "Number of dead letters per page (1–100). Defaults to 25. Must be at least 1. Must not be greater than 100.", type: "integer", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
@@ -2598,7 +2598,7 @@ integrations
   .command(`list-workflow-dead-letters`)
   .description(`Newest first. Only firings for the addressed workflow, scoped to the
 authenticated tenant.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
   .option(`--page <page>`, `Page number to retrieve (1-based). Defaults to 1. Must be at least 1.`, parseInteger)
   .option(`--per-page <per-page>`, `Number of dead letters per page (1–100). Defaults to 25. Must be at least 1. Must not be greater than 100.`, parseInteger)
   .option(
@@ -2646,7 +2646,7 @@ authenticated tenant.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, listWorkflowDeadLettersSpecs, { method: "get" });
 const listRunsSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "page", option: "--page <page>", name: "page", description: "Page number to retrieve (1-based). Defaults to 1. Must be at least 1.", type: "integer", required: false },
   { key: "perPage", option: "--per-page <per-page>", name: "per_page", description: "Number of runs per page (1–100). Defaults to 25. Must be at least 1. Must not be greater than 100.", type: "integer", required: false },
   { key: "status", option: "--status [status...]", name: "status", description: "Restrict to runs in these statuses. One value, or several comma-separated (pending, running, completed, failed, cancelled, terminated).", type: "array", required: false, enum: ["pending","running","completed","failed","cancelled","terminated"] },
@@ -2668,7 +2668,7 @@ their names are the tenant-wide feed's (\`GET /v1/runs\`), and so is
 trigger has since been deleted or the run predates it being recorded.
 It narrows by outcome and by trigger kind with the feed's parameters too,
 and the total counts what the narrowing leaves.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
   .option(`--page <page>`, `Page number to retrieve (1-based). Defaults to 1. Must be at least 1.`, parseInteger)
   .option(`--per-page <per-page>`, `Number of runs per page (1–100). Defaults to 25. Must be at least 1. Must not be greater than 100.`, parseInteger)
   .option(`--status [status...]`, `Restrict to runs in these statuses. One value, or several comma-separated (pending, running, completed, failed, cancelled, terminated).`)
@@ -2748,7 +2748,7 @@ and the total counts what the narrowing leaves.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, listRunsSpecs, { method: "get" });
 const createRunSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "mode", option: "--mode <mode>", name: "mode", description: "optional Requested run mode. Allowed: `sync`, `async`. Resolution depends on workflow execution_mode policy.", type: "string", required: false },
   { key: "triggerHandle", option: "--trigger-handle <trigger-handle>", name: "trigger_handle", description: "UUID handle of the trigger to run as. Optional; defaults to the workflow's manual trigger. Must be a valid UUID.", type: "string", required: false },
   { key: "triggerPayload", option: "--trigger-payload <trigger-payload>", name: "trigger_payload", description: "optional Arbitrary trigger payload forwarded to the workflow.", type: "object", required: false },
@@ -2763,7 +2763,7 @@ request \`mode\`:
   with the final outcome.
 
 For \`caller_decides\`, omitting \`mode\` defaults to async execution.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
   .option(`--mode <mode>`, `optional Requested run mode. Allowed: \`sync\`, \`async\`. Resolution depends on workflow execution_mode policy.`)
   .option(`--trigger-handle <trigger-handle>`, `UUID handle of the trigger to run as. Optional; defaults to the workflow's manual trigger. Must be a valid UUID.`)
   .option(`--trigger-payload <trigger-payload>`, `optional Arbitrary trigger payload forwarded to the workflow.`)
@@ -2809,15 +2809,15 @@ For \`caller_decides\`, omitting \`mode\` defaults to async execution.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, createRunSpecs, { method: "post" });
 const getRunSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
 ];
 integrations
   .command(`get-run`)
   .description(`Returns the current state of a workflow run. If the run is still
 in progress, the worker is polled for the latest Temporal status.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The run id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The run id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2844,8 +2844,8 @@ in progress, the worker is polled for the latest Temporal status.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, getRunSpecs, { method: "get" });
 const cancelRunSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Optional human-readable reason recorded on the Temporal execution and in the audit trail. Must not be greater than 255 characters.", type: "string", required: false },
 ];
 integrations
@@ -2854,8 +2854,8 @@ integrations
 cancellation signal to the workflow, which may run cleanup before closing.
 The run stays \`running\` until the next status reconcile flips it to
 \`cancelled\`, so this returns HTTP 202.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The run id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The run id.`)
   .option(`--reason <reason>`, `Optional human-readable reason recorded on the Temporal execution and in the audit trail. Must not be greater than 255 characters.`)
   .action(
     actionRunner(
@@ -2893,8 +2893,8 @@ The run stays \`running\` until the next status reconcile flips it to
   );
 registerPromptSpecs(integrations.commands.at(-1)!, cancelRunSpecs, { method: "post" });
 const getRunDetailsSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
 ];
 integrations
   .command(`get-run-details`)
@@ -2904,8 +2904,8 @@ transparently routes between a live Temporal call and the local
 snapshot taken when the run reached a terminal status; the response
 carries a \`source\` field of \`"temporal"\` or \`"snapshot"\` so clients
 know which view they are seeing.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The run id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The run id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2932,8 +2932,8 @@ know which view they are seeing.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, getRunDetailsSpecs, { method: "get" });
 const getRunHistorySpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
   { key: "pageToken", option: "--page-token <page-token>", name: "page_token", description: "Opaque continuation token returned by the previous page. Omit for the first page. Must not be greater than 8192 characters.", type: "string", required: false, secret: true },
   { key: "pageSize", option: "--page-size <page-size>", name: "page_size", description: "Maximum number of history events per page (1–1000). Defaults to the server-configured value. Must be at least 1. Must not be greater than 1000.", type: "integer", required: false },
 ];
@@ -2946,8 +2946,8 @@ a \`source\` field. The \`next_page_token\` is opaque (source-tagged with
 switching sources mid-pagination resets to page 1 (the response's
 \`source\` will change), which the client should treat as a fresh
 pagination.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The run id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The run id.`)
   .option(`--page-token <page-token>`, `Opaque continuation token returned by the previous page. Omit for the first page. Must not be greater than 8192 characters.`)
   .option(`--page-size <page-size>`, `Maximum number of history events per page (1–1000). Defaults to the server-configured value. Must be at least 1. Must not be greater than 1000.`, parseInteger)
   .action(
@@ -2982,8 +2982,8 @@ pagination.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, getRunHistorySpecs, { method: "get" });
 const resumeRunSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The id of the failed run to resume.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The id of the failed run to resume.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Optional human-readable reason recorded on the Temporal execution and in the audit trail. Must not be greater than 255 characters.", type: "string", required: false },
 ];
 integrations
@@ -2992,8 +2992,8 @@ integrations
 before the failed step and re-drives it: already-completed steps keep
 their results, the failed step and everything downstream re-execute. The
 resumed run is tracked as a new run linked via \`resumed_from_run_id\`.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The id of the failed run to resume.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The id of the failed run to resume.`)
   .option(`--reason <reason>`, `Optional human-readable reason recorded on the Temporal execution and in the audit trail. Must not be greater than 255 characters.`)
   .action(
     actionRunner(
@@ -3031,8 +3031,8 @@ resumed run is tracked as a new run linked via \`resumed_from_run_id\`.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, resumeRunSpecs, { method: "post" });
 const retryRunSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The id of the run to re-run.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The id of the run to re-run.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
 ];
 integrations
   .command(`retry-run`)
@@ -3041,8 +3041,8 @@ an existing run, linking the new run to its source via
 \`retried_from_run_id\`. The source run may be in any state; the re-run
 always executes against the workflow's currently-built bundle and runs
 asynchronously.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The id of the run to re-run.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The id of the run to re-run.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -3069,8 +3069,8 @@ asynchronously.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, retryRunSpecs, { method: "post" });
 const getRunStackTraceSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
 ];
 integrations
   .command(`get-run-stack-trace`)
@@ -3081,8 +3081,8 @@ while the run is still executing; terminal runs return 409.
 This is where the *workflow* is suspended, not where a step failed. For
 the latter, a failed step's \`error.frames\` on the steps endpoint names
 the line the node's author wrote.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The run id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The run id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -3109,8 +3109,8 @@ the line the node's author wrote.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, getRunStackTraceSpecs, { method: "get" });
 const listRunStepsSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
   { key: "includePayloads", option: "--include-payloads <include-payloads>", name: "include_payloads", description: "Whether to decode and include each step's input/config/output payloads. Defaults to true.", type: "string", required: false, enum: ["true","false","1","0"] },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
@@ -3144,8 +3144,8 @@ entry names a node of the workflow as the run executed it, with that
 node's slug from then (a node deleted or renamed since keeps its entry),
 never one that also ran in the same run, and appears once the run has
 completed; runs recorded before this existed have none.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The run id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The run id.`)
   .option(`--include-payloads <include-payloads>`, `Whether to decode and include each step's input/config/output payloads. Defaults to true.`)
   .option(
     `--filter <column=value>`,
@@ -3189,16 +3189,16 @@ completed; runs recorded before this existed have none.`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, listRunStepsSpecs, { method: "get" });
 const terminateRunSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Optional human-readable reason recorded on the Temporal execution and in the audit trail. Must not be greater than 255 characters.", type: "string", required: false },
 ];
 integrations
   .command(`terminate-run`)
   .description(`Forcefully terminates a still-running run with no cleanup and flips it to
 \`terminated\` immediately.`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--run-id <run-id>`, `The run id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--run-id <run-id>`, `The run id.`)
   .option(`--reason <reason>`, `Optional human-readable reason recorded on the Temporal execution and in the audit trail. Must not be greater than 255 characters.`)
   .action(
     actionRunner(
@@ -3236,14 +3236,14 @@ integrations
   );
 registerPromptSpecs(integrations.commands.at(-1)!, terminateRunSpecs, { method: "post" });
 const listTriggersSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "nextFireCount", option: "--next-fire-count <next-fire-count>", name: "next_fire_count", description: "optional How many upcoming firings each schedule reports (1–10). Defaults to 1.", type: "integer", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 integrations
   .command(`list-triggers`)
   .description(`List triggers for a workflow`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
   .option(`--next-fire-count <next-fire-count>`, `optional How many upcoming firings each schedule reports (1–10). Defaults to 1.`, parseInteger)
   .option(
     `--filter <column=value>`,
@@ -3287,7 +3287,7 @@ integrations
   );
 registerPromptSpecs(integrations.commands.at(-1)!, listTriggersSpecs, { method: "get" });
 const createTriggerSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "handle", option: "--handle <handle>", name: "handle", description: "Stable UUID referenced by the workflow blob edges. Must be unique per tenant. Must be a valid UUID.", type: "string", required: true },
   { key: "type", option: "--type <type>", name: "type", description: "Trigger entry-point type.", type: "string", required: true, enum: ["manual","schedule","webhook","event"] },
   { key: "active", option: "--active <active>", name: "active", description: "Whether the trigger is enabled. Defaults to true.", type: "boolean", required: false },
@@ -3297,7 +3297,7 @@ const createTriggerSpecs: PromptSpec[] = [
 integrations
   .command(`create-trigger`)
   .description(`Create a trigger`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
   .option(`--handle <handle>`, `Stable UUID referenced by the workflow blob edges. Must be unique per tenant. Must be a valid UUID.`)
   .option(`--type <type>`, `Trigger entry-point type.`)
   .option(
@@ -3356,7 +3356,7 @@ integrations
   );
 registerPromptSpecs(integrations.commands.at(-1)!, createTriggerSpecs, { method: "post" });
 const rotateTriggerSecretSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "triggerHandle", option: "--trigger-handle <trigger-handle>", name: "triggerHandle", description: "The trigger's UUID handle.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/triggers", hasLimit: false } },
 ];
 integrations
@@ -3364,7 +3364,7 @@ integrations
   .description(`Generates a fresh ingest secret on the trigger's ingress endpoint. The
 previous secret stops working immediately. Only available for webhook
 triggers that are exposed via the inbound ingress (\`config.public\`).`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
   .option(`--trigger-handle <trigger-handle>`, `The trigger's UUID handle.`)
   .action(
     actionRunner(
@@ -3392,14 +3392,14 @@ triggers that are exposed via the inbound ingress (\`config.public\`).`)
   );
 registerPromptSpecs(integrations.commands.at(-1)!, rotateTriggerSecretSpecs, { method: "post" });
 const deleteTriggerSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "triggerId", option: "--trigger-id <trigger-id>", name: "triggerId", description: "The trigger id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/triggers", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "triggerId", option: "--trigger-id <trigger-id>", name: "triggerId", description: "The trigger id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/triggers", hasLimit: false } },
 ];
 integrations
   .command(`delete-trigger`)
   .description(`Delete a trigger`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--trigger-id <trigger-id>`, `The trigger id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--trigger-id <trigger-id>`, `The trigger id.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -3427,8 +3427,8 @@ integrations
   );
 registerPromptSpecs(integrations.commands.at(-1)!, deleteTriggerSpecs, { method: "delete", destructive: true });
 const updateTriggerSpecs: PromptSpec[] = [
-  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
-  { key: "triggerId", option: "--trigger-id <trigger-id>", name: "triggerId", description: "The trigger id.", type: "integer", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/triggers", hasLimit: false } },
+  { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
+  { key: "triggerId", option: "--trigger-id <trigger-id>", name: "triggerId", description: "The trigger id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/triggers", hasLimit: false } },
   { key: "active", option: "--active <active>", name: "active", description: "Whether the trigger is enabled.", type: "boolean", required: true },
   { key: "type", option: "--type <type>", name: "type", description: "Trigger entry-point type.", type: "string", required: true, enum: ["manual","schedule","webhook","event"] },
   { key: "config", option: "--config <config>", name: "config", description: "Per-type trigger configuration. Fields depend on `type`: webhook → `method` (required HTTP method), optional `public` (expose via the inbound ingress, ADR-0066 — provisioning returns `inbound_secret` once), `authProfile` (ingress verification profile: none|token|basic|hmac-generic|stripe|standard-webhooks; default token) and `authConfig`, whose keys belong to the chosen profile (token: header, prefix; basic: username; hmac-generic: header, prefix, algorithm sha256|sha512, encoding hex|base64; none, stripe, standard-webhooks: none; mode enforce|annotate for all of them) — a key another profile owns is rejected. `secretRef` is deprecated — superseded by authProfile/authConfig; still accepted, and still read when a workflow template declares its required secrets, but it verifies nothing on the inbound path. schedule → `cron` (required) and optional `timezone` (IANA); manual → none.", type: "object", required: false },
@@ -3437,8 +3437,8 @@ const updateTriggerSpecs: PromptSpec[] = [
 integrations
   .command(`update-trigger`)
   .description(`Update a trigger`)
-  .option(`--workflow-id <workflow-id>`, `The workflow id.`, parseInteger)
-  .option(`--trigger-id <trigger-id>`, `The trigger id.`, parseInteger)
+  .option(`--workflow-id <workflow-id>`, `The workflow id.`)
+  .option(`--trigger-id <trigger-id>`, `The trigger id.`)
   .option(`--active <active>`, `Whether the trigger is enabled.`, parseBool)
   .option(`--type <type>`, `Trigger entry-point type.`)
   .option(`--config <config>`, `Per-type trigger configuration. Fields depend on \`type\`: webhook → \`method\` (required HTTP method), optional \`public\` (expose via the inbound ingress, ADR-0066 — provisioning returns \`inbound_secret\` once), \`authProfile\` (ingress verification profile: none|token|basic|hmac-generic|stripe|standard-webhooks; default token) and \`authConfig\`, whose keys belong to the chosen profile (token: header, prefix; basic: username; hmac-generic: header, prefix, algorithm sha256|sha512, encoding hex|base64; none, stripe, standard-webhooks: none; mode enforce|annotate for all of them) — a key another profile owns is rejected. \`secretRef\` is deprecated — superseded by authProfile/authConfig; still accepted, and still read when a workflow template declares its required secrets, but it verifies nothing on the inbound path. schedule → \`cron\` (required) and optional \`timezone\` (IANA); manual → none.`)

@@ -1,6 +1,6 @@
 ```bash
 revenexx integrations create-trigger \
-    --workflow-id 1 \
+    --workflow-id '' \
     --handle '' \
     --type manual
 ```

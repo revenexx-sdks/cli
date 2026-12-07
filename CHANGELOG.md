@@ -1,3 +1,9 @@
+## v0.8.1
+- Breaking: GET /v1/sales-reps/reps (parameter may_act_for_buyers (query) removed)
+- Breaking: POST /v1/sales-reps/reps (body field may_act_for_buyers removed)
+- Breaking: PUT /v1/sales-reps/reps/{id} (body field may_act_for_buyers removed)
+- 497 operations changed
+
 ## v0.8.0
 - Node packages moved to /integrations/packages (listPackages, getPackage, …)
 - New Integration Studio operations under /integrations: workflows, runs, triggers, schedules, templates, nodes, credentials, secrets, dead letters (PE-1670)

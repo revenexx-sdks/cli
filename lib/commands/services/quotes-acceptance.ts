@@ -168,7 +168,7 @@ const rejectSpecs: PromptSpec[] = [
 ];
 quotesAcceptance
   .command(`reject`)
-  .description(`The merchant will not make an offer — not deliverable, not a customer they serve, a quantity they cannot do. The reason is required: a refusal the buyer cannot read is not a refusal.`)
+  .description(`The merchant will not make an offer — not deliverable, not a customer they serve, a quantity they cannot do. The reason is required: a refusal the buyer cannot read is not a refusal. A SALES USER needs \`revenexx.quotes.manage\` (403 \`permission_missing\` without it) and reaches only the quotes of the organizations in the data scope the gateway states for that key; any other quote is a 404, and a quote they open names a customer in that scope. They act as the seller, and the trail records them as \`rep:<code>\`.`)
   .option(`--id <id>`, `The quote.`)
   .option(`--reason <reason>`, `Why the merchant will not quote.`)
   .action(

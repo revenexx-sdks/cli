@@ -25,6 +25,23 @@ Resolve many products at once
 revenexx products batch
 ```
 
+## classification-values-resolve
+
+Resolve classification values for an import
+
+```bash
+revenexx products classification-values-resolve \
+    --items one two three
+```
+
+## classification-values-settle
+
+Settle classification values stored unverified
+
+```bash
+revenexx products classification-values-settle
+```
+
 ## grid
 
 Browse the product grid
@@ -84,6 +101,52 @@ Update product association
 
 ```bash
 revenexx products product-associations-update \
+    --id ''
+```
+
+## product-classifications-list
+
+List product classifications
+
+```bash
+revenexx products product-classifications-list
+```
+
+## product-classifications-create
+
+Create product classification
+
+```bash
+revenexx products product-classifications-create \
+    --class-code EC000062 \
+    --product-id '' \
+    --system ETIM
+```
+
+## product-classifications-delete
+
+Delete product classification
+
+```bash
+revenexx products product-classifications-delete \
+    --id ''
+```
+
+## product-classifications-get
+
+Get product classification
+
+```bash
+revenexx products product-classifications-get \
+    --id ''
+```
+
+## product-classifications-update
+
+Update product classification
+
+```bash
+revenexx products product-classifications-update \
     --id ''
 ```
 

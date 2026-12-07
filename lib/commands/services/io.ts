@@ -8,6 +8,7 @@ import {
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
 } from "../../parser.js";
 import {
@@ -299,6 +300,7 @@ const createImportSpecs: PromptSpec[] = [
   { key: "entity", option: "--entity <entity>", name: "entity", type: "string", required: true },
   { key: "objectKey", option: "--object-key <object-key>", name: "object_key", type: "string", required: true },
   { key: "vendor", option: "--vendor <vendor>", name: "vendor", type: "string", required: true },
+  { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "Parse and merge as for real, then roll back (PE-886).", type: "boolean", required: false, default: "false" },
   { key: "format", option: "--format <format>", name: "format", type: "string", required: false, default: "csv", enum: ["csv","xml","json","xlsx"] },
   { key: "keys", option: "--keys [keys...]", name: "keys", description: "Natural-key columns for upsert / delta.", type: "array", required: false },
   { key: "maxRejects", option: "--max-rejects <max-rejects>", name: "max_rejects", description: "Rejected rows tolerated before the import fails. Omit for\nunlimited (reject-and-continue); `0` = fail-fast.", type: "integer", required: false },
@@ -316,6 +318,12 @@ sibling before a merge / content-hash delta into the target.`)
   .option(`--entity <entity>`, ``)
   .option(`--object-key <object-key>`, ``)
   .option(`--vendor <vendor>`, ``)
+  .option(
+    `--dry-run [value]`,
+    `Parse and merge as for real, then roll back (PE-886).`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--format <format>`, ``)
   .option(`--keys [keys...]`, `Natural-key columns for upsert / delta.`)
   .option(`--max-rejects <max-rejects>`, `Rejected rows tolerated before the import fails. Omit for
@@ -329,7 +337,7 @@ sibling for diff + switch-over instead of writing live.
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { app, entity, objectKey, vendor, format, keys, maxRejects, mode, profileId, target } = await promptForMissing(
+        const { app, entity, objectKey, vendor, dryRun, format, keys, maxRejects, mode, profileId, target } = await promptForMissing(
           _options,
           createImportSpecs,
           _command,
@@ -346,6 +354,9 @@ sibling for diff + switch-over instead of writing live.
         }
         if (app !== undefined) {
           _payload[`app`] = app;
+        }
+        if (dryRun !== undefined) {
+          _payload[`dry_run`] = dryRun;
         }
         if (entity !== undefined) {
           _payload[`entity`] = entity;
@@ -388,6 +399,50 @@ sibling for diff + switch-over instead of writing live.
     ),
   );
 registerPromptSpecs(io.commands.at(-1)!, createImportSpecs, { method: "post" });
+const deleteImportSourceSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The import job's id.", type: "string", required: true },
+];
+io
+  .command(`delete-import-source`)
+  .description(`Deletes the file an import read from storage. The job stays as
+history: its \`progress\` keeps \`object_key\` and gains
+\`source_removed_at\` and \`source_removed_by\`.
+
+Tenant-scoped: an id belonging to another tenant, or to a job that is
+not an import, answers \`404\`. While the job is \`pending\` or \`running\`
+the engine may still read the file, so the call answers \`409\`. Only a
+key under the tenant's own \`io/<tenant>/\` prefix is deleted.
+
+Repeating the call is harmless and answers the first removal; a file
+that is already gone counts as removed. Imports registered before the
+job recorded its \`object_key\` answer \`422 no_object\`.`)
+  .option(`--id <id>`, `The import job's id.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          deleteImportSourceSpecs,
+          _command,
+        );
+        await confirmDestructive(`io delete-import-source`);
+        const _client = await sdkForProject();
+        const _apiPath = `/io/imports/{id}/source`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(io.commands.at(-1)!, deleteImportSourceSpecs, { method: "delete", destructive: true });
 const listProfilesSpecs: PromptSpec[] = [
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
@@ -698,6 +753,7 @@ empty means global — offered for every market.
 registerPromptSpecs(io.commands.at(-1)!, updateProfileSpecs, { method: "put" });
 const runProfileSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
+  { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "Import only (PE-886): parse, resolve and merge as for real,\nthen roll back. The job reports its counts with\n`progress.dry_run: true`; `progress.warnings` lists what the\nprofile should know without the job failing.", type: "boolean", required: false, default: "false" },
   { key: "markets", option: "--markets [markets...]", name: "markets", description: "Target market(s) the imported rows are assigned to (n:m).\nOverrides the profile's own `markets` for this run; an\nempty array means global (no assignment).", type: "array", required: false },
   { key: "objectKey", option: "--object-key <object-key>", name: "object_key", description: "The uploaded object to import. Required for an import\nrun; ignored for an export run, which generates its own\nkey. Omitting it on an import answers `422` with\n`RUN_NO_OBJECT`.", type: "string", required: false },
 ];
@@ -706,6 +762,16 @@ io
   .description(`Dispatches the engine using the saved profile. An import run requires
 \`object_key\` (upload first); an export run writes a generated key.`)
   .option(`--id <id>`, ``)
+  .option(
+    `--dry-run [value]`,
+    `Import only (PE-886): parse, resolve and merge as for real,
+then roll back. The job reports its counts with
+\`progress.dry_run: true\`; \`progress.warnings\` lists what the
+profile should know without the job failing.
+`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--markets [markets...]`, `Target market(s) the imported rows are assigned to (n:m).
 Overrides the profile's own \`markets\` for this run; an
 empty array means global (no assignment).
@@ -718,7 +784,7 @@ key. Omitting it on an import answers \`422\` with
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, markets, objectKey } = await promptForMissing(
+        const { id, dryRun, markets, objectKey } = await promptForMissing(
           _options,
           runProfileSpecs,
           _command,
@@ -732,6 +798,9 @@ key. Omitting it on an import answers \`422\` with
             throw new Error("--data must be a JSON object");
           }
           Object.assign(_payload, body as RequestParams);
+        }
+        if (dryRun !== undefined) {
+          _payload[`dry_run`] = dryRun;
         }
         if (markets !== undefined) {
           _payload[`markets`] = markets;

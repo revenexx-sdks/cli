@@ -62,7 +62,7 @@ revenexx sales-reps-portal my-reps-list
 
 ## principal-resolve
 
-Resolve an asserted sales rep for the gateway
+Resolve an asserted sales user for the gateway
 
 ```bash
 revenexx sales-reps-portal principal-resolve \

@@ -53,6 +53,8 @@ const listSpecs: PromptSpec[] = [
   { key: "completeness", option: "--completeness <completeness>", name: "completeness", description: "Exact match on `completeness`. How much of what this product's family REQUIRES it actually carries — the number a merchandiser works down. `required` counts the attributes the family marks `is_required`, `filled` how many of those carry a value in ANY bucket, `ratio` is filled/required between 0 and 1 (a family that requires nothing is 1, not undefined), `missing` lists the codes with no value anywhere, sorted, `channels` holds the same figures per channel, `basis` fingerprints the requirements measured against, and `computed_at` is when it was measured. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "manufacturerGpsrComplete", option: "--manufacturer-gpsr-complete <manufacturer-gpsr-complete>", name: "manufacturer_gpsr_complete", description: "Exact match on `manufacturer_gpsr_complete`. Whether the product's manufacturer carries complete GPSR data — the manufacturer's own `gpsr_complete`, copied onto the product so a list can filter the products whose offer lacks it. Null without a manufacturer. Kept by this app: on every write through it that names a manufacturer, and on all of a manufacturer's products when that manufacturer's GPSR state changes. Read-only: a write that names it has it dropped.", type: "boolean", required: false },
   { key: "thumbnail", option: "--thumbnail <thumbnail>", name: "thumbnail", description: "Exact match on `thumbnail`. The address of the product's picture: the value of the attribute its family names as its image, in the common values — the first item of a list, a collection item's path, an asset code resolved to that asset's delivery key or external URL, a key or URL as it is. Null without a family, an image attribute, a value, or a live asset for a code. Kept by this app so a list can show it: on every product write through it, on all of a family's products when the family's image attribute changes, on the products showing an asset whose address changes or that goes to the trash, and nightly for the products written past this app in the last day. A product read answers it worked out fresh. Read-only: a write that names it has it dropped.", type: "string", required: false },
+  { key: "classificationPending", option: "--classification-pending <classification-pending>", name: "classification_pending", description: "Exact match on `classification_pending`. True while something of this product still waits for the classification standards (RAD-574): a value of a `classification` attribute stored as not verified (it carries `unverified: true`), or a classification whose class could not be checked. Kept by this app on every write that touches classification values or classifications, and cleared by `POST /products/classification-values/settle` and its nightly schedule once the standards answer. A value sent in a write is dropped.", type: "boolean", required: false },
+  { key: "highlightAttributes", option: "--highlight-attributes <highlight-attributes>", name: "highlight_attributes", description: "Exact match on `highlight_attributes`. The features this product shows at the top of its page instead of its family's (RAD-587, E44), as attribute codes in the order shown. Null or an empty list takes the family's list. Each code must be a product attribute; at most 20. A read answers the resolved `highlights`. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact match on `external_id`. The key this article has in the system that OWNS it — for a catalog fed by BMEcat, the PIM's own id for the row. It is NOT the `sku`: the SKU is the merchant's article number, typed by people and printed on paper, while this is whatever the feeding system calls the same article, often a number nobody outside it sees. Unique per tenant where set, so a repeated import upserts on it instead of matching on SKU and founding a second product. Null for a product created here.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Exact match on `external_refs`. Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "Exact match on `source_synced_at`. When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.", type: "string", required: false },
@@ -108,6 +110,13 @@ Records in the trash are left out: \`trashed=only\` reads the trash itself, \`tr
       value === undefined ? true : parseBool(value),
   )
   .option(`--thumbnail <thumbnail>`, `Exact match on \`thumbnail\`. The address of the product's picture: the value of the attribute its family names as its image, in the common values — the first item of a list, a collection item's path, an asset code resolved to that asset's delivery key or external URL, a key or URL as it is. Null without a family, an image attribute, a value, or a live asset for a code. Kept by this app so a list can show it: on every product write through it, on all of a family's products when the family's image attribute changes, on the products showing an asset whose address changes or that goes to the trash, and nightly for the products written past this app in the last day. A product read answers it worked out fresh. Read-only: a write that names it has it dropped.`)
+  .option(
+    `--classification-pending [value]`,
+    `Exact match on \`classification_pending\`. True while something of this product still waits for the classification standards (RAD-574): a value of a \`classification\` attribute stored as not verified (it carries \`unverified: true\`), or a classification whose class could not be checked. Kept by this app on every write that touches classification values or classifications, and cleared by \`POST /products/classification-values/settle\` and its nightly schedule once the standards answer. A value sent in a write is dropped.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--highlight-attributes <highlight-attributes>`, `Exact match on \`highlight_attributes\`. The features this product shows at the top of its page instead of its family's (RAD-587, E44), as attribute codes in the order shown. Null or an empty list takes the family's list. Each code must be a product attribute; at most 20. A read answers the resolved \`highlights\`. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
   .option(`--external-id <external-id>`, `Exact match on \`external_id\`. The key this article has in the system that OWNS it — for a catalog fed by BMEcat, the PIM's own id for the row. It is NOT the \`sku\`: the SKU is the merchant's article number, typed by people and printed on paper, while this is whatever the feeding system calls the same article, often a number nobody outside it sees. Unique per tenant where set, so a repeated import upserts on it instead of matching on SKU and founding a second product. Null for a product created here.`)
   .option(`--external-refs <external-refs>`, `Exact match on \`external_refs\`. Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. \`external_id\` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by \`external_id\` and take this off the answer. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
   .option(`--source-synced-at <source-synced-at>`, `Exact match on \`source_synced_at\`. When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.`)
@@ -129,7 +138,7 @@ Records in the trash are left out: \`trashed=only\` reads the trash itself, \`tr
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, trashed, id, sku, kind, parentId, familyId, familyVariantId, manufacturerId, enabled, status, statusChangedAt, channelRelease, channels, taxClass, baseValues, attributeValues, label, quantifiedAssociations, completeness, manufacturerGpsrComplete, thumbnail, externalId, externalRefs, sourceSyncedAt, sourceData, createdAt, updatedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, filter } = await promptForMissing(
+        const { limit, offset, order, trashed, id, sku, kind, parentId, familyId, familyVariantId, manufacturerId, enabled, status, statusChangedAt, channelRelease, channels, taxClass, baseValues, attributeValues, label, quantifiedAssociations, completeness, manufacturerGpsrComplete, thumbnail, classificationPending, highlightAttributes, externalId, externalRefs, sourceSyncedAt, sourceData, createdAt, updatedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -209,6 +218,12 @@ Records in the trash are left out: \`trashed=only\` reads the trash itself, \`tr
         if (thumbnail !== undefined) {
           _payload[`thumbnail`] = thumbnail;
         }
+        if (classificationPending !== undefined) {
+          _payload[`classification_pending`] = classificationPending;
+        }
+        if (highlightAttributes !== undefined) {
+          _payload[`highlight_attributes`] = highlightAttributes;
+        }
         if (externalId !== undefined) {
           _payload[`external_id`] = externalId;
         }
@@ -282,6 +297,7 @@ const createSpecs: PromptSpec[] = [
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer.", type: "object", required: false },
   { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "The family that decides which attributes this product HAS. Without one nothing is required, completeness cannot be computed and the display name never resolves — `POST /products/{id}/family` is the call that sets it and computes completeness in the same step.", type: "string", required: false },
   { key: "familyVariantId", option: "--family-variant-id <family-variant-id>", name: "family_variant_id", description: "Which variant structure of the family this product follows — the axes it splits on. Null on a simple product.", type: "string", required: false },
+  { key: "highlightAttributes", option: "--highlight-attributes <highlight-attributes>", name: "highlight_attributes", description: "The features this product shows at the top of its page instead of its family's (RAD-587, E44), as attribute codes in the order shown. Null or an empty list takes the family's list. Each code must be a product attribute; at most 20. A read answers the resolved `highlights`.", type: "object", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Where the product sits in the variant hierarchy. 'simple' stands on its own. 'model' carries the values its variants share and is never sold itself. 'variant' carries the axis values and points at its model through `parent_id`.", type: "string", required: false, enum: ["simple","model","variant"] },
   { key: "manufacturerId", option: "--manufacturer-id <manufacturer-id>", name: "manufacturer_id", description: "The manufacturer record this product is made by — the one that carries the GPSR data a product offer has to show. Null when no manufacturer is linked; the older free text `attribute_values.common.manufacturer` stays readable while catalogs move over (`POST /products/manufacturers/migrate` links them). Deleting the manufacturer leaves the product unlinked, not deleted.", type: "string", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "The product's name, stored as the `name` value under the first of the `label_locales` (German when none is set). A shortcut for writing that one value of `attribute_values`.", type: "string", required: false },
@@ -341,6 +357,7 @@ Defaults to \`{}\`, and an empty object is a normal state — a record nobody ha
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. \`external_id\` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by \`external_id\` and take this off the answer.`)
   .option(`--family-id <family-id>`, `The family that decides which attributes this product HAS. Without one nothing is required, completeness cannot be computed and the display name never resolves — \`POST /products/{id}/family\` is the call that sets it and computes completeness in the same step.`)
   .option(`--family-variant-id <family-variant-id>`, `Which variant structure of the family this product follows — the axes it splits on. Null on a simple product.`)
+  .option(`--highlight-attributes <highlight-attributes>`, `The features this product shows at the top of its page instead of its family's (RAD-587, E44), as attribute codes in the order shown. Null or an empty list takes the family's list. Each code must be a product attribute; at most 20. A read answers the resolved \`highlights\`.`)
   .option(`--kind <kind>`, `Where the product sits in the variant hierarchy. 'simple' stands on its own. 'model' carries the values its variants share and is never sold itself. 'variant' carries the axis values and points at its model through \`parent_id\`.`)
   .option(`--manufacturer-id <manufacturer-id>`, `The manufacturer record this product is made by — the one that carries the GPSR data a product offer has to show. Null when no manufacturer is linked; the older free text \`attribute_values.common.manufacturer\` stays readable while catalogs move over (\`POST /products/manufacturers/migrate\` links them). Deleting the manufacturer leaves the product unlinked, not deleted.`)
   .option(`--name <name>`, `The product's name, stored as the \`name\` value under the first of the \`label_locales\` (German when none is set). A shortcut for writing that one value of \`attribute_values\`.`)
@@ -358,7 +375,7 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sku, attributeValues, baseValues, categoryId, channelRelease, channels, copyFrom, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, kind, manufacturerId, name, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sourceData, sourceSyncedAt, status, taxClass, trashBatch } = await promptForMissing(
+        const { sku, attributeValues, baseValues, categoryId, channelRelease, channels, copyFrom, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, highlightAttributes, kind, manufacturerId, name, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sourceData, sourceSyncedAt, status, taxClass, trashBatch } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -414,6 +431,9 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
         }
         if (familyVariantId !== undefined) {
           _payload[`family_variant_id`] = familyVariantId;
+        }
+        if (highlightAttributes !== undefined) {
+          _payload[`highlight_attributes`] = resolveBodyParam(highlightAttributes);
         }
         if (kind !== undefined) {
           _payload[`kind`] = kind;
@@ -539,6 +559,125 @@ Either way it answers what it FOUND: an id or SKU that names nothing is simply a
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, batchSpecs, { method: "post" });
+const classificationValuesResolveSpecs: PromptSpec[] = [
+  { key: "items", option: "--items [items...]", name: "items", description: "The products to resolve, at most 200.", type: "array", required: true },
+  { key: "correlationId", option: "--correlation-id <correlation-id>", name: "correlation_id", description: "The import's id for this chunk (job and chunk index; the halves of a split chunk append `/1` and `/2`). What a call creates is recorded under it, and a call with the same id, or a half's id, answers those attributes and own features as created again — so a chunk asked again after a call ended without an answer still reports what the first attempt created. Optional: without it nothing is recorded.", type: "string", required: false },
+  { key: "createAttributes", option: "--create-attributes <create-attributes>", name: "create_attributes", description: "Create the classification attribute of a feature that has none.", type: "boolean", required: false, default: "true" },
+  { key: "createOwnFeatures", option: "--create-own-features <create-own-features>", name: "create_own_features", description: "Add a feature the class does not foresee to it as the merchant's own.", type: "boolean", required: false, default: "true" },
+  { key: "language", option: "--language <language>", name: "language", description: "The language the file is written in (BMEcat's LANGUAGE): an option label matched in another language is stored as its code and counted as a hint (`other_language`). Left out, the languages of the tenant's markets. `languages` takes several.", type: "string", required: false },
+  { key: "languages", option: "--languages [languages...]", name: "languages", description: "Several languages the file is written in; see `language`.", type: "array", required: false },
+];
+products
+  .command(`classification-values-resolve`)
+  .description(`The one resolution path a product write takes, for up to 200 products at once and WITHOUT writing a product — what a bulk import (baseline-io) calls before it writes through its own channel. Each item names its classifications and its values, by attribute code (\`attributes\`) or by the feature as the import knows it (\`features\`: \`{system, feature, value | values, unit}\`; ETIM's BMEcat id \`EF000008EU570448\` carries the unit). Answered per item: the values to store under the attribute codes, whether the product waits for the standards, each classification checked with its release and completeness, and the report. An attribute missing for a feature is created (unless \`create_attributes\` is false), and a feature the class does not foresee is added to it as the merchant's own (unless \`create_own_features\` is false). Nothing is refused for a value.`)
+  .option(`--items [items...]`, `The products to resolve, at most 200.`)
+  .option(`--correlation-id <correlation-id>`, `The import's id for this chunk (job and chunk index; the halves of a split chunk append \`/1\` and \`/2\`). What a call creates is recorded under it, and a call with the same id, or a half's id, answers those attributes and own features as created again — so a chunk asked again after a call ended without an answer still reports what the first attempt created. Optional: without it nothing is recorded.`)
+  .option(
+    `--create-attributes [value]`,
+    `Create the classification attribute of a feature that has none.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(
+    `--create-own-features [value]`,
+    `Add a feature the class does not foresee to it as the merchant's own.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--language <language>`, `The language the file is written in (BMEcat's LANGUAGE): an option label matched in another language is stored as its code and counted as a hint (\`other_language\`). Left out, the languages of the tenant's markets. \`languages\` takes several.`)
+  .option(`--languages [languages...]`, `Several languages the file is written in; see \`language\`.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { items, correlationId, createAttributes, createOwnFeatures, language, languages } = await promptForMissing(
+          _options,
+          classificationValuesResolveSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/classification-values/resolve`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (correlationId !== undefined) {
+          _payload[`correlation_id`] = correlationId;
+        }
+        if (createAttributes !== undefined) {
+          _payload[`create_attributes`] = createAttributes;
+        }
+        if (createOwnFeatures !== undefined) {
+          _payload[`create_own_features`] = createOwnFeatures;
+        }
+        if (items !== undefined) {
+          _payload[`items`] = items;
+        }
+        if (language !== undefined) {
+          _payload[`language`] = language;
+        }
+        if (languages !== undefined) {
+          _payload[`languages`] = languages;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, classificationValuesResolveSpecs, { method: "post" });
+const classificationValuesSettleSpecs: PromptSpec[] = [
+  { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Where the last call stopped; leave out to start.", type: "string", required: false },
+];
+products
+  .command(`classification-values-settle`)
+  .description(`Resolves again every product waiting for the classification standards (\`classification_pending\`), a page at a time while the budget lasts: values stored while the standards could not be reached are resolved, classifications that could not be checked are checked. Caller-driven: send the answered \`cursor\` back until \`done\`. Changes nothing, and says so, while the classifications app is not installed (\`installed: false\`) or cannot be reached (\`standards_reachable: false\`). The nightly \`settle-classification-values\` schedule runs the same pass.`)
+  .option(`--cursor <cursor>`, `Where the last call stopped; leave out to start.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { cursor } = await promptForMissing(
+          _options,
+          classificationValuesSettleSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/classification-values/settle`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (cursor !== undefined) {
+          _payload[`cursor`] = cursor;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, classificationValuesSettleSpecs, { method: "post" });
 const gridSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
@@ -979,6 +1118,345 @@ A body that names nothing writable is refused with 400 rather than answered as a
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, productAssociationsUpdateSpecs, { method: "put" });
+const productClassificationsListSpecs: PromptSpec[] = [
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
+  { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.", type: "string", required: false },
+  { key: "id", option: "--id <id>", name: "id", description: "Exact match on `id`. The row's own id, generated by the database. A client never sends one; it reads one back and uses it in the path of every later call.", type: "string", required: false },
+  { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "Exact match on `product_id`. The product that carries the classification. Deleting the product deletes its classifications with it.", type: "string", required: false },
+  { key: "system", option: "--system <system>", name: "system", description: "Exact match on `system`. The classification standard, by its code in capitals: `ETIM`, `ECLASS`, `UNSPSC`, `GS1_GPC`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.", type: "string", required: false },
+  { key: "release", option: "--release <release>", name: "release", description: "Exact match on `release`. The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.", type: "string", required: false },
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "Exact match on `class_code`. The class, by the standard's own code. Checked against the standard on every write that changes it, and never refused for what the answer was: `check_state` says it.", type: "string", required: false },
+  { key: "source", option: "--source <source>", name: "source", description: "Exact match on `source`. How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). `GET /products/vocabularies/classification-sources` serves the words.", type: "string", required: false, enum: ["import","manual","derived"] },
+  { key: "checkState", option: "--check-state <check-state>", name: "check_state", description: "Exact match on `check_state`. What the standard said about the class when it was last asked: 'verified' (the release holds it), 'unverified' (the standards could not be reached; the settle pass asks again) or 'missing' (the release does not hold it — kept, so no import loses it). Kept by this app; a value sent in a write is dropped. `GET /products/vocabularies/classification-check-states` serves the words.", type: "string", required: false, enum: ["verified","unverified","missing"] },
+  { key: "completeness", option: "--completeness <completeness>", name: "completeness", description: "Exact match on `completeness`. How many of the class's features the product fills: `filled` of `total`, `ratio` between 0 and 1, the feature codes `missing`, the `release` measured against and `measured_at`. A feature counts as filled when its classification attribute holds a value in any scope that is not marked `invalid`; features the tenant hid are not counted. Kept by this app on every write of the product's classification values and of the classification itself; null until the class could be read. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
+  { key: "position", option: "--position <position>", name: "position", description: "Exact match on `position`. Sort order of this classification among the product's classifications.", type: "integer", required: false },
+  { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact match on `created_at`. When the row was created. Server-set — it is not part of any request body.", type: "string", required: false },
+  { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact match on `updated_at`. When the row was last written. Server-set — it is not part of any request body.", type: "string", required: false },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+products
+  .command(`product-classifications-list`)
+  .description(`One classification of one product: a class of a standard (ETIM, ECLASS, UNSPSC, GS1 GPC, the tenant's own) in a release. A product carries any number of them — several standards side by side, next to its own categories and attributes (RAD-574). Every write that changes the class asks the classifications app and keeps the answer in \`check_state\` instead of refusing; giving a product a class resolves the values it already holds in that standard; \`completeness\` says how many of the class's features it fills. The classification values themselves are attributes of type \`classification\` in \`attribute_values\`.
+
+Every column of \`product_classifications\` is an exact-match query parameter, \`order\` sorts by one column, and \`limit\`/\`offset\` page through \`page.total\`. A query key that is NOT a column is dropped rather than refused, and the \`filter\` object echoes the ones that were understood — that echo is the only way to tell an unfiltered answer from an empty one. It reads rows exactly as they are stored: no join is resolved, no jsonb value is unpacked.
+
+The classifications of products in the trash are left out, and \`page.total\` does not count them: a product in the trash keeps its classifications for a restore, but acts nowhere. Read by its id, such a classification still answers.
+
+Answered from the gateway's tenant cache for up to 30 minutes and dropped the moment this entity is written, because the data model changes weekly at most and every product page asks the same question.`)
+  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
+  .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.`)
+  .option(`--id <id>`, `Exact match on \`id\`. The row's own id, generated by the database. A client never sends one; it reads one back and uses it in the path of every later call.`)
+  .option(`--product-id <product-id>`, `Exact match on \`product_id\`. The product that carries the classification. Deleting the product deletes its classifications with it.`)
+  .option(`--system <system>`, `Exact match on \`system\`. The classification standard, by its code in capitals: \`ETIM\`, \`ECLASS\`, \`UNSPSC\`, \`GS1_GPC\`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.`)
+  .option(`--release <release>`, `Exact match on \`release\`. The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.`)
+  .option(`--class-code <class-code>`, `Exact match on \`class_code\`. The class, by the standard's own code. Checked against the standard on every write that changes it, and never refused for what the answer was: \`check_state\` says it.`)
+  .option(`--source <source>`, `Exact match on \`source\`. How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). \`GET /products/vocabularies/classification-sources\` serves the words.`)
+  .option(`--check-state <check-state>`, `Exact match on \`check_state\`. What the standard said about the class when it was last asked: 'verified' (the release holds it), 'unverified' (the standards could not be reached; the settle pass asks again) or 'missing' (the release does not hold it — kept, so no import loses it). Kept by this app; a value sent in a write is dropped. \`GET /products/vocabularies/classification-check-states\` serves the words.`)
+  .option(`--completeness <completeness>`, `Exact match on \`completeness\`. How many of the class's features the product fills: \`filled\` of \`total\`, \`ratio\` between 0 and 1, the feature codes \`missing\`, the \`release\` measured against and \`measured_at\`. A feature counts as filled when its classification attribute holds a value in any scope that is not marked \`invalid\`; features the tenant hid are not counted. Kept by this app on every write of the product's classification values and of the classification itself; null until the class could be read. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
+  .option(`--position <position>`, `Exact match on \`position\`. Sort order of this classification among the product's classifications.`, parseInteger)
+  .option(`--created-at <created-at>`, `Exact match on \`created_at\`. When the row was created. Server-set — it is not part of any request body.`)
+  .option(`--updated-at <updated-at>`, `Exact match on \`updated_at\`. When the row was last written. Server-set — it is not part of any request body.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { limit, offset, order, id, productId, system, release, classCode, source, checkState, completeness, position, createdAt, updatedAt, filter } = await promptForMissing(
+          _options,
+          productClassificationsListSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/product_classifications`;
+        const _payload: RequestParams = {};
+        if (limit !== undefined) {
+          _payload[`limit`] = limit;
+        }
+        if (offset !== undefined) {
+          _payload[`offset`] = offset;
+        }
+        if (order !== undefined) {
+          _payload[`order`] = order;
+        }
+        if (id !== undefined) {
+          _payload[`id`] = id;
+        }
+        if (productId !== undefined) {
+          _payload[`product_id`] = productId;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (release !== undefined) {
+          _payload[`release`] = release;
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (source !== undefined) {
+          _payload[`source`] = source;
+        }
+        if (checkState !== undefined) {
+          _payload[`check_state`] = checkState;
+        }
+        if (completeness !== undefined) {
+          _payload[`completeness`] = completeness;
+        }
+        if (position !== undefined) {
+          _payload[`position`] = position;
+        }
+        if (createdAt !== undefined) {
+          _payload[`created_at`] = createdAt;
+        }
+        if (updatedAt !== undefined) {
+          _payload[`updated_at`] = updatedAt;
+        }
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, productClassificationsListSpecs, { method: "get" });
+const productClassificationsCreateSpecs: PromptSpec[] = [
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "The class, by the standard's own code. Checked against the standard on every write that changes it, and never refused for what the answer was: `check_state` says it.", type: "string", required: true },
+  { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product that carries the classification. Deleting the product deletes its classifications with it.", type: "string", required: true },
+  { key: "system", option: "--system <system>", name: "system", description: "The classification standard, by its code in capitals: `ETIM`, `ECLASS`, `UNSPSC`, `GS1_GPC`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.", type: "string", required: true },
+  { key: "position", option: "--position <position>", name: "position", description: "Sort order of this classification among the product's classifications.", type: "integer", required: false },
+  { key: "release", option: "--release <release>", name: "release", description: "The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.", type: "string", required: false },
+  { key: "source", option: "--source <source>", name: "source", description: "How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). `GET /products/vocabularies/classification-sources` serves the words.", type: "string", required: false, enum: ["import","manual","derived"] },
+];
+products
+  .command(`product-classifications-create`)
+  .description(`Creates one product classification and answers 201 with the stored row, including the id and the timestamps the database filled in — a client never sends an id, it reads one back and uses it in the path of every later call.
+
+One classification of one product: a class of a standard (ETIM, ECLASS, UNSPSC, GS1 GPC, the tenant's own) in a release. A product carries any number of them — several standards side by side, next to its own categories and attributes (RAD-574). Every write that changes the class asks the classifications app and keeps the answer in \`check_state\` instead of refusing; giving a product a class resolves the values it already holds in that standard; \`completeness\` says how many of the class's features it fills. The classification values themselves are attributes of type \`classification\` in \`attribute_values\`.
+
+\`product_id\`, \`system\`, \`class_code\` are the only columns the database refuses the row without; everything else has a default or is nullable. A second row with the same \`product_id\`, \`system\`, \`release\` answers 409.`)
+  .option(`--class-code <class-code>`, `The class, by the standard's own code. Checked against the standard on every write that changes it, and never refused for what the answer was: \`check_state\` says it.`)
+  .option(`--product-id <product-id>`, `The product that carries the classification. Deleting the product deletes its classifications with it.`)
+  .option(`--system <system>`, `The classification standard, by its code in capitals: \`ETIM\`, \`ECLASS\`, \`UNSPSC\`, \`GS1_GPC\`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.`)
+  .option(`--position <position>`, `Sort order of this classification among the product's classifications.`, parseInteger)
+  .option(`--release <release>`, `The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.`)
+  .option(`--source <source>`, `How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). \`GET /products/vocabularies/classification-sources\` serves the words.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { classCode, productId, system, position, release, source } = await promptForMissing(
+          _options,
+          productClassificationsCreateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/product_classifications`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (position !== undefined) {
+          _payload[`position`] = position;
+        }
+        if (productId !== undefined) {
+          _payload[`product_id`] = productId;
+        }
+        if (release !== undefined) {
+          _payload[`release`] = release;
+        }
+        if (source !== undefined) {
+          _payload[`source`] = source;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, productClassificationsCreateSpecs, { method: "post" });
+const productClassificationsDeleteSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `product_classifications` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/product_classifications`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/product_classifications", hasLimit: true } },
+];
+products
+  .command(`product-classifications-delete`)
+  .description(`Deletes one product classification by id. It is a hard delete — the row is gone, and the answer is a confirmation rather than a result to branch on.
+
+Nothing in this schema references it, so nothing else changes.
+
+An id no product classification of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
+  .option(`--id <id>`, `The \`product_classifications\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/product_classifications\`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          productClassificationsDeleteSpecs,
+          _command,
+        );
+        await confirmDestructive(`products product-classifications-delete`);
+        const _client = await sdkForProject();
+        const _apiPath = `/products/product_classifications/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, productClassificationsDeleteSpecs, { method: "delete", destructive: true });
+const productClassificationsGetSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `product_classifications` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/product_classifications`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/product_classifications", hasLimit: true } },
+];
+products
+  .command(`product-classifications-get`)
+  .description(`Reads one product classification by its id — the whole row, every column, as it is stored.
+
+One classification of one product: a class of a standard (ETIM, ECLASS, UNSPSC, GS1 GPC, the tenant's own) in a release. A product carries any number of them — several standards side by side, next to its own categories and attributes (RAD-574). Every write that changes the class asks the classifications app and keeps the answer in \`check_state\` instead of refusing; giving a product a class resolves the values it already holds in that standard; \`completeness\` says how many of the class's features it fills. The classification values themselves are attributes of type \`classification\` in \`attribute_values\`.
+
+An id no product classification of this tenant carries answers 404, and so does one belonging to another tenant: row-level security makes that row invisible rather than forbidden. A malformed id answers 400 before the route is reached.
+
+Answered from the gateway's tenant cache for up to 30 minutes and dropped the moment this entity is written, because the data model changes weekly at most and every product page asks the same question.`)
+  .option(`--id <id>`, `The \`product_classifications\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/product_classifications\`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          productClassificationsGetSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/product_classifications/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, productClassificationsGetSpecs, { method: "get" });
+const productClassificationsUpdateSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `product_classifications` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/product_classifications`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/product_classifications", hasLimit: true } },
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "The class, by the standard's own code. Checked against the standard on every write that changes it, and never refused for what the answer was: `check_state` says it.", type: "string", required: false },
+  { key: "position", option: "--position <position>", name: "position", description: "Sort order of this classification among the product's classifications.", type: "integer", required: false },
+  { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product that carries the classification. Deleting the product deletes its classifications with it.", type: "string", required: false },
+  { key: "release", option: "--release <release>", name: "release", description: "The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.", type: "string", required: false },
+  { key: "source", option: "--source <source>", name: "source", description: "How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). `GET /products/vocabularies/classification-sources` serves the words.", type: "string", required: false, enum: ["import","manual","derived"] },
+  { key: "system", option: "--system <system>", name: "system", description: "The classification standard, by its code in capitals: `ETIM`, `ECLASS`, `UNSPSC`, `GS1_GPC`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.", type: "string", required: false },
+];
+products
+  .command(`product-classifications-update`)
+  .description(`Updates one product classification by id. A partial patch: the body names only the columns to change and every column it leaves out keeps its current value, so there is no read-modify-write and no way to blank a field by forgetting it.
+
+One classification of one product: a class of a standard (ETIM, ECLASS, UNSPSC, GS1 GPC, the tenant's own) in a release. A product carries any number of them — several standards side by side, next to its own categories and attributes (RAD-574). Every write that changes the class asks the classifications app and keeps the answer in \`check_state\` instead of refusing; giving a product a class resolves the values it already holds in that standard; \`completeness\` says how many of the class's features it fills. The classification values themselves are attributes of type \`classification\` in \`attribute_values\`.
+
+A body that names nothing writable is refused with 400 rather than answered as a no-op, an id nobody carries answers 404, and a value that collides on \`product_id\`, \`system\`, \`release\` answers 409.`)
+  .option(`--id <id>`, `The \`product_classifications\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/product_classifications\`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--class-code <class-code>`, `The class, by the standard's own code. Checked against the standard on every write that changes it, and never refused for what the answer was: \`check_state\` says it.`)
+  .option(`--position <position>`, `Sort order of this classification among the product's classifications.`, parseInteger)
+  .option(`--product-id <product-id>`, `The product that carries the classification. Deleting the product deletes its classifications with it.`)
+  .option(`--release <release>`, `The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.`)
+  .option(`--source <source>`, `How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). \`GET /products/vocabularies/classification-sources\` serves the words.`)
+  .option(`--system <system>`, `The classification standard, by its code in capitals: \`ETIM\`, \`ECLASS\`, \`UNSPSC\`, \`GS1_GPC\`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, classCode, position, productId, release, source, system } = await promptForMissing(
+          _options,
+          productClassificationsUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/product_classifications/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (position !== undefined) {
+          _payload[`position`] = position;
+        }
+        if (productId !== undefined) {
+          _payload[`product_id`] = productId;
+        }
+        if (release !== undefined) {
+          _payload[`release`] = release;
+        }
+        if (source !== undefined) {
+          _payload[`source`] = source;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, productClassificationsUpdateSpecs, { method: "put" });
 const releaseMigrationSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "The `cursor` the previous call answered — a product id — to continue where it stopped. Omitted or null starts at the first product.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing. False releases the products.", type: "boolean", required: false },
@@ -1401,6 +1879,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer.", type: "object", required: false },
   { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "The family that decides which attributes this product HAS. Without one nothing is required, completeness cannot be computed and the display name never resolves — `POST /products/{id}/family` is the call that sets it and computes completeness in the same step.", type: "string", required: false },
   { key: "familyVariantId", option: "--family-variant-id <family-variant-id>", name: "family_variant_id", description: "Which variant structure of the family this product follows — the axes it splits on. Null on a simple product.", type: "string", required: false },
+  { key: "highlightAttributes", option: "--highlight-attributes <highlight-attributes>", name: "highlight_attributes", description: "The features this product shows at the top of its page instead of its family's (RAD-587, E44), as attribute codes in the order shown. Null or an empty list takes the family's list. Each code must be a product attribute; at most 20. A read answers the resolved `highlights`.", type: "object", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Where the product sits in the variant hierarchy. 'simple' stands on its own. 'model' carries the values its variants share and is never sold itself. 'variant' carries the axis values and points at its model through `parent_id`.", type: "string", required: false, enum: ["simple","model","variant"] },
   { key: "manufacturerId", option: "--manufacturer-id <manufacturer-id>", name: "manufacturer_id", description: "The manufacturer record this product is made by — the one that carries the GPSR data a product offer has to show. Null when no manufacturer is linked; the older free text `attribute_values.common.manufacturer` stays readable while catalogs move over (`POST /products/manufacturers/migrate` links them). Deleting the manufacturer leaves the product unlinked, not deleted.", type: "string", required: false },
   { key: "parentId", option: "--parent-id <parent-id>", name: "parent_id", description: "The product MODEL this variant belongs to. Only a `variant` carries one. Deleting the model leaves its variants behind with a null parent rather than deleting them.", type: "string", required: false },
@@ -1458,6 +1937,7 @@ Defaults to \`{}\`, and an empty object is a normal state — a record nobody ha
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. \`external_id\` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by \`external_id\` and take this off the answer.`)
   .option(`--family-id <family-id>`, `The family that decides which attributes this product HAS. Without one nothing is required, completeness cannot be computed and the display name never resolves — \`POST /products/{id}/family\` is the call that sets it and computes completeness in the same step.`)
   .option(`--family-variant-id <family-variant-id>`, `Which variant structure of the family this product follows — the axes it splits on. Null on a simple product.`)
+  .option(`--highlight-attributes <highlight-attributes>`, `The features this product shows at the top of its page instead of its family's (RAD-587, E44), as attribute codes in the order shown. Null or an empty list takes the family's list. Each code must be a product attribute; at most 20. A read answers the resolved \`highlights\`.`)
   .option(`--kind <kind>`, `Where the product sits in the variant hierarchy. 'simple' stands on its own. 'model' carries the values its variants share and is never sold itself. 'variant' carries the axis values and points at its model through \`parent_id\`.`)
   .option(`--manufacturer-id <manufacturer-id>`, `The manufacturer record this product is made by — the one that carries the GPSR data a product offer has to show. Null when no manufacturer is linked; the older free text \`attribute_values.common.manufacturer\` stays readable while catalogs move over (\`POST /products/manufacturers/migrate\` links them). Deleting the manufacturer leaves the product unlinked, not deleted.`)
   .option(`--parent-id <parent-id>`, `The product MODEL this variant belongs to. Only a \`variant\` carries one. Deleting the model leaves its variants behind with a null parent rather than deleting them.`)
@@ -1475,7 +1955,7 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, attributeValues, baseValues, channelRelease, channels, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, kind, manufacturerId, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sku, sourceData, sourceSyncedAt, status, taxClass, trashBatch } = await promptForMissing(
+        const { id, attributeValues, baseValues, channelRelease, channels, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, highlightAttributes, kind, manufacturerId, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sku, sourceData, sourceSyncedAt, status, taxClass, trashBatch } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -1525,6 +2005,9 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
         }
         if (familyVariantId !== undefined) {
           _payload[`family_variant_id`] = familyVariantId;
+        }
+        if (highlightAttributes !== undefined) {
+          _payload[`highlight_attributes`] = resolveBodyParam(highlightAttributes);
         }
         if (kind !== undefined) {
           _payload[`kind`] = kind;

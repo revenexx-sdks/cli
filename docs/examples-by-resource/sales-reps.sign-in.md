@@ -61,7 +61,7 @@ revenexx sales-reps-sign-in auth-me \
 
 ## auth-mfa-challenge-request
 
-Mail the second-factor code again
+Mail the second-factor code again, or ask for the authenticator's
 
 ```bash
 revenexx sales-reps-sign-in auth-mfa-challenge-request \

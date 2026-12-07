@@ -104,7 +104,7 @@ Discard a dead-lettered firing
 
 ```bash
 revenexx integrations discard-dead-letter \
-    --id 1
+    --id ''
 ```
 
 ## replay-dead-letter
@@ -113,7 +113,7 @@ Replay a dead-lettered firing
 
 ```bash
 revenexx integrations replay-dead-letter \
-    --id 1
+    --id ''
 ```
 
 ## list-nodes
@@ -395,7 +395,7 @@ Delete a workflow
 
 ```bash
 revenexx integrations delete-workflow \
-    --id 1
+    --id ''
 ```
 
 ## get-workflow
@@ -404,7 +404,7 @@ Show a workflow
 
 ```bash
 revenexx integrations get-workflow \
-    --id 1
+    --id ''
 ```
 
 ## update-workflow
@@ -413,7 +413,7 @@ Replace a workflow
 
 ```bash
 revenexx integrations update-workflow \
-    --id 1 \
+    --id '' \
     --active true \
     --blob-definition-version v0-draft \
     --execution-mode async_only \
@@ -426,7 +426,7 @@ List dead-lettered firings for a workflow
 
 ```bash
 revenexx integrations list-workflow-dead-letters \
-    --workflow-id 1
+    --workflow-id ''
 ```
 
 ## list-runs
@@ -435,7 +435,7 @@ List runs for a workflow
 
 ```bash
 revenexx integrations list-runs \
-    --workflow-id 1
+    --workflow-id ''
 ```
 
 ## create-run
@@ -444,7 +444,7 @@ Start a workflow run
 
 ```bash
 revenexx integrations create-run \
-    --workflow-id 1
+    --workflow-id ''
 ```
 
 ## get-run
@@ -453,8 +453,8 @@ Get a workflow run
 
 ```bash
 revenexx integrations get-run \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## cancel-run
@@ -463,8 +463,8 @@ Cancel a running workflow run
 
 ```bash
 revenexx integrations cancel-run \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## get-run-details
@@ -473,8 +473,8 @@ Get execution details for a workflow run
 
 ```bash
 revenexx integrations get-run-details \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## get-run-history
@@ -483,8 +483,8 @@ Get execution history for a workflow run
 
 ```bash
 revenexx integrations get-run-history \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## resume-run
@@ -493,8 +493,8 @@ Resume a failed workflow run from its failed step
 
 ```bash
 revenexx integrations resume-run \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## retry-run
@@ -503,8 +503,8 @@ Re-run a previous workflow run
 
 ```bash
 revenexx integrations retry-run \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## get-run-stack-trace
@@ -513,8 +513,8 @@ Get the current call stack of a running workflow
 
 ```bash
 revenexx integrations get-run-stack-trace \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## list-run-steps
@@ -523,8 +523,8 @@ Get the per-node steps of a workflow run
 
 ```bash
 revenexx integrations list-run-steps \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## terminate-run
@@ -533,8 +533,8 @@ Terminate a running workflow run
 
 ```bash
 revenexx integrations terminate-run \
-    --workflow-id 1 \
-    --run-id 1
+    --workflow-id '' \
+    --run-id ''
 ```
 
 ## list-triggers
@@ -543,7 +543,7 @@ List triggers for a workflow
 
 ```bash
 revenexx integrations list-triggers \
-    --workflow-id 1
+    --workflow-id ''
 ```
 
 ## create-trigger
@@ -552,7 +552,7 @@ Create a trigger
 
 ```bash
 revenexx integrations create-trigger \
-    --workflow-id 1 \
+    --workflow-id '' \
     --handle '' \
     --type manual
 ```
@@ -563,7 +563,7 @@ Rotate the ingest secret of a public webhook trigger
 
 ```bash
 revenexx integrations rotate-trigger-secret \
-    --workflow-id 1 \
+    --workflow-id '' \
     --trigger-handle ''
 ```
 
@@ -573,8 +573,8 @@ Delete a trigger
 
 ```bash
 revenexx integrations delete-trigger \
-    --workflow-id 1 \
-    --trigger-id 1
+    --workflow-id '' \
+    --trigger-id ''
 ```
 
 ## update-trigger
@@ -583,8 +583,8 @@ Update a trigger
 
 ```bash
 revenexx integrations update-trigger \
-    --workflow-id 1 \
-    --trigger-id 1 \
+    --workflow-id '' \
+    --trigger-id '' \
     --active true \
     --type manual
 ```

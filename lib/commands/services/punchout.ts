@@ -98,6 +98,7 @@ const accountsCreateSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", type: "string", required: true },
   { key: "protocol", option: "--protocol <protocol>", name: "protocol", type: "string", required: true },
   { key: "authStrategy", option: "--auth-strategy <auth-strategy>", name: "auth_strategy", description: "Null is ignored: a new account takes the default, a corrected one keeps its value.", type: "string", required: false },
+  { key: "classificationTarget", option: "--classification-target <classification-target>", name: "classification_target", description: "The classification system and release this account's procurement system files lines under, `{system, release}` — a system code and a release version as the classifications app offers them (GET /v1/classifications/standards). A mapping reading the `classification` source sends each article's class in that target: exactly where the article carries it, translated where a mapping exists, empty where nothing fits. Null — the ordinary case — means the tenant's delivery default, and with none either the shipped cXML rows send the `unspsc` attribute as before. One half without the other is refused.", type: "object", required: false },
   { key: "credentialDomain", option: "--credential-domain <credential-domain>", name: "credential_domain", type: "string", required: false },
   { key: "credentialIdentity", option: "--credential-identity <credential-identity>", name: "credential_identity", type: "string", required: false },
   { key: "credentialSecret", option: "--credential-secret <credential-secret>", name: "credential_secret", type: "string", required: false, secret: true },
@@ -129,6 +130,7 @@ punchout
   .option(`--name <name>`, ``)
   .option(`--protocol <protocol>`, ``)
   .option(`--auth-strategy <auth-strategy>`, `Null is ignored: a new account takes the default, a corrected one keeps its value.`)
+  .option(`--classification-target <classification-target>`, `The classification system and release this account's procurement system files lines under, \`{system, release}\` — a system code and a release version as the classifications app offers them (GET /v1/classifications/standards). A mapping reading the \`classification\` source sends each article's class in that target: exactly where the article carries it, translated where a mapping exists, empty where nothing fits. Null — the ordinary case — means the tenant's delivery default, and with none either the shipped cXML rows send the \`unspsc\` attribute as before. One half without the other is refused.`)
   .option(`--credential-domain <credential-domain>`, ``)
   .option(`--credential-identity <credential-identity>`, ``)
   .option(`--credential-secret <credential-secret>`, ``)
@@ -169,7 +171,7 @@ punchout
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { channelCode, code, name, protocol, authStrategy, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, organizationId, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy } = await promptForMissing(
+        const { channelCode, code, name, protocol, authStrategy, classificationTarget, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, organizationId, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy } = await promptForMissing(
           _options,
           accountsCreateSpecs,
           _command,
@@ -189,6 +191,9 @@ punchout
         }
         if (channelCode !== undefined) {
           _payload[`channel_code`] = channelCode;
+        }
+        if (classificationTarget !== undefined) {
+          _payload[`classification_target`] = resolveBodyParam(classificationTarget);
         }
         if (code !== undefined) {
           _payload[`code`] = code;
@@ -348,6 +353,7 @@ const accountsUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "authStrategy", option: "--auth-strategy <auth-strategy>", name: "auth_strategy", description: "Null is ignored: a new account takes the default, a corrected one keeps its value.", type: "string", required: false },
   { key: "channelCode", option: "--channel-code <channel-code>", name: "channel_code", type: "string", required: false },
+  { key: "classificationTarget", option: "--classification-target <classification-target>", name: "classification_target", description: "The classification system and release this account's procurement system files lines under, `{system, release}` — a system code and a release version as the classifications app offers them (GET /v1/classifications/standards). A mapping reading the `classification` source sends each article's class in that target: exactly where the article carries it, translated where a mapping exists, empty where nothing fits. Null — the ordinary case — means the tenant's delivery default, and with none either the shipped cXML rows send the `unspsc` attribute as before. One half without the other is refused.", type: "object", required: false },
   { key: "code", option: "--code <code>", name: "code", type: "string", required: false },
   { key: "credentialDomain", option: "--credential-domain <credential-domain>", name: "credential_domain", type: "string", required: false },
   { key: "credentialIdentity", option: "--credential-identity <credential-identity>", name: "credential_identity", type: "string", required: false },
@@ -380,6 +386,7 @@ punchout
   .option(`--id <id>`, ``)
   .option(`--auth-strategy <auth-strategy>`, `Null is ignored: a new account takes the default, a corrected one keeps its value.`)
   .option(`--channel-code <channel-code>`, ``)
+  .option(`--classification-target <classification-target>`, `The classification system and release this account's procurement system files lines under, \`{system, release}\` — a system code and a release version as the classifications app offers them (GET /v1/classifications/standards). A mapping reading the \`classification\` source sends each article's class in that target: exactly where the article carries it, translated where a mapping exists, empty where nothing fits. Null — the ordinary case — means the tenant's delivery default, and with none either the shipped cXML rows send the \`unspsc\` attribute as before. One half without the other is refused.`)
   .option(`--code <code>`, ``)
   .option(`--credential-domain <credential-domain>`, ``)
   .option(`--credential-identity <credential-identity>`, ``)
@@ -423,7 +430,7 @@ punchout
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, authStrategy, channelCode, code, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, name, organizationId, protocol, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy } = await promptForMissing(
+        const { id, authStrategy, channelCode, classificationTarget, code, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, name, organizationId, protocol, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy } = await promptForMissing(
           _options,
           accountsUpdateSpecs,
           _command,
@@ -443,6 +450,9 @@ punchout
         }
         if (channelCode !== undefined) {
           _payload[`channel_code`] = channelCode;
+        }
+        if (classificationTarget !== undefined) {
+          _payload[`classification_target`] = resolveBodyParam(classificationTarget);
         }
         if (code !== undefined) {
           _payload[`code`] = code;
@@ -2634,7 +2644,7 @@ const vocabulariesGetSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`vocabularies-get`)
-  .description(`One vocabulary in full: every permitted value with its title, its description and the badge tone a UI colours it with. The values are read out of the column's CHECK constraint, so the served set IS the set the database accepts and the set the mapping engine understands — a mapping editor offering anything else would produce silently empty fields. \`mapping-sources\` carries the 25 sources of ADR-0003 (three of them namespaced \`cxml.*\`, offered only for a cXML account) and \`mapping-mutators\` the 20 chainable mutators; each value's description names the config keys it reads and which of them are required. Answers 404 for an unknown name.`)
+  .description(`One vocabulary in full: every permitted value with its title, its description and the badge tone a UI colours it with. The values are read out of the column's CHECK constraint, so the served set IS the set the database accepts and the set the mapping engine understands — a mapping editor offering anything else would produce silently empty fields. \`mapping-sources\` carries the 26 sources of ADR-0003 (three of them namespaced \`cxml.*\`, offered only for a cXML account) and \`mapping-mutators\` the 20 chainable mutators; each value's description names the config keys it reads and which of them are required. Answers 404 for an unknown name.`)
   .option(`--name <name>`, `The vocabulary name — the part after the dot in the qualified id.`)
   .action(
     actionRunner(

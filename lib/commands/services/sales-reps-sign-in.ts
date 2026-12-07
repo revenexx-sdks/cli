@@ -84,7 +84,7 @@ const authLoginSpecs: PromptSpec[] = [
 ];
 salesRepsSignIn
   .command(`auth-login`)
-  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. The identity service checks the password; a wrong one, an address nobody holds, a blocked login and a login with no active rep — a shop buyer's, a deactivated rep's — all get the same 401. With the tenant's second factor on, the code is mailed here and the answer is \`mfa_required: true\` with a session \`me\` refuses until the code is confirmed.`)
+  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. The identity service checks the password; a wrong one, an address nobody holds, a blocked login and a login with no active rep — a shop buyer's, a deactivated rep's — all get the same 401. With the tenant's second factor on, the code is mailed here and the answer is \`mfa_required: true\` with a session \`me\` refuses until the code is confirmed. Where the tenant allows only the authenticator and the rep has none, the mailed code opens a sign-in for the authenticator's setup only, which the answer says with \`authenticator_setup_required: true\`; an app is refused with 403 instead and nothing is mailed.`)
   .alias("sales-reps-auth-login")
   .option(`--email <email>`, `The address the rep signs in with. Compared as the identity service holds it: trimmed and in lower case.`)
   .option(`--password <password>`, `The rep's password.`)
@@ -228,7 +228,7 @@ const authMagicLinkConfirmSpecs: PromptSpec[] = [
 ];
 salesRepsSignIn
   .command(`auth-magic-link-confirm`)
-  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. Redeems the link once. The link proves the mailbox, so it satisfies the second factor too.`)
+  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. Redeems the link once. The link proves the mailbox, so it satisfies the second factor too. Where the tenant allows only the authenticator (\`mfa_methods: ["totp"]\`), the mailbox completes nothing: a rep with an authenticator is answered \`mfa_required: true\` and owes its code or the phone, and a rep without one gets a sign-in for the authenticator's setup only (\`authenticator_setup_required: true\`, no \`rep\`; an app is refused with 403).`)
   .alias("sales-reps-auth-magic-link-confirm")
   .option(`--secret <secret>`, `\`secret\` from the sign-in link's query. Single use.`)
   .option(`--user-id <user-id>`, `\`userId\` from the sign-in link's query.`)
@@ -320,16 +320,18 @@ salesRepsSignIn
 registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMeSpecs, { method: "post" });
 const authMfaChallengeRequestSpecs: PromptSpec[] = [
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.", type: "string", required: true, secret: true },
+  { key: "factor", option: "--factor <factor>", name: "factor", description: "`email` (the default): mail a code. `totp`: the code comes from the rep's authenticator.", type: "string", required: false, enum: ["email","totp"] },
 ];
 salesRepsSignIn
   .command(`auth-mfa-challenge-request`)
-  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. The password sign-in already mails the first code; this sends another for the same half-finished sign-in. Needs that sign-in's session secret.`)
+  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. With \`factor: email\` (the default) a code is mailed for the half-finished sign-in — again, or for the first time where the sign-in mailed none because the rep has an authenticator. With \`factor: totp\` nothing is mailed: the challenge names what the authenticator's code answers. Needs that sign-in's session secret.`)
   .alias("sales-reps-auth-mfa-challenge-request")
   .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.`)
+  .option(`--factor <factor>`, `\`email\` (the default): mail a code. \`totp\`: the code comes from the rep's authenticator.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sessionSecret } = await promptForMissing(
+        const { sessionSecret, factor } = await promptForMissing(
           _options,
           authMfaChallengeRequestSpecs,
           _command,
@@ -343,6 +345,9 @@ salesRepsSignIn
             throw new Error("--data must be a JSON object");
           }
           Object.assign(_payload, body as RequestParams);
+        }
+        if (factor !== undefined) {
+          _payload[`factor`] = factor;
         }
         if (sessionSecret !== undefined) {
           _payload[`session_secret`] = sessionSecret;
@@ -363,15 +368,15 @@ salesRepsSignIn
 registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaChallengeRequestSpecs, { method: "post" });
 const authMfaChallengeConfirmSpecs: PromptSpec[] = [
   { key: "challengeId", option: "--challenge-id <challenge-id>", name: "challenge_id", description: "The challenge from the sign-in, or from the request for a new code.", type: "string", required: true },
-  { key: "code", option: "--code <code>", name: "code", description: "The code from the mail. Spaces in it do not matter.", type: "string", required: true },
+  { key: "code", option: "--code <code>", name: "code", description: "The code from the mail, or the authenticator's code for a `totp` challenge. Spaces in it do not matter.", type: "string", required: true },
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.", type: "string", required: true, secret: true },
 ];
 salesRepsSignIn
   .command(`auth-mfa-challenge-confirm`)
-  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. Completes the sign-in the password started: from here \`me\` accepts the session. Does not answer the secret again — the portal's server already holds it.`)
+  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. Completes the sign-in the password started: from here \`me\` accepts the session. Does not answer the secret again — the portal's server already holds it. Where the tenant allows only the authenticator and the rep has none, the mailed code completes a sign-in for the authenticator's setup only: \`authenticator_setup_required: true\` and no \`rep\` (an app is refused with 403 and the sign-in ended).`)
   .alias("sales-reps-auth-mfa-challenge-confirm")
   .option(`--challenge-id <challenge-id>`, `The challenge from the sign-in, or from the request for a new code.`)
-  .option(`--code <code>`, `The code from the mail. Spaces in it do not matter.`)
+  .option(`--code <code>`, `The code from the mail, or the authenticator's code for a \`totp\` challenge. Spaces in it do not matter.`)
   .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.`)
   .action(
     actionRunner(
@@ -463,7 +468,7 @@ const authOtpConfirmSpecs: PromptSpec[] = [
 ];
 salesRepsSignIn
   .command(`auth-otp-confirm`)
-  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. Redeemed with the address the code went to, because the request never answered an id. Usable once; satisfies the second factor. A code takes five wrong tries; after them it is void, even when right, until a new one is asked for. Ten wrong tries of a login's codes within an hour have every code of the login refused until the hour has passed; a sign-in link still works. A login holds one live link or code: asking for a new one voids the one before it. A void code is refused in the same words as a wrong one.`)
+  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. Redeemed with the address the code went to, because the request never answered an id. Usable once; satisfies the second factor. A code takes five wrong tries; after them it is void, even when right, until a new one is asked for. Ten wrong tries of a login's codes within an hour have every code of the login refused until the hour has passed; a sign-in link still works. A login holds one live link or code: asking for a new one voids the one before it. A void code is refused in the same words as a wrong one. Where the tenant allows only the authenticator (\`mfa_methods: ["totp"]\`), the mailbox completes nothing: a rep with an authenticator is answered \`mfa_required: true\` and owes its code or the phone, and a rep without one gets a sign-in for the authenticator's setup only (\`authenticator_setup_required: true\`, no \`rep\`; an app is refused with 403).`)
   .alias("sales-reps-auth-otp-confirm")
   .option(`--code <code>`, `The code from the mail. Spaces and the case of its letters do not matter, and a code mailed before the tenant changed its code format still works until it expires.`)
   .option(`--email <email>`, `The address the code was sent to. Compared as the identity service holds it: trimmed and in lower case.`)

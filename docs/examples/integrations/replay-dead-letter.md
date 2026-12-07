@@ -1,4 +1,4 @@
 ```bash
 revenexx integrations replay-dead-letter \
-    --id 1
+    --id ''
 ```

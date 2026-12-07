@@ -92,7 +92,7 @@ const listSpecs: PromptSpec[] = [
 ];
 quotesQuotes
   .command(`list`)
-  .description(`The quote list — a merchant's work queue and a buyer's history, depending on who is asking. Filter \`?status=quoted\` for what is waiting on the customer, \`?status=requested\` for what nobody has picked up yet, and \`?owner_id=\` for one salesperson's desk; \`status\` takes several values separated by commas. A call the gateway attributes to a buyer is narrowed to that buyer's organisation whatever it asks for. Newest first unless \`order\` says otherwise. A SALES REP (a caller the rep portal asserts) is answered only the quotes of the organizations they cover in sales-reps — any other quote is absent from a list and its total, and a 404 at its address — and reads the detail as the customer does.`)
+  .description(`The quote list — a merchant's work queue and a buyer's history, depending on who is asking. Filter \`?status=quoted\` for what is waiting on the customer, \`?status=requested\` for what nobody has picked up yet, and \`?owner_id=\` for one salesperson's desk; \`status\` takes several values separated by commas. A call the gateway attributes to a buyer is narrowed to that buyer's organisation whatever it asks for. Newest first unless \`order\` says otherwise. A SALES USER needs \`revenexx.quotes.read\` (403 \`permission_missing\` without it) and is answered only the quotes of the organizations in the data scope the gateway states for that key: any other quote is absent from a list and its total, and a 404 at its address. A sales user reads the detail as the customer does. A buyer is not asked for the key.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
@@ -194,7 +194,7 @@ const createSpecs: PromptSpec[] = [
 ];
 quotesQuotes
   .command(`create`)
-  .description(`Sales opens a quote for a customer who never sent a cart — the normal case when a salesperson quotes over the phone. It starts on the desk rather than in the queue, because the person opening it IS the desk.`)
+  .description(`Sales opens a quote for a customer who never sent a cart — the normal case when a salesperson quotes over the phone. It starts on the desk rather than in the queue, because the person opening it IS the desk. A SALES USER needs \`revenexx.quotes.manage\` (403 \`permission_missing\` without it) and reaches only the quotes of the organizations in the data scope the gateway states for that key; any other quote is a 404, and a quote they open names a customer in that scope. They act as the seller, and the trail records them as \`rep:<code>\`.`)
   .option(`--currency <currency>`, `ISO 4217 code every amount is read in.`)
   .option(`--items [items...]`, `The positions. At least one.`)
   .option(`--billing-address <billing-address>`, `Where an invoice would go, in the platform address type (customers app). The old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.`)
@@ -292,7 +292,7 @@ const getSpecs: PromptSpec[] = [
 ];
 quotesQuotes
   .command(`get`)
-  .description(`The quote record without its positions. For everything at once — positions, trail and attachments — read the detail. A SALES REP (a caller the rep portal asserts) is answered only the quotes of the organizations they cover in sales-reps — any other quote is absent from a list and its total, and a 404 at its address — and reads the detail as the customer does.`)
+  .description(`The quote record without its positions. For everything at once — positions, trail and attachments — read the detail. A SALES USER needs \`revenexx.quotes.read\` (403 \`permission_missing\` without it) and is answered only the quotes of the organizations in the data scope the gateway states for that key: any other quote is absent from a list and its total, and a 404 at its address. A sales user reads the detail as the customer does. A buyer is not asked for the key.`)
   .option(`--id <id>`, `The quote.`)
   .action(
     actionRunner(
@@ -325,7 +325,7 @@ const copySpecs: PromptSpec[] = [
 ];
 quotesQuotes
   .command(`copy`)
-  .description(`Opens a new quote from an existing one, as the desk's own work: it takes the next number, starts \`in_review\` with revision 1 and no request date, keeps the customer, the addresses, the carriage and the notes, and carries none of the original's decisions, deadline, cart or source keys. \`parts: ["items"]\` (the default) copies the positions with their prices and discounts, every decision open again.`)
+  .description(`Opens a new quote from an existing one, as the desk's own work: it takes the next number, starts \`in_review\` with revision 1 and no request date, keeps the customer, the addresses, the carriage and the notes, and carries none of the original's decisions, deadline, cart or source keys. \`parts: ["items"]\` (the default) copies the positions with their prices and discounts, every decision open again. A SALES USER needs \`revenexx.quotes.manage\` (403 \`permission_missing\` without it) and reaches only the quotes of the organizations in the data scope the gateway states for that key; any other quote is a 404, and a quote they open names a customer in that scope. They act as the seller, and the trail records them as \`rep:<code>\`.`)
   .option(`--id <id>`, `The quote to copy.`)
   .option(`--parts [parts...]`, `What to copy along. \`items\` is the only part.`)
   .action(
@@ -369,7 +369,7 @@ const detailSpecs: PromptSpec[] = [
 ];
 quotesQuotes
   .command(`detail`)
-  .description(`The whole quote in one call: the record, its positions in order, the trail of every move and note, and the attachments. This is what a record page and a storefront both read. A buyer — or any caller asking with \`audience=customer\` — reads only the entries and files meant for the customer; the merchant's internal notes stay on the merchant's side. Another organisation's quote does not exist for a buyer. A SALES REP (a caller the rep portal asserts) is answered only the quotes of the organizations they cover in sales-reps — any other quote is absent from a list and its total, and a 404 at its address — and reads the detail as the customer does.`)
+  .description(`The whole quote in one call: the record, its positions in order, the trail of every move and note, and the attachments. This is what a record page and a storefront both read. A buyer — or any caller asking with \`audience=customer\` — reads only the entries and files meant for the customer; the merchant's internal notes stay on the merchant's side. Another organisation's quote does not exist for a buyer. A SALES USER needs \`revenexx.quotes.read\` (403 \`permission_missing\` without it) and is answered only the quotes of the organizations in the data scope the gateway states for that key: any other quote is absent from a list and its total, and a 404 at its address. A sales user reads the detail as the customer does. A buyer is not asked for the key.`)
   .option(`--id <id>`, `The quote.`)
   .option(`--audience <audience>`, `Read the quote as its customer sees it: internal notes and files left out.`)
   .action(
@@ -567,7 +567,7 @@ quotesQuotes
     ),
   );
 const vocabularySpecs: PromptSpec[] = [
-  { key: "name", option: "--name <name>", name: "name", description: "Which list.", type: "string", required: true, enum: ["actor","attachment-direction","event-kind","item-decision","price-reason","quote-origin","quote-status","visibility"], resource: { listPath: "/quotes/vocabularies", hasLimit: false } },
+  { key: "name", option: "--name <name>", name: "name", description: "Which list.", type: "string", required: true, enum: ["actor","attachment-direction","event-kind","item-decision","price-reason","quote-origin","quote-status","release-status","visibility"], resource: { listPath: "/quotes/vocabularies", hasLimit: false } },
 ];
 quotesQuotes
   .command(`vocabulary`)

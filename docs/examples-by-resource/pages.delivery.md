@@ -56,3 +56,11 @@ Resolve the template page of a record
 ```bash
 revenexx pages-delivery template
 ```
+
+## version
+
+Read the delivery version
+
+```bash
+revenexx pages-delivery version
+```

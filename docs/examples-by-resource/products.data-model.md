@@ -96,6 +96,14 @@ Describe a family's fields
 revenexx products-data-model attribute-schema
 ```
 
+## attribute-types-list
+
+List the attribute types
+
+```bash
+revenexx products-data-model attribute-types-list
+```
+
 ## attribute-groups-list
 
 List attribute groups

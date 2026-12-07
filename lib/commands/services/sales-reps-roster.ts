@@ -36,7 +36,7 @@ const repsListSpecs: PromptSpec[] = [
   { key: "phone", option: "--phone <phone>", name: "phone", description: "Filter to rows whose `phone` is exactly this value. How a customer or a colleague reaches this rep, as the merchant writes it. Free text rather than a validated number: an internal extension, a second mobile and a note in brackets are all things that really appear in this field, and refusing them would cost a merchant the information.", type: "string", required: false },
   { key: "territory", option: "--territory <territory>", name: "territory", description: "Filter by the patch a rep covers. An exact match on one label, because a territory here is text and not a tree — there is no \"inside\" to search.", type: "string", required: false },
   { key: "active", option: "--active <active>", name: "active", description: "Filter to the reps who are working (`true`) or the ones who have left (`false`). This is the selector a screen uses instead of deleting anybody: a deactivated rep keeps their record and their assignments.", type: "boolean", required: false },
-  { key: "mayActForBuyers", option: "--may-act-for-buyers <may-act-for-buyers>", name: "may_act_for_buyers", description: "Filter to rows whose `may_act_for_buyers` is exactly this value. Whether this rep may open the shop as one of their customers' buyers (POST /sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act). True by default: carrying a customer is what makes a rep act for its buyers, and an operator switches it off for a rep who may only look. It narrows nothing else — the worklist stays readable either way.", type: "boolean", required: false },
+  { key: "teamCode", option: "--team-code <team-code>", name: "team_code", description: "Filter to rows whose `team_code` is exactly this value. The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope `team` reaches: the customers every member of the team carries. Without a team, `team` reaches only the person's own customers. A code naming no team is refused on a write (400 `unknown_team`).", type: "string", required: false },
   { key: "showsEmail", option: "--shows-email <shows-email>", name: "shows_email", description: "Filter to rows whose `shows_email` is exactly this value. Whether a buyer of a customer this rep carries is shown the rep's `email` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown.", type: "boolean", required: false },
   { key: "showsPhone", option: "--shows-phone <shows-phone>", name: "shows_phone", description: "Filter to rows whose `shows_phone` is exactly this value. Whether a buyer of a customer this rep carries is shown the rep's `phone` (GET /sales-reps/my/reps). False by default, for the same reason as `shows_email`.", type: "boolean", required: false },
   { key: "platformUserId", option: "--platform-user-id <platform-user-id>", name: "platform_user_id", description: "Find the rep behind a platform login — the reverse lookup every sign-in makes. One login is one rep, so this answers at most one.", type: "string", required: false },
@@ -68,12 +68,7 @@ salesRepsRoster
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(
-    `--may-act-for-buyers [value]`,
-    `Filter to rows whose \`may_act_for_buyers\` is exactly this value. Whether this rep may open the shop as one of their customers' buyers (POST /sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act). True by default: carrying a customer is what makes a rep act for its buyers, and an operator switches it off for a rep who may only look. It narrows nothing else — the worklist stays readable either way.`,
-    (value: string | undefined) =>
-      value === undefined ? true : parseBool(value),
-  )
+  .option(`--team-code <team-code>`, `Filter to rows whose \`team_code\` is exactly this value. The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope \`team\` reaches: the customers every member of the team carries. Without a team, \`team\` reaches only the person's own customers. A code naming no team is refused on a write (400 \`unknown_team\`).`)
   .option(
     `--shows-email [value]`,
     `Filter to rows whose \`shows_email\` is exactly this value. Whether a buyer of a customer this rep carries is shown the rep's \`email\` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown.`,
@@ -111,7 +106,7 @@ salesRepsRoster
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, name, email, phone, territory, active, mayActForBuyers, showsEmail, showsPhone, platformUserId, hasLogin, customerCount, primaryCount, externalId, sourceSyncedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
+        const { id, code, name, email, phone, territory, active, teamCode, showsEmail, showsPhone, platformUserId, hasLogin, customerCount, primaryCount, externalId, sourceSyncedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
           _options,
           repsListSpecs,
           _command,
@@ -140,8 +135,8 @@ salesRepsRoster
         if (active !== undefined) {
           _payload[`active`] = active;
         }
-        if (mayActForBuyers !== undefined) {
-          _payload[`may_act_for_buyers`] = mayActForBuyers;
+        if (teamCode !== undefined) {
+          _payload[`team_code`] = teamCode;
         }
         if (showsEmail !== undefined) {
           _payload[`shows_email`] = showsEmail;
@@ -210,14 +205,15 @@ const repsCreateSpecs: PromptSpec[] = [
   { key: "email", option: "--email <email>", name: "email", description: "The rep's address, and NOTHING depends on it being unique or even present. That is the point: it is the column the predecessor used as the primary key, so here it is an ordinary attribute a merchant may leave empty, change, or share between two reps who work one shared mailbox. An import that only knows a code and a name records a usable rep. What a login is bound to is `platform_user_id`, which is a different column for a reason.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this rep has in the system that OWNS them — the ERP's own row id, as distinct from the `code` printed on a customer record. Unique per tenant where it is set. It is the second handle a feed can find a rep by: `code` is the one a human quotes and the one this app's other tables store, and this is the one a synchronisation matches on when even the code has been re-issued.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this rep, keyed by system name. `external_id` is the leading system; this is the rest, and a new one costs no column. Answered and NOT filterable — see the note on `metadata`.", type: "object", required: false },
-  { key: "mayActForBuyers", option: "--may-act-for-buyers <may-act-for-buyers>", name: "may_act_for_buyers", description: "Whether this rep may open the shop as one of their customers' buyers (POST /sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act). True by default: carrying a customer is what makes a rep act for its buyers, and an operator switches it off for a rep who may only look. It narrows nothing else — the worklist stays readable either way. Defaults to true.", type: "boolean", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data the tenant keeps on the row. No route in this app reads it; it is stored and handed back unchanged. It is answered and is NOT a query parameter: a jsonb column is compared as a WHOLE document, so `?metadata=north` is refused with 400 `invalid_value` rather than answered with an empty page, and a selector whose every plausible use fails is worse than none.", type: "object", required: false },
   { key: "phone", option: "--phone <phone>", name: "phone", description: "How a customer or a colleague reaches this rep, as the merchant writes it. Free text rather than a validated number: an internal extension, a second mobile and a note in brackets are all things that really appear in this field, and refusing them would cost a merchant the information.", type: "string", required: false },
   { key: "platformUserId", option: "--platform-user-id <platform-user-id>", name: "platform_user_id", description: "The login: the platform user a rep signs in with, in this tenant's identity project. Set by the invitation (`POST /sales-reps/reps/{id}/invite`) or the identity repair, which LINK the platform user that already holds the rep's address — a shop buyer of this tenant, say — instead of creating a second one, so one person has one password. Null until then: creating or importing a rep makes a record, not an account. One login is one rep — an edit handing this rep a login another rep holds is refused with 409 `login_taken`. It is an id and not a secret: no credential, no password hash and no session token is stored in this app at all. Normally left to the invitation. A value another rep already holds is refused with 409 `login_taken`.", type: "string", required: false },
+  { key: "roles", option: "--roles [roles...]", name: "roles", description: "The roles this sales user holds, as a list of role codes (GET /sales-reps/roles). A person may hold several, and their rights are the union: each permission key reaches as far as the widest scope among the roles that grant it, and each limit is the highest among the roles that state one. A role switched off grants nothing, and a code naming no role is refused on a write (400 `unknown_role`). A sales user created without the field gets `[\"field_sales\"]`, and so did every sales user who existed before roles did (2.0.0). An empty list is a person who may sign in and holds no right — under every key they reach only their own customers. Left out on a create, the sales user gets field_sales.", type: "array", required: false },
   { key: "showsEmail", option: "--shows-email <shows-email>", name: "shows_email", description: "Whether a buyer of a customer this rep carries is shown the rep's `email` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown. Defaults to false.", type: "boolean", required: false },
   { key: "showsPhone", option: "--shows-phone <shows-phone>", name: "shows_phone", description: "Whether a buyer of a customer this rep carries is shown the rep's `phone` (GET /sales-reps/my/reps). False by default, for the same reason as `shows_email`. Defaults to false.", type: "boolean", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this rep, kept as it said it. Carries the ETag a write-back has to return in `If-Match`, and the source fields this app does not model — without it those are lost on the first edit here. Answered and NOT filterable — see the note on `metadata`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.", type: "string", required: false },
+  { key: "teamCode", option: "--team-code <team-code>", name: "team_code", description: "The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope `team` reaches: the customers every member of the team carries. Without a team, `team` reaches only the person's own customers. A code naming no team is refused on a write (400 `unknown_team`).", type: "string", required: false },
   { key: "territory", option: "--territory <territory>", name: "territory", description: "The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.", type: "string", required: false },
 ];
 salesRepsRoster
@@ -235,15 +231,10 @@ salesRepsRoster
   .option(`--email <email>`, `The rep's address, and NOTHING depends on it being unique or even present. That is the point: it is the column the predecessor used as the primary key, so here it is an ordinary attribute a merchant may leave empty, change, or share between two reps who work one shared mailbox. An import that only knows a code and a name records a usable rep. What a login is bound to is \`platform_user_id\`, which is a different column for a reason.`)
   .option(`--external-id <external-id>`, `The key this rep has in the system that OWNS them — the ERP's own row id, as distinct from the \`code\` printed on a customer record. Unique per tenant where it is set. It is the second handle a feed can find a rep by: \`code\` is the one a human quotes and the one this app's other tables store, and this is the one a synchronisation matches on when even the code has been re-issued.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this rep, keyed by system name. \`external_id\` is the leading system; this is the rest, and a new one costs no column. Answered and NOT filterable — see the note on \`metadata\`.`)
-  .option(
-    `--may-act-for-buyers [value]`,
-    `Whether this rep may open the shop as one of their customers' buyers (POST /sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act). True by default: carrying a customer is what makes a rep act for its buyers, and an operator switches it off for a rep who may only look. It narrows nothing else — the worklist stays readable either way. Defaults to true.`,
-    (value: string | undefined) =>
-      value === undefined ? true : parseBool(value),
-  )
   .option(`--metadata <metadata>`, `Free-form data the tenant keeps on the row. No route in this app reads it; it is stored and handed back unchanged. It is answered and is NOT a query parameter: a jsonb column is compared as a WHOLE document, so \`?metadata=north\` is refused with 400 \`invalid_value\` rather than answered with an empty page, and a selector whose every plausible use fails is worse than none.`)
   .option(`--phone <phone>`, `How a customer or a colleague reaches this rep, as the merchant writes it. Free text rather than a validated number: an internal extension, a second mobile and a note in brackets are all things that really appear in this field, and refusing them would cost a merchant the information.`)
   .option(`--platform-user-id <platform-user-id>`, `The login: the platform user a rep signs in with, in this tenant's identity project. Set by the invitation (\`POST /sales-reps/reps/{id}/invite\`) or the identity repair, which LINK the platform user that already holds the rep's address — a shop buyer of this tenant, say — instead of creating a second one, so one person has one password. Null until then: creating or importing a rep makes a record, not an account. One login is one rep — an edit handing this rep a login another rep holds is refused with 409 \`login_taken\`. It is an id and not a secret: no credential, no password hash and no session token is stored in this app at all. Normally left to the invitation. A value another rep already holds is refused with 409 \`login_taken\`.`)
+  .option(`--roles [roles...]`, `The roles this sales user holds, as a list of role codes (GET /sales-reps/roles). A person may hold several, and their rights are the union: each permission key reaches as far as the widest scope among the roles that grant it, and each limit is the highest among the roles that state one. A role switched off grants nothing, and a code naming no role is refused on a write (400 \`unknown_role\`). A sales user created without the field gets \`["field_sales"]\`, and so did every sales user who existed before roles did (2.0.0). An empty list is a person who may sign in and holds no right — under every key they reach only their own customers. Left out on a create, the sales user gets field_sales.`)
   .option(
     `--shows-email [value]`,
     `Whether a buyer of a customer this rep carries is shown the rep's \`email\` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown. Defaults to false.`,
@@ -258,11 +249,12 @@ salesRepsRoster
   )
   .option(`--source-data <source-data>`, `What the source said about this rep, kept as it said it. Carries the ETag a write-back has to return in \`If-Match\`, and the source fields this app does not model — without it those are lost on the first edit here. Answered and NOT filterable — see the note on \`metadata\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.`)
+  .option(`--team-code <team-code>`, `The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope \`team\` reaches: the customers every member of the team carries. Without a team, \`team\` reaches only the person's own customers. A code naming no team is refused on a write (400 \`unknown_team\`).`)
   .option(`--territory <territory>`, `The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, active, email, externalId, externalRefs, mayActForBuyers, metadata, phone, platformUserId, showsEmail, showsPhone, sourceData, sourceSyncedAt, territory } = await promptForMissing(
+        const { code, name, active, email, externalId, externalRefs, metadata, phone, platformUserId, roles, showsEmail, showsPhone, sourceData, sourceSyncedAt, teamCode, territory } = await promptForMissing(
           _options,
           repsCreateSpecs,
           _command,
@@ -292,9 +284,6 @@ salesRepsRoster
         if (externalRefs !== undefined) {
           _payload[`external_refs`] = resolveBodyParam(externalRefs);
         }
-        if (mayActForBuyers !== undefined) {
-          _payload[`may_act_for_buyers`] = mayActForBuyers;
-        }
         if (metadata !== undefined) {
           _payload[`metadata`] = resolveBodyParam(metadata);
         }
@@ -307,6 +296,9 @@ salesRepsRoster
         if (platformUserId !== undefined) {
           _payload[`platform_user_id`] = platformUserId;
         }
+        if (roles !== undefined) {
+          _payload[`roles`] = roles;
+        }
         if (showsEmail !== undefined) {
           _payload[`shows_email`] = showsEmail;
         }
@@ -318,6 +310,9 @@ salesRepsRoster
         }
         if (sourceSyncedAt !== undefined) {
           _payload[`source_synced_at`] = sourceSyncedAt;
+        }
+        if (teamCode !== undefined) {
+          _payload[`team_code`] = teamCode;
         }
         if (territory !== undefined) {
           _payload[`territory`] = territory;
@@ -433,15 +428,16 @@ const repsUpdateSpecs: PromptSpec[] = [
   { key: "email", option: "--email <email>", name: "email", description: "The rep's address, and NOTHING depends on it being unique or even present. That is the point: it is the column the predecessor used as the primary key, so here it is an ordinary attribute a merchant may leave empty, change, or share between two reps who work one shared mailbox. An import that only knows a code and a name records a usable rep. What a login is bound to is `platform_user_id`, which is a different column for a reason.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this rep has in the system that OWNS them — the ERP's own row id, as distinct from the `code` printed on a customer record. Unique per tenant where it is set. It is the second handle a feed can find a rep by: `code` is the one a human quotes and the one this app's other tables store, and this is the one a synchronisation matches on when even the code has been re-issued.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this rep, keyed by system name. `external_id` is the leading system; this is the rest, and a new one costs no column. Answered and NOT filterable — see the note on `metadata`.", type: "object", required: false },
-  { key: "mayActForBuyers", option: "--may-act-for-buyers <may-act-for-buyers>", name: "may_act_for_buyers", description: "Whether this rep may open the shop as one of their customers' buyers (POST /sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act). True by default: carrying a customer is what makes a rep act for its buyers, and an operator switches it off for a rep who may only look. It narrows nothing else — the worklist stays readable either way. Defaults to true.", type: "boolean", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data the tenant keeps on the row. No route in this app reads it; it is stored and handed back unchanged. It is answered and is NOT a query parameter: a jsonb column is compared as a WHOLE document, so `?metadata=north` is refused with 400 `invalid_value` rather than answered with an empty page, and a selector whose every plausible use fails is worse than none.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the rep is called, as a person reads it — the one field every list of reps has to show. At least one character. It is the field a merchant renames after a marriage or a typo, which is precisely why it is not the identity.", type: "string", required: false },
   { key: "phone", option: "--phone <phone>", name: "phone", description: "How a customer or a colleague reaches this rep, as the merchant writes it. Free text rather than a validated number: an internal extension, a second mobile and a note in brackets are all things that really appear in this field, and refusing them would cost a merchant the information.", type: "string", required: false },
   { key: "platformUserId", option: "--platform-user-id <platform-user-id>", name: "platform_user_id", description: "The login: the platform user a rep signs in with, in this tenant's identity project. Set by the invitation (`POST /sales-reps/reps/{id}/invite`) or the identity repair, which LINK the platform user that already holds the rep's address — a shop buyer of this tenant, say — instead of creating a second one, so one person has one password. Null until then: creating or importing a rep makes a record, not an account. One login is one rep — an edit handing this rep a login another rep holds is refused with 409 `login_taken`. It is an id and not a secret: no credential, no password hash and no session token is stored in this app at all. Normally left to the invitation. A value another rep already holds is refused with 409 `login_taken`.", type: "string", required: false },
+  { key: "roles", option: "--roles [roles...]", name: "roles", description: "The roles this sales user holds, as a list of role codes (GET /sales-reps/roles). A person may hold several, and their rights are the union: each permission key reaches as far as the widest scope among the roles that grant it, and each limit is the highest among the roles that state one. A role switched off grants nothing, and a code naming no role is refused on a write (400 `unknown_role`). A sales user created without the field gets `[\"field_sales\"]`, and so did every sales user who existed before roles did (2.0.0). An empty list is a person who may sign in and holds no right — under every key they reach only their own customers. Left out on a create, the sales user gets field_sales.", type: "array", required: false },
   { key: "showsEmail", option: "--shows-email <shows-email>", name: "shows_email", description: "Whether a buyer of a customer this rep carries is shown the rep's `email` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown. Defaults to false.", type: "boolean", required: false },
   { key: "showsPhone", option: "--shows-phone <shows-phone>", name: "shows_phone", description: "Whether a buyer of a customer this rep carries is shown the rep's `phone` (GET /sales-reps/my/reps). False by default, for the same reason as `shows_email`. Defaults to false.", type: "boolean", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this rep, kept as it said it. Carries the ETag a write-back has to return in `If-Match`, and the source fields this app does not model — without it those are lost on the first edit here. Answered and NOT filterable — see the note on `metadata`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.", type: "string", required: false },
+  { key: "teamCode", option: "--team-code <team-code>", name: "team_code", description: "The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope `team` reaches: the customers every member of the team carries. Without a team, `team` reaches only the person's own customers. A code naming no team is refused on a write (400 `unknown_team`).", type: "string", required: false },
   { key: "territory", option: "--territory <territory>", name: "territory", description: "The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.", type: "string", required: false },
 ];
 salesRepsRoster
@@ -459,16 +455,11 @@ salesRepsRoster
   .option(`--email <email>`, `The rep's address, and NOTHING depends on it being unique or even present. That is the point: it is the column the predecessor used as the primary key, so here it is an ordinary attribute a merchant may leave empty, change, or share between two reps who work one shared mailbox. An import that only knows a code and a name records a usable rep. What a login is bound to is \`platform_user_id\`, which is a different column for a reason.`)
   .option(`--external-id <external-id>`, `The key this rep has in the system that OWNS them — the ERP's own row id, as distinct from the \`code\` printed on a customer record. Unique per tenant where it is set. It is the second handle a feed can find a rep by: \`code\` is the one a human quotes and the one this app's other tables store, and this is the one a synchronisation matches on when even the code has been re-issued.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this rep, keyed by system name. \`external_id\` is the leading system; this is the rest, and a new one costs no column. Answered and NOT filterable — see the note on \`metadata\`.`)
-  .option(
-    `--may-act-for-buyers [value]`,
-    `Whether this rep may open the shop as one of their customers' buyers (POST /sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act). True by default: carrying a customer is what makes a rep act for its buyers, and an operator switches it off for a rep who may only look. It narrows nothing else — the worklist stays readable either way. Defaults to true.`,
-    (value: string | undefined) =>
-      value === undefined ? true : parseBool(value),
-  )
   .option(`--metadata <metadata>`, `Free-form data the tenant keeps on the row. No route in this app reads it; it is stored and handed back unchanged. It is answered and is NOT a query parameter: a jsonb column is compared as a WHOLE document, so \`?metadata=north\` is refused with 400 \`invalid_value\` rather than answered with an empty page, and a selector whose every plausible use fails is worse than none.`)
   .option(`--name <name>`, `What the rep is called, as a person reads it — the one field every list of reps has to show. At least one character. It is the field a merchant renames after a marriage or a typo, which is precisely why it is not the identity.`)
   .option(`--phone <phone>`, `How a customer or a colleague reaches this rep, as the merchant writes it. Free text rather than a validated number: an internal extension, a second mobile and a note in brackets are all things that really appear in this field, and refusing them would cost a merchant the information.`)
   .option(`--platform-user-id <platform-user-id>`, `The login: the platform user a rep signs in with, in this tenant's identity project. Set by the invitation (\`POST /sales-reps/reps/{id}/invite\`) or the identity repair, which LINK the platform user that already holds the rep's address — a shop buyer of this tenant, say — instead of creating a second one, so one person has one password. Null until then: creating or importing a rep makes a record, not an account. One login is one rep — an edit handing this rep a login another rep holds is refused with 409 \`login_taken\`. It is an id and not a secret: no credential, no password hash and no session token is stored in this app at all. Normally left to the invitation. A value another rep already holds is refused with 409 \`login_taken\`.`)
+  .option(`--roles [roles...]`, `The roles this sales user holds, as a list of role codes (GET /sales-reps/roles). A person may hold several, and their rights are the union: each permission key reaches as far as the widest scope among the roles that grant it, and each limit is the highest among the roles that state one. A role switched off grants nothing, and a code naming no role is refused on a write (400 \`unknown_role\`). A sales user created without the field gets \`["field_sales"]\`, and so did every sales user who existed before roles did (2.0.0). An empty list is a person who may sign in and holds no right — under every key they reach only their own customers. Left out on a create, the sales user gets field_sales.`)
   .option(
     `--shows-email [value]`,
     `Whether a buyer of a customer this rep carries is shown the rep's \`email\` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown. Defaults to false.`,
@@ -483,11 +474,12 @@ salesRepsRoster
   )
   .option(`--source-data <source-data>`, `What the source said about this rep, kept as it said it. Carries the ETag a write-back has to return in \`If-Match\`, and the source fields this app does not model — without it those are lost on the first edit here. Answered and NOT filterable — see the note on \`metadata\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.`)
+  .option(`--team-code <team-code>`, `The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope \`team\` reaches: the customers every member of the team carries. Without a team, \`team\` reaches only the person's own customers. A code naming no team is refused on a write (400 \`unknown_team\`).`)
   .option(`--territory <territory>`, `The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, email, externalId, externalRefs, mayActForBuyers, metadata, name, phone, platformUserId, showsEmail, showsPhone, sourceData, sourceSyncedAt, territory } = await promptForMissing(
+        const { id, active, code, email, externalId, externalRefs, metadata, name, phone, platformUserId, roles, showsEmail, showsPhone, sourceData, sourceSyncedAt, teamCode, territory } = await promptForMissing(
           _options,
           repsUpdateSpecs,
           _command,
@@ -517,9 +509,6 @@ salesRepsRoster
         if (externalRefs !== undefined) {
           _payload[`external_refs`] = resolveBodyParam(externalRefs);
         }
-        if (mayActForBuyers !== undefined) {
-          _payload[`may_act_for_buyers`] = mayActForBuyers;
-        }
         if (metadata !== undefined) {
           _payload[`metadata`] = resolveBodyParam(metadata);
         }
@@ -532,6 +521,9 @@ salesRepsRoster
         if (platformUserId !== undefined) {
           _payload[`platform_user_id`] = platformUserId;
         }
+        if (roles !== undefined) {
+          _payload[`roles`] = roles;
+        }
         if (showsEmail !== undefined) {
           _payload[`shows_email`] = showsEmail;
         }
@@ -543,6 +535,9 @@ salesRepsRoster
         }
         if (sourceSyncedAt !== undefined) {
           _payload[`source_synced_at`] = sourceSyncedAt;
+        }
+        if (teamCode !== undefined) {
+          _payload[`team_code`] = teamCode;
         }
         if (territory !== undefined) {
           _payload[`territory`] = territory;

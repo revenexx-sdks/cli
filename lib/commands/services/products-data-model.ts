@@ -715,6 +715,9 @@ const attributeSchemaSpecs: PromptSpec[] = [
   { key: "locale", option: "--locale <locale>", name: "locale", description: "Resolves labels and the storage path of every localizable field. Any spelling of a locale the tenant's markets configure (`de`, `de-DE`, `de_DE`, `deu`); it is resolved to the key a value is written under, so a market locale like `de-AT` answers the paths under `de` when the tenant keys by language. Omitted: labels fall back to English and localizable fields report a null path.", type: "string", required: false },
   { key: "channel", option: "--channel <channel>", name: "channel", description: "Resolves the storage path of every scopable field, and narrows `required` to the channels the family requires the attribute in.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "The product kind the fields are for. 'model' locks the family's variant axes, which are set on the variants.", type: "string", required: false, enum: ["simple","model","variant"] },
+  { key: "system", option: "--system <system>", name: "system", description: "With `class_code`: the product's class, so the fields nobody filed (`ungrouped_label`) follow the class's order of its features instead of the family's positions. Sent alone, or with a class that cannot be read, nothing is reordered; `class.ordered` says which.", type: "string", required: false },
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "The class whose order the fields nobody filed follow; with `system`.", type: "string", required: false },
+  { key: "release", option: "--release <release>", name: "release", description: "The release of that class; left out, the one in use.", type: "string", required: false },
 ];
 productsDataModel
   .command(`attribute-schema`)
@@ -727,10 +730,13 @@ productsDataModel
   .option(`--locale <locale>`, `Resolves labels and the storage path of every localizable field. Any spelling of a locale the tenant's markets configure (\`de\`, \`de-DE\`, \`de_DE\`, \`deu\`); it is resolved to the key a value is written under, so a market locale like \`de-AT\` answers the paths under \`de\` when the tenant keys by language. Omitted: labels fall back to English and localizable fields report a null path.`)
   .option(`--channel <channel>`, `Resolves the storage path of every scopable field, and narrows \`required\` to the channels the family requires the attribute in.`)
   .option(`--kind <kind>`, `The product kind the fields are for. 'model' locks the family's variant axes, which are set on the variants.`)
+  .option(`--system <system>`, `With \`class_code\`: the product's class, so the fields nobody filed (\`ungrouped_label\`) follow the class's order of its features instead of the family's positions. Sent alone, or with a class that cannot be read, nothing is reordered; \`class.ordered\` says which.`)
+  .option(`--class-code <class-code>`, `The class whose order the fields nobody filed follow; with \`system\`.`)
+  .option(`--release <release>`, `The release of that class; left out, the one in use.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { familyId, familyCode, entityType, entityRef, locale, channel, kind } = await promptForMissing(
+        const { familyId, familyCode, entityType, entityRef, locale, channel, kind, system, classCode, release } = await promptForMissing(
           _options,
           attributeSchemaSpecs,
           _command,
@@ -759,6 +765,15 @@ productsDataModel
         if (kind !== undefined) {
           _payload[`kind`] = kind;
         }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (release !== undefined) {
+          _payload[`release`] = release;
+        }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
         };
@@ -773,6 +788,51 @@ productsDataModel
     ),
   );
 registerPromptSpecs(productsDataModel.commands.at(-1)!, attributeSchemaSpecs, { method: "get" });
+const attributeTypesListSpecs: PromptSpec[] = [
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+productsDataModel
+  .command(`attribute-types-list`)
+  .description(`The attribute types a merchant may choose for a new attribute, with their names: the types the Cockpit offers, and \`classification\` beside them while the classifications app is installed for the tenant and answers. Without that app the type is not offered, and every other type is.`)
+  .alias("products-attribute-types-list")
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { filter } = await promptForMissing(
+          _options,
+          attributeTypesListSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/attribute-types`;
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, attributeTypesListSpecs, { method: "get" });
 const attributeGroupsListSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
@@ -1001,7 +1061,7 @@ productsDataModel
   .command(`attribute-groups-delete`)
   .description(`Deletes one attribute group by id. It is a hard delete — the row is gone, and the answer is a confirmation rather than a result to branch on.
 
-\`attributes.group_id\` is set to null instead, so the rows that pointed at it survive the delete rather than going with it.
+\`attributes.group_id\` and \`family_attributes.group_id\` are set to null instead, so the rows that pointed at it survive the delete rather than going with it.
 
 An id no attribute group of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
   .alias("products-attribute-groups-delete")
@@ -1604,7 +1664,7 @@ const attributesListSpecs: PromptSpec[] = [
   { key: "isFilterable", option: "--is-filterable <is-filterable>", name: "is_filterable", description: "Exact match on `is_filterable`. Offer this attribute as a filter in a product list. `GET /products/grid` reports exactly these attributes in its `filters` array, and nothing else reads the flag.", type: "boolean", required: false },
   { key: "usableInGrid", option: "--usable-in-grid <usable-in-grid>", name: "usable_in_grid", description: "Exact match on `usable_in_grid`. Show this attribute as a COLUMN in the product grid. `GET /products/grid` returns a column definition and a per-row value for exactly these.", type: "boolean", required: false },
   { key: "validation", option: "--validation <validation>", name: "validation", description: "Exact match on `validation`. Limits a value has to satisfy, as a flat object. The seven keys a client can act on are `min`, `max`, `min_length`, `max_length`, `pattern`, `min_items`, `max_items` — `GET /products/attribute-schema` republishes those and leaves anything else the tenant stored untouched. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
-  { key: "config", option: "--config <config>", name: "config", description: "Exact match on `config`. Type-specific settings; which keys apply depends on `type`. The ones this app reads: `units` (the unit list a measure attribute offers) and `reference_entity` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: `unit`, `metric_family`, `decimals_allowed`, `asset_family`, `max_file_size`, `allowed_extensions`. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
+  { key: "config", option: "--config <config>", name: "config", description: "Exact match on `config`. Type-specific settings; which keys apply depends on `type`. The ones this app reads: `units` (the unit list a measure attribute offers) and `reference_entity` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: `unit`, `metric_family`, `decimals_allowed`, `asset_family`, `max_file_size`, `allowed_extensions`. For type `classification` (RAD-574): `system` and `feature` name the feature of the standard and cannot change, and `value_type` (select, number, range, boolean, text), `unit` (the unit's code) and `unit_symbol` are filled from the standard on create; `multiple: true` stores a select as several codes. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Exact match on `labels`. The field label a person sees, keyed by language tag. Resolution falls back to English and then to the code, so an untranslated attribute is still renderable. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Exact match on `position`. Where the field sits inside its group. A family may override it for its own form through `family_attributes.position`; this is the attribute's default.", type: "integer", required: false },
   { key: "active", option: "--active <active>", name: "active", description: "Exact match on `active`. False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 `entry_inactive`, and choice lists leave it out — filter a list with `?active=true` to build a picker. Default true.", type: "boolean", required: false },
@@ -1671,7 +1731,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
       value === undefined ? true : parseBool(value),
   )
   .option(`--validation <validation>`, `Exact match on \`validation\`. Limits a value has to satisfy, as a flat object. The seven keys a client can act on are \`min\`, \`max\`, \`min_length\`, \`max_length\`, \`pattern\`, \`min_items\`, \`max_items\` — \`GET /products/attribute-schema\` republishes those and leaves anything else the tenant stored untouched. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
-  .option(`--config <config>`, `Exact match on \`config\`. Type-specific settings; which keys apply depends on \`type\`. The ones this app reads: \`units\` (the unit list a measure attribute offers) and \`reference_entity\` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: \`unit\`, \`metric_family\`, \`decimals_allowed\`, \`asset_family\`, \`max_file_size\`, \`allowed_extensions\`. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
+  .option(`--config <config>`, `Exact match on \`config\`. Type-specific settings; which keys apply depends on \`type\`. The ones this app reads: \`units\` (the unit list a measure attribute offers) and \`reference_entity\` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: \`unit\`, \`metric_family\`, \`decimals_allowed\`, \`asset_family\`, \`max_file_size\`, \`allowed_extensions\`. For type \`classification\` (RAD-574): \`system\` and \`feature\` name the feature of the standard and cannot change, and \`value_type\` (select, number, range, boolean, text), \`unit\` (the unit's code) and \`unit_symbol\` are filled from the standard on create; \`multiple: true\` stores a select as several codes. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
   .option(`--labels <labels>`, `Exact match on \`labels\`. The field label a person sees, keyed by language tag. Resolution falls back to English and then to the code, so an untranslated attribute is still renderable. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
   .option(`--position <position>`, `Exact match on \`position\`. Where the field sits inside its group. A family may override it for its own form through \`family_attributes.position\`; this is the attribute's default.`, parseInteger)
   .option(
@@ -1810,7 +1870,7 @@ const attributesCreateSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The attribute's stable identifier — the KEY its value is stored under inside `attribute_values`, and the name a category rule addresses as `attribute:<code>`. Unique per (`entity_type`, `entity_ref`) in this tenant.", type: "string", required: true },
   { key: "type", option: "--type <type>", name: "type", description: "Which editor the value asks for — 'text', 'select', 'metric', 'price', 'asset_collection', 'reference_entity'. Carries no CHECK on purpose: an integrator adds a type, and `GET /products/attribute-schema` maps an unknown one onto a text field rather than refusing to answer.", type: "string", required: true },
   { key: "active", option: "--active <active>", name: "active", description: "False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 `entry_inactive`, and choice lists leave it out — filter a list with `?active=true` to build a picker. Default true.", type: "boolean", required: false },
-  { key: "config", option: "--config <config>", name: "config", description: "Type-specific settings; which keys apply depends on `type`. The ones this app reads: `units` (the unit list a measure attribute offers) and `reference_entity` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: `unit`, `metric_family`, `decimals_allowed`, `asset_family`, `max_file_size`, `allowed_extensions`.", type: "object", required: false },
+  { key: "config", option: "--config <config>", name: "config", description: "Type-specific settings; which keys apply depends on `type`. The ones this app reads: `units` (the unit list a measure attribute offers) and `reference_entity` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: `unit`, `metric_family`, `decimals_allowed`, `asset_family`, `max_file_size`, `allowed_extensions`. For type `classification` (RAD-574): `system` and `feature` name the feature of the standard and cannot change, and `value_type` (select, number, range, boolean, text), `unit` (the unit's code) and `unit_symbol` are filled from the standard on create; `multiple: true` stores a select as several codes.", type: "object", required: false },
   { key: "entityRef", option: "--entity-ref <entity-ref>", name: "entity_ref", description: "Narrows `entity_type` to ONE reference entity or asset family, by its code — the attributes of `brand` rather than of every reference entity. Null for a plain product attribute.", type: "string", required: false },
   { key: "entityType", option: "--entity-type <entity-type>", name: "entity_type", description: "Which kind of record carries this attribute: 'product' for the catalog itself, 'reference_entity', 'asset' or 'category' for the other things in this app that have attributes. Deliberately carries no CHECK — a tenant that models a fifth kind is served on it too.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this attribute has in the system that owns the property model — an ETIM feature, an eCl@ss property, a column of a supplier's data sheet. Unique per tenant where set. It is the half that survives a rename of `code`, so an import maps a source property onto an attribute once rather than on every run.", type: "string", required: false },
@@ -1845,7 +1905,7 @@ An attribute is one property a record can carry, and in an attribute-driven PIM 
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(`--config <config>`, `Type-specific settings; which keys apply depends on \`type\`. The ones this app reads: \`units\` (the unit list a measure attribute offers) and \`reference_entity\` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: \`unit\`, \`metric_family\`, \`decimals_allowed\`, \`asset_family\`, \`max_file_size\`, \`allowed_extensions\`.`)
+  .option(`--config <config>`, `Type-specific settings; which keys apply depends on \`type\`. The ones this app reads: \`units\` (the unit list a measure attribute offers) and \`reference_entity\` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: \`unit\`, \`metric_family\`, \`decimals_allowed\`, \`asset_family\`, \`max_file_size\`, \`allowed_extensions\`. For type \`classification\` (RAD-574): \`system\` and \`feature\` name the feature of the standard and cannot change, and \`value_type\` (select, number, range, boolean, text), \`unit\` (the unit's code) and \`unit_symbol\` are filled from the standard on create; \`multiple: true\` stores a select as several codes.`)
   .option(`--entity-ref <entity-ref>`, `Narrows \`entity_type\` to ONE reference entity or asset family, by its code — the attributes of \`brand\` rather than of every reference entity. Null for a plain product attribute.`)
   .option(`--entity-type <entity-type>`, `Which kind of record carries this attribute: 'product' for the catalog itself, 'reference_entity', 'asset' or 'category' for the other things in this app that have attributes. Deliberately carries no CHECK — a tenant that models a fifth kind is served on it too.`)
   .option(`--external-id <external-id>`, `The key this attribute has in the system that owns the property model — an ETIM feature, an eCl@ss property, a column of a supplier's data sheet. Unique per tenant where set. It is the half that survives a rename of \`code\`, so an import maps a source property onto an attribute once rather than on every run.`)
@@ -2069,7 +2129,7 @@ const attributesUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `attributes` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/attributes`. An id no attribute of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/attributes", hasLimit: true } },
   { key: "active", option: "--active <active>", name: "active", description: "False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 `entry_inactive`, and choice lists leave it out — filter a list with `?active=true` to build a picker. Default true.", type: "boolean", required: false },
   { key: "code", option: "--code <code>", name: "code", description: "The attribute's stable identifier — the KEY its value is stored under inside `attribute_values`, and the name a category rule addresses as `attribute:<code>`. Unique per (`entity_type`, `entity_ref`) in this tenant.", type: "string", required: false },
-  { key: "config", option: "--config <config>", name: "config", description: "Type-specific settings; which keys apply depends on `type`. The ones this app reads: `units` (the unit list a measure attribute offers) and `reference_entity` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: `unit`, `metric_family`, `decimals_allowed`, `asset_family`, `max_file_size`, `allowed_extensions`.", type: "object", required: false },
+  { key: "config", option: "--config <config>", name: "config", description: "Type-specific settings; which keys apply depends on `type`. The ones this app reads: `units` (the unit list a measure attribute offers) and `reference_entity` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: `unit`, `metric_family`, `decimals_allowed`, `asset_family`, `max_file_size`, `allowed_extensions`. For type `classification` (RAD-574): `system` and `feature` name the feature of the standard and cannot change, and `value_type` (select, number, range, boolean, text), `unit` (the unit's code) and `unit_symbol` are filled from the standard on create; `multiple: true` stores a select as several codes.", type: "object", required: false },
   { key: "entityRef", option: "--entity-ref <entity-ref>", name: "entity_ref", description: "Narrows `entity_type` to ONE reference entity or asset family, by its code — the attributes of `brand` rather than of every reference entity. Null for a plain product attribute.", type: "string", required: false },
   { key: "entityType", option: "--entity-type <entity-type>", name: "entity_type", description: "Which kind of record carries this attribute: 'product' for the catalog itself, 'reference_entity', 'asset' or 'category' for the other things in this app that have attributes. Deliberately carries no CHECK — a tenant that models a fifth kind is served on it too.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this attribute has in the system that owns the property model — an ETIM feature, an eCl@ss property, a column of a supplier's data sheet. Unique per tenant where set. It is the half that survives a rename of `code`, so an import maps a source property onto an attribute once rather than on every run.", type: "string", required: false },
@@ -2105,7 +2165,7 @@ A body that names nothing writable is refused with 400 rather than answered as a
       value === undefined ? true : parseBool(value),
   )
   .option(`--code <code>`, `The attribute's stable identifier — the KEY its value is stored under inside \`attribute_values\`, and the name a category rule addresses as \`attribute:<code>\`. Unique per (\`entity_type\`, \`entity_ref\`) in this tenant.`)
-  .option(`--config <config>`, `Type-specific settings; which keys apply depends on \`type\`. The ones this app reads: \`units\` (the unit list a measure attribute offers) and \`reference_entity\` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: \`unit\`, \`metric_family\`, \`decimals_allowed\`, \`asset_family\`, \`max_file_size\`, \`allowed_extensions\`.`)
+  .option(`--config <config>`, `Type-specific settings; which keys apply depends on \`type\`. The ones this app reads: \`units\` (the unit list a measure attribute offers) and \`reference_entity\` (which entity a reference attribute draws its options from). The ones the cockpit edits alongside them: \`unit\`, \`metric_family\`, \`decimals_allowed\`, \`asset_family\`, \`max_file_size\`, \`allowed_extensions\`. For type \`classification\` (RAD-574): \`system\` and \`feature\` name the feature of the standard and cannot change, and \`value_type\` (select, number, range, boolean, text), \`unit\` (the unit's code) and \`unit_symbol\` are filled from the standard on create; \`multiple: true\` stores a select as several codes.`)
   .option(`--entity-ref <entity-ref>`, `Narrows \`entity_type\` to ONE reference entity or asset family, by its code — the attributes of \`brand\` rather than of every reference entity. Null for a plain product attribute.`)
   .option(`--entity-type <entity-type>`, `Which kind of record carries this attribute: 'product' for the catalog itself, 'reference_entity', 'asset' or 'category' for the other things in this app that have attributes. Deliberately carries no CHECK — a tenant that models a fifth kind is served on it too.`)
   .option(`--external-id <external-id>`, `The key this attribute has in the system that owns the property model — an ETIM feature, an eCl@ss property, a column of a supplier's data sheet. Unique per tenant where set. It is the half that survives a rename of \`code\`, so an import maps a source property onto an attribute once rather than on every run.`)
@@ -2299,6 +2359,7 @@ const familiesListSpecs: PromptSpec[] = [
   { key: "labelAttribute", option: "--label-attribute <label-attribute>", name: "label_attribute", description: "Exact match on `label_attribute`. Which attribute CODE carries the display name of a product in this family. A product's name is an attribute, not a column, and which attribute it is, is per family. Null falls back to the `default_label_attribute` setting and then to the conventional `name`.", type: "string", required: false },
   { key: "imageAttribute", option: "--image-attribute <image-attribute>", name: "image_attribute", description: "Exact match on `image_attribute`. Which attribute code carries the product's main image — the one a grid thumbnail and a picker read.", type: "string", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Exact match on `labels`. What the family is called, per language tag — the name an operator picks from, while the code is what everything else joins on. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
+  { key: "highlightAttributes", option: "--highlight-attributes <highlight-attributes>", name: "highlight_attributes", description: "Exact match on `highlight_attributes`. The features a shop shows at the top of the product page for this family, as attribute codes in the order shown (RAD-587, E44). A product may name its own instead. A read of a product answers the first six it holds a value for, resolved, as `highlights`. Each code must be a product attribute; at most 20. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "active", option: "--active <active>", name: "active", description: "Exact match on `active`. False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 `entry_inactive`, and choice lists leave it out — filter a list with `?active=true` to build a picker. Default true.", type: "boolean", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact match on `external_id`. The key this family has in the system that owns the classification — an ETIM class, an eCl@ss class, a supplier's article type. Unique per tenant where set, and what an import joins on to decide which family a delivered article belongs in.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Exact match on `external_refs`. Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
@@ -2325,6 +2386,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
   .option(`--label-attribute <label-attribute>`, `Exact match on \`label_attribute\`. Which attribute CODE carries the display name of a product in this family. A product's name is an attribute, not a column, and which attribute it is, is per family. Null falls back to the \`default_label_attribute\` setting and then to the conventional \`name\`.`)
   .option(`--image-attribute <image-attribute>`, `Exact match on \`image_attribute\`. Which attribute code carries the product's main image — the one a grid thumbnail and a picker read.`)
   .option(`--labels <labels>`, `Exact match on \`labels\`. What the family is called, per language tag — the name an operator picks from, while the code is what everything else joins on. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
+  .option(`--highlight-attributes <highlight-attributes>`, `Exact match on \`highlight_attributes\`. The features a shop shows at the top of the product page for this family, as attribute codes in the order shown (RAD-587, E44). A product may name its own instead. A read of a product answers the first six it holds a value for, resolved, as \`highlights\`. Each code must be a product attribute; at most 20. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
   .option(
     `--active [value]`,
     `Exact match on \`active\`. False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 \`entry_inactive\`, and choice lists leave it out — filter a list with \`?active=true\` to build a picker. Default true.`,
@@ -2347,7 +2409,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, code, labelAttribute, imageAttribute, labels, active, externalId, externalRefs, sourceSyncedAt, sourceData, metadata, createdAt, updatedAt, filter } = await promptForMissing(
+        const { limit, offset, order, id, code, labelAttribute, imageAttribute, labels, highlightAttributes, active, externalId, externalRefs, sourceSyncedAt, sourceData, metadata, createdAt, updatedAt, filter } = await promptForMissing(
           _options,
           familiesListSpecs,
           _command,
@@ -2378,6 +2440,9 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
         }
         if (labels !== undefined) {
           _payload[`labels`] = labels;
+        }
+        if (highlightAttributes !== undefined) {
+          _payload[`highlight_attributes`] = highlightAttributes;
         }
         if (active !== undefined) {
           _payload[`active`] = active;
@@ -2429,6 +2494,7 @@ const familiesCreateSpecs: PromptSpec[] = [
   { key: "active", option: "--active <active>", name: "active", description: "False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 `entry_inactive`, and choice lists leave it out — filter a list with `?active=true` to build a picker. Default true.", type: "boolean", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this family has in the system that owns the classification — an ETIM class, an eCl@ss class, a supplier's article type. Unique per tenant where set, and what an import joins on to decide which family a delivered article belongs in.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer.", type: "object", required: false },
+  { key: "highlightAttributes", option: "--highlight-attributes <highlight-attributes>", name: "highlight_attributes", description: "The features a shop shows at the top of the product page for this family, as attribute codes in the order shown (RAD-587, E44). A product may name its own instead. A read of a product answers the first six it holds a value for, resolved, as `highlights`. Each code must be a product attribute; at most 20.", type: "object", required: false },
   { key: "imageAttribute", option: "--image-attribute <image-attribute>", name: "image_attribute", description: "Which attribute code carries the product's main image — the one a grid thumbnail and a picker read.", type: "string", required: false },
   { key: "labelAttribute", option: "--label-attribute <label-attribute>", name: "label_attribute", description: "Which attribute CODE carries the display name of a product in this family. A product's name is an attribute, not a column, and which attribute it is, is per family. Null falls back to the `default_label_attribute` setting and then to the conventional `name`.", type: "string", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "What the family is called, per language tag — the name an operator picks from, while the code is what everything else joins on.", type: "object", required: false },
@@ -2453,6 +2519,7 @@ A family decides WHICH attributes a product has — the set is \`family_attribut
   )
   .option(`--external-id <external-id>`, `The key this family has in the system that owns the classification — an ETIM class, an eCl@ss class, a supplier's article type. Unique per tenant where set, and what an import joins on to decide which family a delivered article belongs in.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. \`external_id\` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by \`external_id\` and take this off the answer.`)
+  .option(`--highlight-attributes <highlight-attributes>`, `The features a shop shows at the top of the product page for this family, as attribute codes in the order shown (RAD-587, E44). A product may name its own instead. A read of a product answers the first six it holds a value for, resolved, as \`highlights\`. Each code must be a product attribute; at most 20.`)
   .option(`--image-attribute <image-attribute>`, `Which attribute code carries the product's main image — the one a grid thumbnail and a picker read.`)
   .option(`--label-attribute <label-attribute>`, `Which attribute CODE carries the display name of a product in this family. A product's name is an attribute, not a column, and which attribute it is, is per family. Null falls back to the \`default_label_attribute\` setting and then to the conventional \`name\`.`)
   .option(`--labels <labels>`, `What the family is called, per language tag — the name an operator picks from, while the code is what everything else joins on.`)
@@ -2462,7 +2529,7 @@ A family decides WHICH attributes a product has — the set is \`family_attribut
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, active, externalId, externalRefs, imageAttribute, labelAttribute, labels, metadata, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { code, active, externalId, externalRefs, highlightAttributes, imageAttribute, labelAttribute, labels, metadata, sourceData, sourceSyncedAt } = await promptForMissing(
           _options,
           familiesCreateSpecs,
           _command,
@@ -2488,6 +2555,9 @@ A family decides WHICH attributes a product has — the set is \`family_attribut
         }
         if (externalRefs !== undefined) {
           _payload[`external_refs`] = resolveBodyParam(externalRefs);
+        }
+        if (highlightAttributes !== undefined) {
+          _payload[`highlight_attributes`] = resolveBodyParam(highlightAttributes);
         }
         if (imageAttribute !== undefined) {
           _payload[`image_attribute`] = imageAttribute;
@@ -2528,7 +2598,7 @@ productsDataModel
   .command(`families-delete`)
   .description(`Deletes one family by id. It is a hard delete — the row is gone, and the answer is a confirmation rather than a result to branch on.
 
-It takes what hangs off it: family attributes (\`family_id\`), family variants (\`family_id\`) are deleted with it. \`products.family_id\` is set to null instead, so the rows that pointed at it survive the delete rather than going with it.
+It takes what hangs off it: family attributes (\`family_id\`), family variants (\`family_id\`), class family rules (\`family_id\`) are deleted with it. \`products.family_id\` is set to null instead, so the rows that pointed at it survive the delete rather than going with it.
 
 An id no family of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
   .alias("products-families-delete")
@@ -2604,6 +2674,7 @@ const familiesUpdateSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The family's stable identifier — which set of attributes a product of this family HAS. Unique per tenant, and the value `GET /products/attribute-schema?family_code=` resolves.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this family has in the system that owns the classification — an ETIM class, an eCl@ss class, a supplier's article type. Unique per tenant where set, and what an import joins on to decide which family a delivered article belongs in.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer.", type: "object", required: false },
+  { key: "highlightAttributes", option: "--highlight-attributes <highlight-attributes>", name: "highlight_attributes", description: "The features a shop shows at the top of the product page for this family, as attribute codes in the order shown (RAD-587, E44). A product may name its own instead. A read of a product answers the first six it holds a value for, resolved, as `highlights`. Each code must be a product attribute; at most 20.", type: "object", required: false },
   { key: "imageAttribute", option: "--image-attribute <image-attribute>", name: "image_attribute", description: "Which attribute code carries the product's main image — the one a grid thumbnail and a picker read.", type: "string", required: false },
   { key: "labelAttribute", option: "--label-attribute <label-attribute>", name: "label_attribute", description: "Which attribute CODE carries the display name of a product in this family. A product's name is an attribute, not a column, and which attribute it is, is per family. Null falls back to the `default_label_attribute` setting and then to the conventional `name`.", type: "string", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "What the family is called, per language tag — the name an operator picks from, while the code is what everything else joins on.", type: "object", required: false },
@@ -2629,6 +2700,7 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--code <code>`, `The family's stable identifier — which set of attributes a product of this family HAS. Unique per tenant, and the value \`GET /products/attribute-schema?family_code=\` resolves.`)
   .option(`--external-id <external-id>`, `The key this family has in the system that owns the classification — an ETIM class, an eCl@ss class, a supplier's article type. Unique per tenant where set, and what an import joins on to decide which family a delivered article belongs in.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. \`external_id\` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by \`external_id\` and take this off the answer.`)
+  .option(`--highlight-attributes <highlight-attributes>`, `The features a shop shows at the top of the product page for this family, as attribute codes in the order shown (RAD-587, E44). A product may name its own instead. A read of a product answers the first six it holds a value for, resolved, as \`highlights\`. Each code must be a product attribute; at most 20.`)
   .option(`--image-attribute <image-attribute>`, `Which attribute code carries the product's main image — the one a grid thumbnail and a picker read.`)
   .option(`--label-attribute <label-attribute>`, `Which attribute CODE carries the display name of a product in this family. A product's name is an attribute, not a column, and which attribute it is, is per family. Null falls back to the \`default_label_attribute\` setting and then to the conventional \`name\`.`)
   .option(`--labels <labels>`, `What the family is called, per language tag — the name an operator picks from, while the code is what everything else joins on.`)
@@ -2638,7 +2710,7 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, externalId, externalRefs, imageAttribute, labelAttribute, labels, metadata, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { id, active, code, externalId, externalRefs, highlightAttributes, imageAttribute, labelAttribute, labels, metadata, sourceData, sourceSyncedAt } = await promptForMissing(
           _options,
           familiesUpdateSpecs,
           _command,
@@ -2664,6 +2736,9 @@ A body that names nothing writable is refused with 400 rather than answered as a
         }
         if (externalRefs !== undefined) {
           _payload[`external_refs`] = resolveBodyParam(externalRefs);
+        }
+        if (highlightAttributes !== undefined) {
+          _payload[`highlight_attributes`] = resolveBodyParam(highlightAttributes);
         }
         if (imageAttribute !== undefined) {
           _payload[`image_attribute`] = imageAttribute;
@@ -2754,6 +2829,7 @@ const familyAttributesListSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Exact match on `position`. The family's own ordering of this attribute, which overrides the attribute's default `position` in this family's form.", type: "integer", required: false },
   { key: "isRequired", option: "--is-required <is-required>", name: "is_required", description: "Exact match on `is_required`. The attribute has to carry a value for a product of this family to count as complete. `POST /products/{id}/completeness` measures exactly these and nothing else.", type: "boolean", required: false },
   { key: "requiredChannels", option: "--required-channels <required-channels>", name: "required_channels", description: "Exact match on `required_channels`. Narrows `is_required` to named channels. NULL or an empty list means required EVERYWHERE, not nowhere — that is how every required link in the wild is stored, and reading an empty list as \"nowhere\" reports a fully configured family as demanding nothing. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
+  { key: "groupId", option: "--group-id <group-id>", name: "group_id", description: "Exact match on `group_id`. The display group this family files the attribute under (RAD-576) — the section of the product form and the datasheet it appears in for products of THIS family. Wins over the attribute's own `group_id` inside the family; null falls back to it. A group nobody created is refused with 400 `unknown_group`, a retired one with 409 `entry_inactive`; deleting the group sets this back to null.", type: "string", required: false },
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact match on `created_at`. When the row was created. Server-set — it is not part of any request body.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact match on `updated_at`. When the row was last written. Server-set — it is not part of any request body.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
@@ -2780,6 +2856,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
       value === undefined ? true : parseBool(value),
   )
   .option(`--required-channels <required-channels>`, `Exact match on \`required_channels\`. Narrows \`is_required\` to named channels. NULL or an empty list means required EVERYWHERE, not nowhere — that is how every required link in the wild is stored, and reading an empty list as "nowhere" reports a fully configured family as demanding nothing. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
+  .option(`--group-id <group-id>`, `Exact match on \`group_id\`. The display group this family files the attribute under (RAD-576) — the section of the product form and the datasheet it appears in for products of THIS family. Wins over the attribute's own \`group_id\` inside the family; null falls back to it. A group nobody created is refused with 400 \`unknown_group\`, a retired one with 409 \`entry_inactive\`; deleting the group sets this back to null.`)
   .option(`--created-at <created-at>`, `Exact match on \`created_at\`. When the row was created. Server-set — it is not part of any request body.`)
   .option(`--updated-at <updated-at>`, `Exact match on \`updated_at\`. When the row was last written. Server-set — it is not part of any request body.`)
   .option(
@@ -2791,7 +2868,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, familyId, attributeId, position, isRequired, requiredChannels, createdAt, updatedAt, filter } = await promptForMissing(
+        const { limit, offset, order, id, familyId, attributeId, position, isRequired, requiredChannels, groupId, createdAt, updatedAt, filter } = await promptForMissing(
           _options,
           familyAttributesListSpecs,
           _command,
@@ -2826,6 +2903,9 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
         if (requiredChannels !== undefined) {
           _payload[`required_channels`] = requiredChannels;
         }
+        if (groupId !== undefined) {
+          _payload[`group_id`] = groupId;
+        }
         if (createdAt !== undefined) {
           _payload[`created_at`] = createdAt;
         }
@@ -2856,6 +2936,7 @@ registerPromptSpecs(productsDataModel.commands.at(-1)!, familyAttributesListSpec
 const familyAttributesCreateSpecs: PromptSpec[] = [
   { key: "attributeId", option: "--attribute-id <attribute-id>", name: "attribute_id", description: "The attribute the family carries. One row per (family, attribute); deleting either side deletes the link.", type: "string", required: true },
   { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "The family this link belongs to — one side of the pair that makes an attribute part of a family's form.", type: "string", required: true },
+  { key: "groupId", option: "--group-id <group-id>", name: "group_id", description: "The display group this family files the attribute under (RAD-576) — the section of the product form and the datasheet it appears in for products of THIS family. Wins over the attribute's own `group_id` inside the family; null falls back to it. A group nobody created is refused with 400 `unknown_group`, a retired one with 409 `entry_inactive`; deleting the group sets this back to null.", type: "string", required: false },
   { key: "isRequired", option: "--is-required <is-required>", name: "is_required", description: "The attribute has to carry a value for a product of this family to count as complete. `POST /products/{id}/completeness` measures exactly these and nothing else.", type: "boolean", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "The family's own ordering of this attribute, which overrides the attribute's default `position` in this family's form.", type: "integer", required: false },
   { key: "requiredChannels", option: "--required-channels <required-channels>", name: "required_channels", description: "Narrows `is_required` to named channels. NULL or an empty list means required EVERYWHERE, not nowhere — that is how every required link in the wild is stored, and reading an empty list as \"nowhere\" reports a fully configured family as demanding nothing.", type: "object", required: false },
@@ -2870,6 +2951,7 @@ One link between a family and an attribute — the row that puts an attribute IN
   .alias("products-family-attributes-create")
   .option(`--attribute-id <attribute-id>`, `The attribute the family carries. One row per (family, attribute); deleting either side deletes the link.`)
   .option(`--family-id <family-id>`, `The family this link belongs to — one side of the pair that makes an attribute part of a family's form.`)
+  .option(`--group-id <group-id>`, `The display group this family files the attribute under (RAD-576) — the section of the product form and the datasheet it appears in for products of THIS family. Wins over the attribute's own \`group_id\` inside the family; null falls back to it. A group nobody created is refused with 400 \`unknown_group\`, a retired one with 409 \`entry_inactive\`; deleting the group sets this back to null.`)
   .option(
     `--is-required [value]`,
     `The attribute has to carry a value for a product of this family to count as complete. \`POST /products/{id}/completeness\` measures exactly these and nothing else.`,
@@ -2881,7 +2963,7 @@ One link between a family and an attribute — the row that puts an attribute IN
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { attributeId, familyId, isRequired, position, requiredChannels } = await promptForMissing(
+        const { attributeId, familyId, groupId, isRequired, position, requiredChannels } = await promptForMissing(
           _options,
           familyAttributesCreateSpecs,
           _command,
@@ -2901,6 +2983,9 @@ One link between a family and an attribute — the row that puts an attribute IN
         }
         if (familyId !== undefined) {
           _payload[`family_id`] = familyId;
+        }
+        if (groupId !== undefined) {
+          _payload[`group_id`] = groupId;
         }
         if (isRequired !== undefined) {
           _payload[`is_required`] = isRequired;
@@ -3006,6 +3091,7 @@ const familyAttributesUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `family_attributes` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/family_attributes`. An id no family attribute of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/family_attributes", hasLimit: true } },
   { key: "attributeId", option: "--attribute-id <attribute-id>", name: "attribute_id", description: "The attribute the family carries. One row per (family, attribute); deleting either side deletes the link.", type: "string", required: false },
   { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "The family this link belongs to — one side of the pair that makes an attribute part of a family's form.", type: "string", required: false },
+  { key: "groupId", option: "--group-id <group-id>", name: "group_id", description: "The display group this family files the attribute under (RAD-576) — the section of the product form and the datasheet it appears in for products of THIS family. Wins over the attribute's own `group_id` inside the family; null falls back to it. A group nobody created is refused with 400 `unknown_group`, a retired one with 409 `entry_inactive`; deleting the group sets this back to null.", type: "string", required: false },
   { key: "isRequired", option: "--is-required <is-required>", name: "is_required", description: "The attribute has to carry a value for a product of this family to count as complete. `POST /products/{id}/completeness` measures exactly these and nothing else.", type: "boolean", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "The family's own ordering of this attribute, which overrides the attribute's default `position` in this family's form.", type: "integer", required: false },
   { key: "requiredChannels", option: "--required-channels <required-channels>", name: "required_channels", description: "Narrows `is_required` to named channels. NULL or an empty list means required EVERYWHERE, not nowhere — that is how every required link in the wild is stored, and reading an empty list as \"nowhere\" reports a fully configured family as demanding nothing.", type: "object", required: false },
@@ -3021,6 +3107,7 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--id <id>`, `The \`family_attributes\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/family_attributes\`. An id no family attribute of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .option(`--attribute-id <attribute-id>`, `The attribute the family carries. One row per (family, attribute); deleting either side deletes the link.`)
   .option(`--family-id <family-id>`, `The family this link belongs to — one side of the pair that makes an attribute part of a family's form.`)
+  .option(`--group-id <group-id>`, `The display group this family files the attribute under (RAD-576) — the section of the product form and the datasheet it appears in for products of THIS family. Wins over the attribute's own \`group_id\` inside the family; null falls back to it. A group nobody created is refused with 400 \`unknown_group\`, a retired one with 409 \`entry_inactive\`; deleting the group sets this back to null.`)
   .option(
     `--is-required [value]`,
     `The attribute has to carry a value for a product of this family to count as complete. \`POST /products/{id}/completeness\` measures exactly these and nothing else.`,
@@ -3032,7 +3119,7 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, attributeId, familyId, isRequired, position, requiredChannels } = await promptForMissing(
+        const { id, attributeId, familyId, groupId, isRequired, position, requiredChannels } = await promptForMissing(
           _options,
           familyAttributesUpdateSpecs,
           _command,
@@ -3052,6 +3139,9 @@ A body that names nothing writable is refused with 400 rather than answered as a
         }
         if (familyId !== undefined) {
           _payload[`family_id`] = familyId;
+        }
+        if (groupId !== undefined) {
+          _payload[`group_id`] = groupId;
         }
         if (isRequired !== undefined) {
           _payload[`is_required`] = isRequired;

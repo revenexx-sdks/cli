@@ -57,6 +57,15 @@ revenexx io create-import \
     --vendor ''
 ```
 
+## delete-import-source
+
+Remove the uploaded file of an import
+
+```bash
+revenexx io delete-import-source \
+    --id ''
+```
+
 ## list-profiles
 
 List the tenant's import/export profiles

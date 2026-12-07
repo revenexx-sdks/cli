@@ -323,3 +323,25 @@ pagesDelivery
     ),
   );
 registerPromptSpecs(pagesDelivery.commands.at(-1)!, templateSpecs, { method: "get" });
+pagesDelivery
+  .command(`version`)
+  .description(`One value that changes after every write that could change what the other delivery reads answer: a publish, a page hidden or deleted, a menu, a library item, a site setting or a template assignment written. A storefront that keeps delivery answers in its own memory polls this every few seconds and drops them when the value changes. Editor steps short of publishing leave it as it was. \`"0"\` until the tenant first wrote anything.`)
+  .action(
+    actionRunner(
+      async () => {
+        const _client = await sdkForProject();
+        const _apiPath = `/pages/delivery/version`;
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
