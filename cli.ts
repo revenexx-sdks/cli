@@ -62,6 +62,7 @@ import { carts } from './lib/commands/services/carts.js';
 import { cartsIo } from './lib/commands/services/carts-io.js';
 import { cartsItems } from './lib/commands/services/carts-items.js';
 import { channels } from './lib/commands/services/channels.js';
+import { connect } from './lib/commands/services/connect.js';
 import { consentManagerPolicy } from './lib/commands/services/consent-manager-policy.js';
 import { consentManagerRegistry } from './lib/commands/services/consent-manager-registry.js';
 import { consentManagerDelivery } from './lib/commands/services/consent-manager-delivery.js';
@@ -118,6 +119,7 @@ import { mailingsVocabularies } from './lib/commands/services/mailings-vocabular
 import { marketingConsentsSubscriptions } from './lib/commands/services/marketing-consents-subscriptions.js';
 import { marketingConsentsEvidence } from './lib/commands/services/marketing-consents-evidence.js';
 import { marketingConsentsTypes } from './lib/commands/services/marketing-consents-types.js';
+import { marketplace } from './lib/commands/services/marketplace.js';
 import { markets } from './lib/commands/services/markets.js';
 import { messaging } from './lib/commands/services/messaging.js';
 import { orderlists } from './lib/commands/services/orderlists.js';
@@ -390,6 +392,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(cartsIo)
         .addCommand(cartsItems)
         .addCommand(channels)
+        .addCommand(connect)
         .addCommand(consentManagerPolicy)
         .addCommand(consentManagerRegistry)
         .addCommand(consentManagerDelivery)
@@ -446,6 +449,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(marketingConsentsSubscriptions)
         .addCommand(marketingConsentsEvidence)
         .addCommand(marketingConsentsTypes)
+        .addCommand(marketplace)
         .addCommand(markets)
         .addCommand(messaging)
         .addCommand(orderlists)

@@ -178,6 +178,5 @@ Log an activity from the company page
 ```bash
 revenexx customers-contacts organizations-events-create \
     --organization-id '' \
-    --contact-id '' \
     --subject 'Called about the annual requirement'
 ```

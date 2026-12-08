@@ -1284,11 +1284,11 @@ customersContacts
   );
 registerPromptSpecs(customersContacts.commands.at(-1)!, restoreSpecs, { method: "post" });
 const organizationsEventsCreateSpecs: PromptSpec[] = [
-  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company the entry is filed under. The `contact_id` in the body has to belong to it.", type: "string", required: true },
-  { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person dealt with. Must be a contact of this organization.", type: "string", required: true },
+  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company the entry is filed under. A `contact_id` in the body has to belong to it.", type: "string", required: true },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "One line a person can scan in a timeline. Required — an entry nobody can read at a glance is not worth the row.", type: "string", required: true },
   { key: "actor", option: "--actor <actor>", name: "actor", description: "Who logged it (operator id or email). Free text; this app does not resolve it.", type: "string", required: false },
   { key: "assignee", option: "--assignee <assignee>", name: "assignee", description: "Who does the follow-up — a name or a sales-rep code, as the caller names them. Free text; this app does not resolve it.", type: "string", required: false },
+  { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person dealt with. Must be a contact of this organization. Absent or null: an entry on the company alone.", type: "string", required: false },
   { key: "dueAt", option: "--due-at <due-at>", name: "due_at", description: "When the follow-up is due. Makes the entry a follow-up: it is listed under Follow-ups until POST /customers/contact_events/{id}/done. Null or absent: a plain entry.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "What happened. 'system' is deliberately NOT accepted — those rows are the registration decision trail and are written by the approve/reject routes. Default 'note'.", type: "string", required: false, enum: ["note","call","email","meeting","visit","task"] },
   { key: "note", option: "--note <note>", name: "note", description: "The long form. Stored inside the event payload as `note`, not as a column of its own.", type: "string", required: false },
@@ -1296,13 +1296,13 @@ const organizationsEventsCreateSpecs: PromptSpec[] = [
 ];
 customersContacts
   .command(`organizations-events-create`)
-  .description(`Same row as the contact route, reached from the organization. 'contact_id' is required and must belong to THIS organization — the picker offering the contacts is not filtered, so the membership check here is what stops a call with one company being filed under someone else's person.`)
+  .description(`Same row as the contact route, reached from the organization. With 'contact_id' the entry is filed under that person, who must belong to THIS organization — the picker offering the contacts is not filtered, so the membership check here is what stops a call with one company being filed under someone else's person. Without 'contact_id' the entry is on the company alone and names no person: a message to a whole company, for instance (7.1.0).`)
   .alias("customers-organizations-events-create")
-  .option(`--organization-id <organization-id>`, `The company the entry is filed under. The \`contact_id\` in the body has to belong to it.`)
-  .option(`--contact-id <contact-id>`, `The person dealt with. Must be a contact of this organization.`)
+  .option(`--organization-id <organization-id>`, `The company the entry is filed under. A \`contact_id\` in the body has to belong to it.`)
   .option(`--subject <subject>`, `One line a person can scan in a timeline. Required — an entry nobody can read at a glance is not worth the row.`)
   .option(`--actor <actor>`, `Who logged it (operator id or email). Free text; this app does not resolve it.`)
   .option(`--assignee <assignee>`, `Who does the follow-up — a name or a sales-rep code, as the caller names them. Free text; this app does not resolve it.`)
+  .option(`--contact-id <contact-id>`, `The person dealt with. Must be a contact of this organization. Absent or null: an entry on the company alone.`)
   .option(`--due-at <due-at>`, `When the follow-up is due. Makes the entry a follow-up: it is listed under Follow-ups until POST /customers/contact_events/{id}/done. Null or absent: a plain entry.`)
   .option(`--kind <kind>`, `What happened. 'system' is deliberately NOT accepted — those rows are the registration decision trail and are written by the approve/reject routes. Default 'note'.`)
   .option(`--note <note>`, `The long form. Stored inside the event payload as \`note\`, not as a column of its own.`)
@@ -1310,7 +1310,7 @@ customersContacts
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { organizationId, contactId, subject, actor, assignee, dueAt, kind, note, occurredAt } = await promptForMissing(
+        const { organizationId, subject, actor, assignee, contactId, dueAt, kind, note, occurredAt } = await promptForMissing(
           _options,
           organizationsEventsCreateSpecs,
           _command,

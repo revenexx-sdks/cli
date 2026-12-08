@@ -1,3 +1,8 @@
+## v0.8.2
+- New: GET /v1/marketplace/installed
+- New: POST /v1/connect/tokens
+- 1 operation changed
+
 ## v0.8.1
 - Breaking: GET /v1/sales-reps/reps (parameter may_act_for_buyers (query) removed)
 - Breaking: POST /v1/sales-reps/reps (body field may_act_for_buyers removed)
