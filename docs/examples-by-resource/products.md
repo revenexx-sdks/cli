@@ -25,6 +25,14 @@ Resolve many products at once
 revenexx products batch
 ```
 
+## classification-summary
+
+How classified the assortment is
+
+```bash
+revenexx products classification-summary
+```
+
 ## classification-values-resolve
 
 Resolve classification values for an import
@@ -48,6 +56,15 @@ Browse the product grid
 
 ```bash
 revenexx products grid
+```
+
+## highlights-assign
+
+Set the highlights of many products from feature labels
+
+```bash
+revenexx products highlights-assign \
+    --rows one two three
 ```
 
 ## labels
@@ -193,6 +210,62 @@ revenexx products tax-classes-usage \
     --code reduced
 ```
 
+## text-mappings-list
+
+List text mappings
+
+```bash
+revenexx products text-mappings-list
+```
+
+## text-mappings-create
+
+Create text mapping
+
+```bash
+revenexx products text-mappings-create \
+    --feature EF000007 \
+    --system ETIM \
+    --text Anthrazit \
+    --value-code EV000154
+```
+
+## text-mappings-delete
+
+Delete text mapping
+
+```bash
+revenexx products text-mappings-delete \
+    --id ''
+```
+
+## text-mappings-get
+
+Get text mapping
+
+```bash
+revenexx products text-mappings-get \
+    --id ''
+```
+
+## text-mappings-update
+
+Update text mapping
+
+```bash
+revenexx products text-mappings-update \
+    --id ''
+```
+
+## text-mappings-apply
+
+Go on applying a text mapping
+
+```bash
+revenexx products text-mappings-apply \
+    --id ''
+```
+
 ## thumbnails-refresh
 
 Store the thumbnail of every product again
@@ -274,6 +347,47 @@ revenexx products channels-assign \
     --channels webshop-de punchout
 ```
 
+## classification-change
+
+Change a product's class
+
+```bash
+revenexx products classification-change \
+    --id '' \
+    --class-code EC000062 \
+    --system ETIM
+```
+
+## classification-form
+
+A product's class as a form
+
+```bash
+revenexx products classification-form \
+    --id '' \
+    --system ETIM
+```
+
+## classification-suggestions
+
+Suggest classes for a product
+
+```bash
+revenexx products classification-suggestions \
+    --id '' \
+    --system ETIM
+```
+
+## classification-values-write
+
+Save feature values of a product
+
+```bash
+revenexx products classification-values-write \
+    --id '' \
+    --system ETIM
+```
+
 ## completeness
 
 Compute product completeness
@@ -300,6 +414,15 @@ Assign a family to a product
 
 ```bash
 revenexx products family-assign \
+    --id ''
+```
+
+## highlight-options
+
+What a product's own highlights can be picked from
+
+```bash
+revenexx products highlight-options \
     --id ''
 ```
 

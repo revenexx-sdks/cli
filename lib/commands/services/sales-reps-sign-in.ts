@@ -8,8 +8,10 @@ import {
   commandDescriptions,
   cliConfig,
   parse,
+  parseInteger,
 } from "../../parser.js";
 import {
+  confirmDestructive,
   promptForMissing,
   type PromptSpec,
   registerPromptSpecs,
@@ -25,6 +27,127 @@ export const salesRepsSignIn = new Command("sales-reps-sign-in")
     helpWidth: process.stdout.columns || 80,
   });
 
+salesRepsSignIn
+  .command(`auth-approvals-read`)
+  .description(`The authenticator app reads the rep's open requests, newest first: when a push arrives, and when it is opened. Called with the rep's person token of the client \`authenticator\`.`)
+  .alias("sales-reps-auth-approvals-read")
+  .action(
+    actionRunner(
+      async () => {
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/approvals`;
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+const authApprovalsAnswerSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The request.", type: "string", required: true, resource: { listPath: "/sales-reps/auth/approvals", hasLimit: false } },
+  { key: "decision", option: "--decision <decision>", name: "decision", description: "What the rep decided.", type: "string", required: true, enum: ["approve","deny"] },
+  { key: "code", option: "--code <code>", name: "code", description: "With `approve`: the authenticator's current code.", type: "string", required: false },
+  { key: "number", option: "--number <number>", name: "number", description: "With `approve`: the number the rep tapped.", type: "integer", required: false },
+];
+salesRepsSignIn
+  .command(`auth-approvals-answer`)
+  .description(`The authenticator app answers one request. \`approve\` takes the number the rep tapped and the authenticator's current code: the right number and a valid code approve the sign-in; a wrong number ends the request. \`deny\` ends it, mails the rep, and records the attempt (the event \`approval.denied\`).`)
+  .alias("sales-reps-auth-approvals-answer")
+  .option(`--id <id>`, `The request.`)
+  .option(`--decision <decision>`, `What the rep decided.`)
+  .option(`--code <code>`, `With \`approve\`: the authenticator's current code.`)
+  .option(`--number <number>`, `With \`approve\`: the number the rep tapped.`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, decision, code, number } = await promptForMissing(
+          _options,
+          authApprovalsAnswerSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/approvals/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (code !== undefined) {
+          _payload[`code`] = code;
+        }
+        if (decision !== undefined) {
+          _payload[`decision`] = decision;
+        }
+        if (number !== undefined) {
+          _payload[`number`] = number;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authApprovalsAnswerSpecs, { method: "post" });
+const authEnrolSpecs: PromptSpec[] = [
+  { key: "enrolment", option: "--enrolment <enrolment>", name: "enrolment", description: "`rx_enrol` from the QR code. Single use.", type: "string", required: true },
+];
+salesRepsSignIn
+  .command(`auth-enrol`)
+  .description(`A sign-in route for the client \`authenticator\` only (the gateway refuses it to every other client): the phone that scanned the setup QR code redeems \`rx_enrol\` and is signed in as the rep, for the approval routes and its push device. Valid ten minutes, once. The session it opens has no maximum age here (the gateway ends it after 90 days without use) and ends when the authenticator is removed.`)
+  .alias("sales-reps-auth-enrol")
+  .option(`--enrolment <enrolment>`, `\`rx_enrol\` from the QR code. Single use.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { enrolment } = await promptForMissing(
+          _options,
+          authEnrolSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/enrol`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (enrolment !== undefined) {
+          _payload[`enrolment`] = enrolment;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authEnrolSpecs, { method: "post" });
 const authInvitationAcceptSpecs: PromptSpec[] = [
   { key: "secret", option: "--secret <secret>", name: "secret", description: "`secret` from the invitation link's query. Single use.", type: "string", required: true, secret: true },
   { key: "userId", option: "--user-id <user-id>", name: "user_id", description: "`userId` from the invitation link's query.", type: "string", required: true },
@@ -318,6 +441,257 @@ salesRepsSignIn
     ),
   );
 registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMeSpecs, { method: "post" });
+const authMfaApprovalRequestSpecs: PromptSpec[] = [
+  { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends `mfa_token` instead, and the gateway puts the secret in.", type: "string", required: true, secret: true },
+  { key: "ip", option: "--ip <ip>", name: "ip", description: "The visitor's address, for the phone and the mail. Read only from the rep portal's server (an API key caller); for any other caller the address is the gateway's `X-Revenexx-Client-Ip`.", type: "string", required: false },
+  { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "The visitor's user agent, for the phone to show what is signing in. Read only from the rep portal's server (an API key caller); ignored from any other caller.", type: "string", required: false },
+];
+salesRepsSignIn
+  .command(`auth-mfa-approval-request`)
+  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. For a password sign-in that owes a second factor, by a rep whose authenticator app is signed in (\`methods\` holds \`approve\`): creates a request valid 90 seconds with three numbers, pushes it to the rep's phone, and answers the number the surface shows. Poll with PUT. The waiting session's secret is not stored.`)
+  .alias("sales-reps-auth-mfa-approval-request")
+  .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends \`mfa_token\` instead, and the gateway puts the secret in.`)
+  .option(`--ip <ip>`, `The visitor's address, for the phone and the mail. Read only from the rep portal's server (an API key caller); for any other caller the address is the gateway's \`X-Revenexx-Client-Ip\`.`)
+  .option(`--user-agent <user-agent>`, `The visitor's user agent, for the phone to show what is signing in. Read only from the rep portal's server (an API key caller); ignored from any other caller.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { sessionSecret, ip, userAgent } = await promptForMissing(
+          _options,
+          authMfaApprovalRequestSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/mfa/approval`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (ip !== undefined) {
+          _payload[`ip`] = ip;
+        }
+        if (sessionSecret !== undefined) {
+          _payload[`session_secret`] = sessionSecret;
+        }
+        if (userAgent !== undefined) {
+          _payload[`user_agent`] = userAgent;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaApprovalRequestSpecs, { method: "post" });
+const authMfaApprovalConfirmSpecs: PromptSpec[] = [
+  { key: "requestId", option: "--request-id <request-id>", name: "request_id", description: "From POST.", type: "string", required: true },
+  { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends `mfa_token` instead, and the gateway puts the secret in.", type: "string", required: true, secret: true },
+];
+salesRepsSignIn
+  .command(`auth-mfa-approval-confirm`)
+  .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. The surface polls this every few seconds. \`approved\` completes the sign-in as a confirmed code does: the answer carries the rep and the session, without its secret, and \`me\` accepts the session from now on. \`denied\` shows "Sign-in rejected"; \`wrong_number\` and \`expired\` end the request, and the rep can ask again or type a code.`)
+  .alias("sales-reps-auth-mfa-approval-confirm")
+  .option(`--request-id <request-id>`, `From POST.`)
+  .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends \`mfa_token\` instead, and the gateway puts the secret in.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { requestId, sessionSecret } = await promptForMissing(
+          _options,
+          authMfaApprovalConfirmSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/mfa/approval`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (requestId !== undefined) {
+          _payload[`request_id`] = requestId;
+        }
+        if (sessionSecret !== undefined) {
+          _payload[`session_secret`] = sessionSecret;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaApprovalConfirmSpecs, { method: "put" });
+const authMfaAuthenticatorDeleteSpecs: PromptSpec[] = [
+  { key: "challengeId", option: "--challenge-id <challenge-id>", name: "challenge_id", description: "The challenge of the mailed code, from the 202 answer.", type: "string", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "Fresh proof, for a confirmed authenticator: the code it shows now, or, with `challenge_id`, the code just mailed. Without it a code is mailed and the answer is 202.", type: "string", required: false },
+];
+salesRepsSignIn
+  .command(`auth-mfa-authenticator-delete`)
+  .description(`A signed-in rep sets up their own authenticator: the rep portal's server asserts the rep, or the Sales Companion calls with the rep's person token. The authenticator is the identity service's TOTP factor of the rep's login. A confirmed authenticator goes only with fresh proof (\`code\`, see 202), and the rep is mailed. Removes the authenticator from the rep's login, ends every phone that signed in with its QR code — their next refresh is refused, and their push device goes with the sign-in — and ends any request still waiting for the phone. Removing none is not an error.`)
+  .alias("sales-reps-auth-mfa-authenticator-delete")
+  .option(`--challenge-id <challenge-id>`, `The challenge of the mailed code, from the 202 answer.`)
+  .option(`--code <code>`, `Fresh proof, for a confirmed authenticator: the code it shows now, or, with \`challenge_id\`, the code just mailed. Without it a code is mailed and the answer is 202.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { challengeId, code } = await promptForMissing(
+          _options,
+          authMfaAuthenticatorDeleteSpecs,
+          _command,
+        );
+        await confirmDestructive(`sales-reps-sign-in auth-mfa-authenticator-delete`);
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/mfa/authenticator`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (challengeId !== undefined) {
+          _payload[`challenge_id`] = challengeId;
+        }
+        if (code !== undefined) {
+          _payload[`code`] = code;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaAuthenticatorDeleteSpecs, { method: "delete", destructive: true });
+const authMfaAuthenticatorCreateSpecs: PromptSpec[] = [
+  { key: "challengeId", option: "--challenge-id <challenge-id>", name: "challenge_id", description: "The challenge of the mailed code, from the 202 answer.", type: "string", required: false },
+  { key: "code", option: "--code <code>", name: "code", description: "Fresh proof, for a confirmed authenticator: the code it shows now, or, with `challenge_id`, the code just mailed. Without it a code is mailed and the answer is 202.", type: "string", required: false },
+  { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "Instead of asserting the rep: `session.secret` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as `me` asks it, full or for the setup only. This is how a sign-in marked `authenticator_setup_required` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.", type: "string", required: false, secret: true },
+];
+salesRepsSignIn
+  .command(`auth-mfa-authenticator-create`)
+  .description(`A signed-in rep sets up their own authenticator: the rep portal's server asserts the rep, or the Sales Companion calls with the rep's person token. The authenticator is the identity service's TOTP factor of the rep's login. A rep who already has a confirmed authenticator replaces it only with fresh proof (\`code\`, see 202); the old one is removed, its phone signed out, and the rep mailed. Answers the \`otpauth://\` link the surface shows as a QR code: the standard parameters under the tenant's name, plus \`rx_kind=gateway\`, \`rx_push\` (the gateway's base URL), \`rx_enrol\` (a one-time enrolment token, ten minutes), \`rx_tenant\` (the tenant) and \`rx_tenant_name\`. The rep portal's server may instead send \`session_secret\` without asserting a rep: that is the way for a sign-in that opens only the setup. Any authenticator app reads the code; the revenexx Authenticator also signs in with \`rx_enrol\` (POST /sales-reps/auth/enrol) to receive sign-in requests. The authenticator counts only once it is confirmed with a code (PUT). A new setup replaces one never confirmed, and signs out a phone that enrolled with it. ⚠ The link carries the secret: show it, never log it.`)
+  .alias("sales-reps-auth-mfa-authenticator-create")
+  .option(`--challenge-id <challenge-id>`, `The challenge of the mailed code, from the 202 answer.`)
+  .option(`--code <code>`, `Fresh proof, for a confirmed authenticator: the code it shows now, or, with \`challenge_id\`, the code just mailed. Without it a code is mailed and the answer is 202.`)
+  .option(`--session-secret <session-secret>`, `Instead of asserting the rep: \`session.secret\` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as \`me\` asks it, full or for the setup only. This is how a sign-in marked \`authenticator_setup_required\` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { challengeId, code, sessionSecret } = await promptForMissing(
+          _options,
+          authMfaAuthenticatorCreateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/mfa/authenticator`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (challengeId !== undefined) {
+          _payload[`challenge_id`] = challengeId;
+        }
+        if (code !== undefined) {
+          _payload[`code`] = code;
+        }
+        if (sessionSecret !== undefined) {
+          _payload[`session_secret`] = sessionSecret;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaAuthenticatorCreateSpecs, { method: "post" });
+const authMfaAuthenticatorConfirmSpecs: PromptSpec[] = [
+  { key: "code", option: "--code <code>", name: "code", description: "The code the authenticator shows now. Spaces do not matter.", type: "string", required: true },
+  { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "Instead of asserting the rep: `session.secret` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as `me` asks it, full or for the setup only. This is how a sign-in marked `authenticator_setup_required` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.", type: "string", required: false, secret: true },
+];
+salesRepsSignIn
+  .command(`auth-mfa-authenticator-confirm`)
+  .description(`A signed-in rep sets up their own authenticator: the rep portal's server asserts the rep, or the Sales Companion calls with the rep's person token. The authenticator is the identity service's TOTP factor of the rep's login. Confirms the authenticator set up by POST with a code it shows; from here it is a second factor the rep may give, and the rep is mailed that it was added. Wrong codes count toward the limit. The rep portal's server may instead send \`session_secret\` without asserting a rep: that is the way for a sign-in that opens only the setup. Confirming does not make such a sign-in whole: where only the authenticator is allowed it then owes the authenticator's code like any sign-in of a rep who has one (\`mfa_required: true\` in the answer; POST and PUT /sales-reps/auth/mfa/challenge with \`factor: totp\`).`)
+  .alias("sales-reps-auth-mfa-authenticator-confirm")
+  .option(`--code <code>`, `The code the authenticator shows now. Spaces do not matter.`)
+  .option(`--session-secret <session-secret>`, `Instead of asserting the rep: \`session.secret\` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as \`me\` asks it, full or for the setup only. This is how a sign-in marked \`authenticator_setup_required\` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { code, sessionSecret } = await promptForMissing(
+          _options,
+          authMfaAuthenticatorConfirmSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/sales-reps/auth/mfa/authenticator`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (code !== undefined) {
+          _payload[`code`] = code;
+        }
+        if (sessionSecret !== undefined) {
+          _payload[`session_secret`] = sessionSecret;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaAuthenticatorConfirmSpecs, { method: "put" });
 const authMfaChallengeRequestSpecs: PromptSpec[] = [
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.", type: "string", required: true, secret: true },
   { key: "factor", option: "--factor <factor>", name: "factor", description: "`email` (the default): mail a code. `totp`: the code comes from the rep's authenticator.", type: "string", required: false, enum: ["email","totp"] },

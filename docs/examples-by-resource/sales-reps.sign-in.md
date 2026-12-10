@@ -1,5 +1,32 @@
 # sales-reps.sign-in
 
+## auth-approvals-read
+
+The sign-ins waiting for the rep's phone
+
+```bash
+revenexx sales-reps-sign-in auth-approvals-read
+```
+
+## auth-approvals-answer
+
+Approve or deny a sign-in on the phone
+
+```bash
+revenexx sales-reps-sign-in auth-approvals-answer \
+    --id '' \
+    --decision approve
+```
+
+## auth-enrol
+
+Sign the authenticator app in with the QR code
+
+```bash
+revenexx sales-reps-sign-in auth-enrol \
+    --enrolment ''
+```
+
 ## auth-invitation-accept
 
 Take an invitation up and set the password
@@ -57,6 +84,50 @@ The rep behind a session, or 401
 revenexx sales-reps-sign-in auth-me \
     --session-id ses_5f2a91c3d7 \
     --user-id usr_7c19f4a2e0
+```
+
+## auth-mfa-approval-request
+
+Ask the phone to confirm a sign-in
+
+```bash
+revenexx sales-reps-sign-in auth-mfa-approval-request \
+    --session-secret ''
+```
+
+## auth-mfa-approval-confirm
+
+Ask how the phone answered
+
+```bash
+revenexx sales-reps-sign-in auth-mfa-approval-confirm \
+    --request-id '' \
+    --session-secret ''
+```
+
+## auth-mfa-authenticator-delete
+
+Remove the authenticator and sign out its phone
+
+```bash
+revenexx sales-reps-sign-in auth-mfa-authenticator-delete
+```
+
+## auth-mfa-authenticator-create
+
+Set up an authenticator and answer its QR link
+
+```bash
+revenexx sales-reps-sign-in auth-mfa-authenticator-create
+```
+
+## auth-mfa-authenticator-confirm
+
+Confirm the authenticator with a code it shows
+
+```bash
+revenexx sales-reps-sign-in auth-mfa-authenticator-confirm \
+    --code '492 018'
 ```
 
 ## auth-mfa-challenge-request

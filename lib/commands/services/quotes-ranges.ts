@@ -205,26 +205,21 @@ quotesRanges
   );
 registerPromptSpecs(quotesRanges.commands.at(-1)!, createSpecs, { method: "post" });
 const defaultsSpecs: PromptSpec[] = [
-  { key: "actor", option: "---actor <-actor>", name: "_actor", description: "Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and `_actor` only lends a name to the same id; otherwise `_actor` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.", type: "object", required: false },
-  { key: "library", option: "--library [library...]", name: "library", description: "The reusable blocks to create. Idempotent by label among live items. One without a label or without a block tree is reported under `skipped`.", type: "array", required: false },
-  { key: "menus", option: "--menus [menus...]", name: "menus", description: "The menus to create. One with no key or no label is reported under `skipped`.", type: "array", required: false },
-  { key: "mode", option: "--mode <mode>", name: "mode", description: "`fill` (the default) adds what is missing and keeps everything that exists. `reset` replaces every section that is sent — pages, menus and library items go to the trash first, site settings are removed — and must be asked for by name.", type: "string", required: false, enum: ["fill","reset"] },
-  { key: "pages", option: "--pages [pages...]", name: "pages", description: "The pages to create. One that has no `slug` or no `title` is reported under `skipped` rather than refused, so one bad entry never loses the rest.", type: "array", required: false },
-  { key: "settings", option: "--settings <settings>", name: "settings", description: "Site settings by key — the same values `PUT /pages/settings/site/{key}` stores. In fill only keys the tenant has not set are written; in reset every existing key is removed first. A key that is not a valid setting name, an empty value or one over 128 KiB is reported under `skipped`.", type: "object", required: false },
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
 ];
 quotesRanges
   .command(`defaults`)
   .description(`Creates the \`quote\` range if it is missing. Idempotent, and what an integration calls first — the install event does not reliably fire on a marketplace install. A range that exists is left as it is, so one a merchant switched off stays off.`)
-  .option(`---actor <-actor>`, `Optional. The person a server acts for, so steps, comments and edit states carry their name. Attribution, not a credential: when the gateway names the acting person, that person wins and \`_actor\` only lends a name to the same id; otherwise \`_actor\` names the actor; without either, the actor is the identity the call was made with. A caller that presents the person's own token names the same id as that token's subject, so reads, which have no body, resolve to the same person.`)
-  .option(`--library [library...]`, `The reusable blocks to create. Idempotent by label among live items. One without a label or without a block tree is reported under \`skipped\`.`)
-  .option(`--menus [menus...]`, `The menus to create. One with no key or no label is reported under \`skipped\`.`)
-  .option(`--mode <mode>`, `\`fill\` (the default) adds what is missing and keeps everything that exists. \`reset\` replaces every section that is sent — pages, menus and library items go to the trash first, site settings are removed — and must be asked for by name.`)
-  .option(`--pages [pages...]`, `The pages to create. One that has no \`slug\` or no \`title\` is reported under \`skipped\` rather than refused, so one bad entry never loses the rest.`)
-  .option(`--settings <settings>`, `Site settings by key — the same values \`PUT /pages/settings/site/{key}\` stores. In fill only keys the tenant has not set are written; in reset every existing key is removed first. A key that is not a valid setting name, an empty value or one over 128 KiB is reported under \`skipped\`.`)
+  .option(`--body <body>`, `Request body`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { actor, library, menus, mode, pages, settings } = await promptForMissing(
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>).body ??= cliConfig.data;
+        }
+        const { body } = await promptForMissing(
           _options,
           defaultsSpecs,
           _command,
@@ -232,30 +227,8 @@ quotesRanges
         const _client = await sdkForProject();
         const _apiPath = `/quotes/number-ranges/defaults`;
         const _payload: RequestParams = {};
-        if (cliConfig.data !== undefined) {
-          const body = resolveBodyParam(cliConfig.data);
-          if (typeof body !== "object" || body === null || Array.isArray(body)) {
-            throw new Error("--data must be a JSON object");
-          }
-          Object.assign(_payload, body as RequestParams);
-        }
-        if (actor !== undefined) {
-          _payload[`_actor`] = resolveBodyParam(actor);
-        }
-        if (library !== undefined) {
-          _payload[`library`] = library;
-        }
-        if (menus !== undefined) {
-          _payload[`menus`] = menus;
-        }
-        if (mode !== undefined) {
-          _payload[`mode`] = mode;
-        }
-        if (pages !== undefined) {
-          _payload[`pages`] = pages;
-        }
-        if (settings !== undefined) {
-          _payload[`settings`] = resolveBodyParam(settings);
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",

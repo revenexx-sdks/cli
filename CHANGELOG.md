@@ -1,3 +1,7 @@
+## v0.9.0
+- Breaking: marketing-consents confirm and withdraw, quotes review and quotes number-range defaults now take only the flags those endpoints accept
+- Regenerated from the latest API specification
+
 ## v0.8.2
 - New: GET /v1/marketplace/installed
 - New: POST /v1/connect/tokens

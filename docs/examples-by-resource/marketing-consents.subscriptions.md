@@ -6,8 +6,7 @@ Confirm a sign-up by its link
 
 ```bash
 revenexx marketing-consents-subscriptions confirm \
-    --subscriptions-token '' \
-    --purchase-request-id ''
+    --subscriptions-token ''
 ```
 
 ## contacts-link-run
@@ -115,8 +114,7 @@ Withdraw a subscription from the back office
 
 ```bash
 revenexx marketing-consents-subscriptions withdraw \
-    --id '' \
-    --purchase-request-id ''
+    --id ''
 ```
 
 ## setup-summary

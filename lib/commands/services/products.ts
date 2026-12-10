@@ -559,6 +559,46 @@ Either way it answers what it FOUND: an id or SKU that names nothing is simply a
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, batchSpecs, { method: "post" });
+const classificationSummarySpecs: PromptSpec[] = [
+  { key: "below", option: "--below <below>", name: "below", description: "The completeness share a classification counts as below. Default 0.8.", type: "number", required: false, default: "0.8" },
+  { key: "top", option: "--top <top>", name: "top", description: "How many classes the breakdown lists. Default 10.", type: "integer", required: false, default: "10" },
+];
+products
+  .command(`classification-summary`)
+  .description(`One read for the classifications app's overview page. Coverage: products in total, with a classification, without one, and with a class the standard does not know (\`check_state: missing\`); per standard the products and the check states; the completeness average over every measured classification and how many fall below \`below\`; the \`top\` classes by products with their completeness. The work list: every value kept marked — free text in a choice (\`unresolved\`, with its most frequent texts), the wrong kind (\`invalid\` with its reason), a code outside the class (\`outside_class\`), not verified (\`unverified\`) — per attribute, with how many values and products and up to five product ids. Filter suggestions: for the five classes with the most products, the classification attributes of that standard whose value type can be filtered on (select, number, range, boolean) that at least half of the class's products hold with at least two distinct values (an \`invalid\` value does not count), up to eight per class, best share first, with \`is_filterable\` as it stands. Nothing is switched here: making an attribute filterable is \`PUT /products/attributes/{id}\` with \`{"is_filterable": true}\`, on a person's click (E37). Products in the trash do not count. The coverage and the completeness are counted by the data store over every classification (a completeness without a numeric ratio is not measured); the work list and the filter suggestions are drawn from the values of up to 200 live products of each of the five most-used classes, and \`scanned.truncated\` is true when that sample is smaller than the classified products.`)
+  .option(`--below <below>`, `The completeness share a classification counts as below. Default 0.8.`, parseInteger)
+  .option(`--top <top>`, `How many classes the breakdown lists. Default 10.`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { below, top } = await promptForMissing(
+          _options,
+          classificationSummarySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/classification-summary`;
+        const _payload: RequestParams = {};
+        if (below !== undefined) {
+          _payload[`below`] = below;
+        }
+        if (top !== undefined) {
+          _payload[`top`] = top;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, classificationSummarySpecs, { method: "get" });
 const classificationValuesResolveSpecs: PromptSpec[] = [
   { key: "items", option: "--items [items...]", name: "items", description: "The products to resolve, at most 200.", type: "array", required: true },
   { key: "correlationId", option: "--correlation-id <correlation-id>", name: "correlation_id", description: "The import's id for this chunk (job and chunk index; the halves of a split chunk append `/1` and `/2`). What a call creates is recorded under it, and a call with the same id, or a half's id, answers those attributes and own features as created again — so a chunk asked again after a call ended without an answer still reports what the first attempt created. Optional: without it nothing is recorded.", type: "string", required: false },
@@ -750,6 +790,77 @@ It filters on \`q\`, \`kind\`, \`enabled\` and \`family_id\`, and on NOTHING ELS
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, gridSpecs, { method: "get" });
+const highlightsAssignSpecs: PromptSpec[] = [
+  { key: "rows", option: "--rows [rows...]", name: "rows", description: "One row per product. A SKU named twice: the later row wins.", type: "array", required: true },
+  { key: "clearEmpty", option: "--clear-empty <clear-empty>", name: "clear_empty", description: "True: a row naming no highlight clears the product's own list (stored as null). Default: such a row is skipped. A row whose highlights none map is always skipped.", type: "boolean", required: false, default: "false" },
+  { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True: map and report, write nothing.", type: "boolean", required: false, default: "false" },
+  { key: "prefer", option: "--prefer <prefer>", name: "prefer", description: "Per label, the attribute step 4 takes when it is among the candidates: a file-wide majority from the dry runs' `tally`.", type: "object", required: false },
+];
+products
+  .command(`highlights-assign`)
+  .description(`Sets the own highlight list (\`highlight_attributes\`) of up to 200 products per call, from their SKUs and the labels of the features a product page shows first — what a supplier's file names. A file is sent in batches. Each label maps to a product attribute whose German label equals it, case and whitespace aside, and that the product holds a value for; \`codes\` name attributes directly. The list keeps the row's order, each attribute once, at most 20. A row whose labels and codes none map leaves the product's list as it is and is counted skipped; a row naming no highlight is skipped too, unless \`clear_empty\` is true: then the list is stored as null, so the family's highlights apply. A product whose list is already so is not written, so a repeat changes nothing. A write the store refuses is counted with its SKU; the other writes and the report go on.
+
+When several attributes match a label, the first step that decides wins: 1 \`class_feature\`, a feature of the product's class (with the classifications app and a classified product); 2 \`family_order\`, the attribute the product's family lists, the one higher in its order; 3 \`classification_first\`, a classification attribute before an own one; 4 \`majority\`, the attribute \`prefer\` names for the label, else the one chosen most often for it in the rest of the call; 5 \`alphabetical\`, the first code. A label without an attribute or without a value is left out and reported; nothing aborts the call. When the classifications app cannot be read, step 1 is skipped and \`class_features\` says \`unavailable\`.
+
+\`dry_run: true\` answers the same report and writes nothing. Its \`tally\` counts, per label, the attributes chosen without steps 4 and 5: summed over a file's dry-run batches, the most chosen code per label is what \`prefer\` sends with the writing calls, so the whole file's majority decides. The field is no source-led one: a product an import leads is written too.`)
+  .option(`--rows [rows...]`, `One row per product. A SKU named twice: the later row wins.`)
+  .option(
+    `--clear-empty [value]`,
+    `True: a row naming no highlight clears the product's own list (stored as null). Default: such a row is skipped. A row whose highlights none map is always skipped.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(
+    `--dry-run [value]`,
+    `True: map and report, write nothing.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--prefer <prefer>`, `Per label, the attribute step 4 takes when it is among the candidates: a file-wide majority from the dry runs' \`tally\`.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { rows, clearEmpty, dryRun, prefer } = await promptForMissing(
+          _options,
+          highlightsAssignSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/highlights/assign`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (clearEmpty !== undefined) {
+          _payload[`clear_empty`] = clearEmpty;
+        }
+        if (dryRun !== undefined) {
+          _payload[`dry_run`] = dryRun;
+        }
+        if (prefer !== undefined) {
+          _payload[`prefer`] = resolveBodyParam(prefer);
+        }
+        if (rows !== undefined) {
+          _payload[`rows`] = rows;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, highlightsAssignSpecs, { method: "post" });
 const labelsSpecs: PromptSpec[] = [
   { key: "channel", option: "--channel <channel>", name: "channel", description: "A channel code (the channels app's). Its own name wins over every other scope. A code no product carries values for is not an error; such a product resolves as without a channel.", type: "string", required: false },
   { key: "ids", option: "--ids [ids...]", name: "ids", description: "Product ids to name. At most 500.", type: "array", required: false },
@@ -1634,6 +1745,407 @@ products
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, taxClassesUsageSpecs, { method: "get" });
+const textMappingsListSpecs: PromptSpec[] = [
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
+  { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.", type: "string", required: false },
+  { key: "id", option: "--id <id>", name: "id", description: "Exact match on `id`. The row's own id, generated by the database. A client never sends one; it reads one back and uses it in the path of every later call.", type: "string", required: false },
+  { key: "system", option: "--system <system>", name: "system", description: "Exact match on `system`. The standard of the feature, by its code in capitals.", type: "string", required: false },
+  { key: "feature", option: "--feature <feature>", name: "feature", description: "Exact match on `feature`. The feature the text is a value of — in every class of the standard.", type: "string", required: false },
+  { key: "attributeCode", option: "--attribute-code <attribute-code>", name: "attribute_code", description: "Exact match on `attribute_code`. The code of the attribute that stands for the feature, derived from the standard and the feature. Kept by this app; a value sent in a write is dropped.", type: "string", required: false },
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "Exact match on `locale`. The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.", type: "string", required: false },
+  { key: "text", option: "--text <text>", name: "text", description: "Exact match on `text`. The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.", type: "string", required: false },
+  { key: "textKey", option: "--text-key <text-key>", name: "text_key", description: "Exact match on `text_key`. The text as it is compared: Unicode-normalised, blanks collapsed, lower case. Kept by this app.", type: "string", required: false },
+  { key: "valueCode", option: "--value-code <value-code>", name: "value_code", description: "Exact match on `value_code`. The value of the standard the text means. Checked against the standard on every write; a new code is applied again.", type: "string", required: false },
+  { key: "featureLabel", option: "--feature-label <feature-label>", name: "feature_label", description: "Exact match on `feature_label`. The name the standard gives the feature, per language, read when the mapping is written; null until the apply-text-mappings schedule names one written while the standards could not be read. Kept by this app. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
+  { key: "valueLabel", option: "--value-label <value-label>", name: "value_label", description: "Exact match on `value_label`. The name the standard gives the value, per language, read with `feature_label`. Kept by this app. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
+  { key: "applyState", option: "--apply-state <apply-state>", name: "apply_state", description: "Exact match on `apply_state`. How far rewriting the products that held the text has come: 'pending', 'running' (a pass stopped and goes on under the schedule or `POST /products/text_mappings/{id}/apply`) or 'done'. Kept by this app. `GET /products/vocabularies/text-mapping-states` serves the words.", type: "string", required: false, enum: ["pending","running","done"] },
+  { key: "applyCursor", option: "--apply-cursor <apply-cursor>", name: "apply_cursor", description: "Exact match on `apply_cursor`. Where the last pass stopped: the id of the last product it read. Kept by this app.", type: "string", required: false },
+  { key: "appliedProducts", option: "--applied-products <applied-products>", name: "applied_products", description: "Exact match on `applied_products`. How many products the passes rewrote. Applying the mapping again goes on counting: a product rewritten before holds the value and is not counted twice. A new `value_code` counts from 0. Kept by this app.", type: "integer", required: false },
+  { key: "appliedAt", option: "--applied-at <applied-at>", name: "applied_at", description: "Exact match on `applied_at`. When the last pass finished. Kept by this app.", type: "string", required: false },
+  { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact match on `created_at`. When the row was created. Server-set — it is not part of any request body.", type: "string", required: false },
+  { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact match on `updated_at`. When the row was last written. Server-set — it is not part of any request body.", type: "string", required: false },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+products
+  .command(`text-mappings-list`)
+  .description(`A free text mapped to a value of a classification standard, once, for every product (E46): an import kept "Anthrazit" as free text in the colour feature, and this says it means the standard's value for anthracite — in every class, per language or for every language. Every write resolves the text through it from then on, and creating one rewrites the products that already hold the text at once (\`apply_state\`; what a request's budget does not finish, the \`apply-text-mappings\` schedule does). A value it placed keeps the original text beside its code (\`mapped_from\`). Deleting one stops it resolving and gives the text back to every value that still holds the code with that text — at once while the request's budget lasts, the same schedule finishes the rest; a value changed since keeps what it holds.
+
+Every column of \`text_mappings\` is an exact-match query parameter, \`order\` sorts by one column, and \`limit\`/\`offset\` page through \`page.total\`. A query key that is NOT a column is dropped rather than refused, and the \`filter\` object echoes the ones that were understood — that echo is the only way to tell an unfiltered answer from an empty one. It reads rows exactly as they are stored: no join is resolved, no jsonb value is unpacked.
+
+Answered from the gateway's tenant cache for up to 30 minutes and dropped the moment this entity is written, because the data model changes weekly at most and every product page asks the same question.`)
+  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
+  .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.`)
+  .option(`--id <id>`, `Exact match on \`id\`. The row's own id, generated by the database. A client never sends one; it reads one back and uses it in the path of every later call.`)
+  .option(`--system <system>`, `Exact match on \`system\`. The standard of the feature, by its code in capitals.`)
+  .option(`--feature <feature>`, `Exact match on \`feature\`. The feature the text is a value of — in every class of the standard.`)
+  .option(`--attribute-code <attribute-code>`, `Exact match on \`attribute_code\`. The code of the attribute that stands for the feature, derived from the standard and the feature. Kept by this app; a value sent in a write is dropped.`)
+  .option(`--locale <locale>`, `Exact match on \`locale\`. The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.`)
+  .option(`--text <text>`, `Exact match on \`text\`. The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.`)
+  .option(`--text-key <text-key>`, `Exact match on \`text_key\`. The text as it is compared: Unicode-normalised, blanks collapsed, lower case. Kept by this app.`)
+  .option(`--value-code <value-code>`, `Exact match on \`value_code\`. The value of the standard the text means. Checked against the standard on every write; a new code is applied again.`)
+  .option(`--feature-label <feature-label>`, `Exact match on \`feature_label\`. The name the standard gives the feature, per language, read when the mapping is written; null until the apply-text-mappings schedule names one written while the standards could not be read. Kept by this app. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
+  .option(`--value-label <value-label>`, `Exact match on \`value_label\`. The name the standard gives the value, per language, read with \`feature_label\`. Kept by this app. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
+  .option(`--apply-state <apply-state>`, `Exact match on \`apply_state\`. How far rewriting the products that held the text has come: 'pending', 'running' (a pass stopped and goes on under the schedule or \`POST /products/text_mappings/{id}/apply\`) or 'done'. Kept by this app. \`GET /products/vocabularies/text-mapping-states\` serves the words.`)
+  .option(`--apply-cursor <apply-cursor>`, `Exact match on \`apply_cursor\`. Where the last pass stopped: the id of the last product it read. Kept by this app.`)
+  .option(`--applied-products <applied-products>`, `Exact match on \`applied_products\`. How many products the passes rewrote. Applying the mapping again goes on counting: a product rewritten before holds the value and is not counted twice. A new \`value_code\` counts from 0. Kept by this app.`, parseInteger)
+  .option(`--applied-at <applied-at>`, `Exact match on \`applied_at\`. When the last pass finished. Kept by this app.`)
+  .option(`--created-at <created-at>`, `Exact match on \`created_at\`. When the row was created. Server-set — it is not part of any request body.`)
+  .option(`--updated-at <updated-at>`, `Exact match on \`updated_at\`. When the row was last written. Server-set — it is not part of any request body.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { limit, offset, order, id, system, feature, attributeCode, locale, text, textKey, valueCode, featureLabel, valueLabel, applyState, applyCursor, appliedProducts, appliedAt, createdAt, updatedAt, filter } = await promptForMissing(
+          _options,
+          textMappingsListSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/text_mappings`;
+        const _payload: RequestParams = {};
+        if (limit !== undefined) {
+          _payload[`limit`] = limit;
+        }
+        if (offset !== undefined) {
+          _payload[`offset`] = offset;
+        }
+        if (order !== undefined) {
+          _payload[`order`] = order;
+        }
+        if (id !== undefined) {
+          _payload[`id`] = id;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (feature !== undefined) {
+          _payload[`feature`] = feature;
+        }
+        if (attributeCode !== undefined) {
+          _payload[`attribute_code`] = attributeCode;
+        }
+        if (locale !== undefined) {
+          _payload[`locale`] = locale;
+        }
+        if (text !== undefined) {
+          _payload[`text`] = text;
+        }
+        if (textKey !== undefined) {
+          _payload[`text_key`] = textKey;
+        }
+        if (valueCode !== undefined) {
+          _payload[`value_code`] = valueCode;
+        }
+        if (featureLabel !== undefined) {
+          _payload[`feature_label`] = featureLabel;
+        }
+        if (valueLabel !== undefined) {
+          _payload[`value_label`] = valueLabel;
+        }
+        if (applyState !== undefined) {
+          _payload[`apply_state`] = applyState;
+        }
+        if (applyCursor !== undefined) {
+          _payload[`apply_cursor`] = applyCursor;
+        }
+        if (appliedProducts !== undefined) {
+          _payload[`applied_products`] = appliedProducts;
+        }
+        if (appliedAt !== undefined) {
+          _payload[`applied_at`] = appliedAt;
+        }
+        if (createdAt !== undefined) {
+          _payload[`created_at`] = createdAt;
+        }
+        if (updatedAt !== undefined) {
+          _payload[`updated_at`] = updatedAt;
+        }
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, textMappingsListSpecs, { method: "get" });
+const textMappingsCreateSpecs: PromptSpec[] = [
+  { key: "feature", option: "--feature <feature>", name: "feature", description: "The feature the text is a value of — in every class of the standard.", type: "string", required: true },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard of the feature, by its code in capitals.", type: "string", required: true },
+  { key: "text", option: "--text <text>", name: "text", description: "The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.", type: "string", required: true },
+  { key: "valueCode", option: "--value-code <value-code>", name: "value_code", description: "The value of the standard the text means. Checked against the standard on every write; a new code is applied again.", type: "string", required: true },
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.", type: "string", required: false },
+];
+products
+  .command(`text-mappings-create`)
+  .description(`Creates one text mapping and answers 201 with the stored row, including the id and the timestamps the database filled in — a client never sends an id, it reads one back and uses it in the path of every later call.
+
+A free text mapped to a value of a classification standard, once, for every product (E46): an import kept "Anthrazit" as free text in the colour feature, and this says it means the standard's value for anthracite — in every class, per language or for every language. Every write resolves the text through it from then on, and creating one rewrites the products that already hold the text at once (\`apply_state\`; what a request's budget does not finish, the \`apply-text-mappings\` schedule does). A value it placed keeps the original text beside its code (\`mapped_from\`). Deleting one stops it resolving and gives the text back to every value that still holds the code with that text — at once while the request's budget lasts, the same schedule finishes the rest; a value changed since keeps what it holds.
+
+\`system\`, \`feature\`, \`text\`, \`value_code\` are the only columns the database refuses the row without; everything else has a default or is nullable. A second row with the same \`system\`, \`feature\`, \`locale\`, \`text_key\` answers 409.`)
+  .option(`--feature <feature>`, `The feature the text is a value of — in every class of the standard.`)
+  .option(`--system <system>`, `The standard of the feature, by its code in capitals.`)
+  .option(`--text <text>`, `The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.`)
+  .option(`--value-code <value-code>`, `The value of the standard the text means. Checked against the standard on every write; a new code is applied again.`)
+  .option(`--locale <locale>`, `The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { feature, system, text, valueCode, locale } = await promptForMissing(
+          _options,
+          textMappingsCreateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/text_mappings`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (feature !== undefined) {
+          _payload[`feature`] = feature;
+        }
+        if (locale !== undefined) {
+          _payload[`locale`] = locale;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (text !== undefined) {
+          _payload[`text`] = text;
+        }
+        if (valueCode !== undefined) {
+          _payload[`value_code`] = valueCode;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, textMappingsCreateSpecs, { method: "post" });
+const textMappingsDeleteSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `text_mappings` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/text_mappings`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/text_mappings", hasLimit: true } },
+];
+products
+  .command(`text-mappings-delete`)
+  .description(`Deletes one text mapping by id. It is a hard delete — the row is gone, and the answer is a confirmation rather than a result to branch on.
+
+Nothing in this schema references it, so nothing else changes.
+
+An id no text mapping of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
+  .option(`--id <id>`, `The \`text_mappings\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/text_mappings\`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          textMappingsDeleteSpecs,
+          _command,
+        );
+        await confirmDestructive(`products text-mappings-delete`);
+        const _client = await sdkForProject();
+        const _apiPath = `/products/text_mappings/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, textMappingsDeleteSpecs, { method: "delete", destructive: true });
+const textMappingsGetSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `text_mappings` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/text_mappings`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/text_mappings", hasLimit: true } },
+];
+products
+  .command(`text-mappings-get`)
+  .description(`Reads one text mapping by its id — the whole row, every column, as it is stored.
+
+A free text mapped to a value of a classification standard, once, for every product (E46): an import kept "Anthrazit" as free text in the colour feature, and this says it means the standard's value for anthracite — in every class, per language or for every language. Every write resolves the text through it from then on, and creating one rewrites the products that already hold the text at once (\`apply_state\`; what a request's budget does not finish, the \`apply-text-mappings\` schedule does). A value it placed keeps the original text beside its code (\`mapped_from\`). Deleting one stops it resolving and gives the text back to every value that still holds the code with that text — at once while the request's budget lasts, the same schedule finishes the rest; a value changed since keeps what it holds.
+
+An id no text mapping of this tenant carries answers 404, and so does one belonging to another tenant: row-level security makes that row invisible rather than forbidden. A malformed id answers 400 before the route is reached.
+
+Answered from the gateway's tenant cache for up to 30 minutes and dropped the moment this entity is written, because the data model changes weekly at most and every product page asks the same question.`)
+  .option(`--id <id>`, `The \`text_mappings\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/text_mappings\`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          textMappingsGetSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/text_mappings/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, textMappingsGetSpecs, { method: "get" });
+const textMappingsUpdateSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `text_mappings` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/text_mappings`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/text_mappings", hasLimit: true } },
+  { key: "feature", option: "--feature <feature>", name: "feature", description: "The feature the text is a value of — in every class of the standard.", type: "string", required: false },
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.", type: "string", required: false },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard of the feature, by its code in capitals.", type: "string", required: false },
+  { key: "text", option: "--text <text>", name: "text", description: "The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.", type: "string", required: false },
+  { key: "valueCode", option: "--value-code <value-code>", name: "value_code", description: "The value of the standard the text means. Checked against the standard on every write; a new code is applied again.", type: "string", required: false },
+];
+products
+  .command(`text-mappings-update`)
+  .description(`Updates one text mapping by id. A partial patch: the body names only the columns to change and every column it leaves out keeps its current value, so there is no read-modify-write and no way to blank a field by forgetting it.
+
+A free text mapped to a value of a classification standard, once, for every product (E46): an import kept "Anthrazit" as free text in the colour feature, and this says it means the standard's value for anthracite — in every class, per language or for every language. Every write resolves the text through it from then on, and creating one rewrites the products that already hold the text at once (\`apply_state\`; what a request's budget does not finish, the \`apply-text-mappings\` schedule does). A value it placed keeps the original text beside its code (\`mapped_from\`). Deleting one stops it resolving and gives the text back to every value that still holds the code with that text — at once while the request's budget lasts, the same schedule finishes the rest; a value changed since keeps what it holds.
+
+A body that names nothing writable is refused with 400 rather than answered as a no-op, an id nobody carries answers 404, and a value that collides on \`system\`, \`feature\`, \`locale\`, \`text_key\` answers 409.`)
+  .option(`--id <id>`, `The \`text_mappings\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/text_mappings\`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--feature <feature>`, `The feature the text is a value of — in every class of the standard.`)
+  .option(`--locale <locale>`, `The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.`)
+  .option(`--system <system>`, `The standard of the feature, by its code in capitals.`)
+  .option(`--text <text>`, `The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.`)
+  .option(`--value-code <value-code>`, `The value of the standard the text means. Checked against the standard on every write; a new code is applied again.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, feature, locale, system, text, valueCode } = await promptForMissing(
+          _options,
+          textMappingsUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/text_mappings/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (feature !== undefined) {
+          _payload[`feature`] = feature;
+        }
+        if (locale !== undefined) {
+          _payload[`locale`] = locale;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (text !== undefined) {
+          _payload[`text`] = text;
+        }
+        if (valueCode !== undefined) {
+          _payload[`value_code`] = valueCode;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, textMappingsUpdateSpecs, { method: "put" });
+const textMappingsApplySpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `text_mappings` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/text_mappings`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/text_mappings", hasLimit: true } },
+  { key: "restart", option: "--restart <restart>", name: "restart", description: "Start from the first product again.", type: "boolean", required: false },
+];
+products
+  .command(`text-mappings-apply`)
+  .description(`Rewrites, page by page in id order, the products that hold a mapping's free text in the mapping's feature, so the text becomes the mapped code the way any write places it (E46). Goes on from where the last pass stopped, or from the start with \`restart: true\` (also when the mapping is done). Runs while the request's budget lasts and answers the mapping: loop until \`apply_state\` is \`done\`. The \`apply-text-mappings\` schedule does the same every ten minutes for every mapping not done.`)
+  .option(`--id <id>`, `The \`text_mappings\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/text_mappings\`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(
+    `--restart [value]`,
+    `Start from the first product again.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, restart } = await promptForMissing(
+          _options,
+          textMappingsApplySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/text_mappings/{id}/apply`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (restart !== undefined) {
+          _payload[`restart`] = restart;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, textMappingsApplySpecs, { method: "post" });
 const thumbnailsRefreshSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "The `cursor` the previous call answered — a product id — to continue where it stopped. Omitted or null starts at the first product.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing. False stores the thumbnails.", type: "boolean", required: false },
@@ -2162,6 +2674,213 @@ products
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, channelsAssignSpecs, { method: "post" });
+const classificationChangeSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "The class to give the product.", type: "string", required: true },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard.", type: "string", required: true },
+  { key: "release", option: "--release <release>", name: "release", description: "The release; empty or absent for the one in use.", type: "string", required: false },
+];
+products
+  .command(`classification-change`)
+  .description(`Gives one product a class in one standard, or changes the class it has there — what the classification editor's class picker and the bulk „Klasse wechseln“ call once per product (decision E47). The values of that standard are placed again against the new class: a value of a feature the new class does not list is kept and marked \`outside_class\` (a plain yes-or-no or text value, which has nowhere to carry the mark, is reported as outside the class), and no such feature is added to the class. Nothing is deleted, so changing back to the earlier class places every value as it was. The release is the one in use unless \`release\` names one. A class the release does not hold is kept and marked missing, as any classification is. Changing to the class the product holds answers \`changed: false\`.`)
+  .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--class-code <class-code>`, `The class to give the product.`)
+  .option(`--system <system>`, `The standard.`)
+  .option(`--release <release>`, `The release; empty or absent for the one in use.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, classCode, system, release } = await promptForMissing(
+          _options,
+          classificationChangeSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/{id}/classification`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (release !== undefined) {
+          _payload[`release`] = release;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, classificationChangeSpecs, { method: "post" });
+const classificationFormSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard: ETIM, ECLASS, UNSPSC, GS1_GPC or one of the tenant's own.", type: "string", required: true },
+];
+products
+  .command(`classification-form`)
+  .description(`The product's class in one standard with every feature of the class as a form field (decision E45): data type, unit and symbol, the values a select offers (the tenant's adaptations laid over), the attribute that stands for the feature (or null while none does), the product's value in the common scope and its marks, and values stored per language or channel beside it. Values of that standard the product holds for features its class does not list are answered apart (\`outside_class\`), so a value kept after a class change stays visible. A product without a class in the standard answers no classification and no features.`)
+  .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--system <system>`, `The standard: ETIM, ECLASS, UNSPSC, GS1_GPC or one of the tenant's own.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, system } = await promptForMissing(
+          _options,
+          classificationFormSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/{id}/classification-form`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, classificationFormSpecs, { method: "get" });
+const classificationSuggestionsSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard: ETIM, ECLASS, UNSPSC, GS1_GPC or one of the tenant's own.", type: "string", required: true },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "How many suggestions at most. Default 5.", type: "integer", required: false, default: "5" },
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "The languages the class search reads labels in, comma-separated.", type: "string", required: false },
+];
+products
+  .command(`classification-suggestions`)
+  .description(`Up to five classes of one standard for one product, each with its reasons (decision E45). First the classes most frequent among the product's neighbours — the products filed in the same shop categories and of the same family, not in the trash — counted by product, with the category or family and how many of its products hold the class; a class the standard does not know is not suggested. Then the standard's weighted class search over the words of the product's name (three letters or more, no numbers or dimensions, the four longest), ranked by how many words found a class and how high, with the words as the reason. The class the product holds already is not suggested. No model is asked. Up to a thousand neighbours are read per category (four thousand over all the categories); the family is counted whole, and a neighbour in a category and in the family counts once for the rank.`)
+  .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--system <system>`, `The standard: ETIM, ECLASS, UNSPSC, GS1_GPC or one of the tenant's own.`)
+  .option(`--limit <limit>`, `How many suggestions at most. Default 5.`, parseInteger)
+  .option(`--lang <lang>`, `The languages the class search reads labels in, comma-separated.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, system, limit, lang } = await promptForMissing(
+          _options,
+          classificationSuggestionsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/{id}/classification-suggestions`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (limit !== undefined) {
+          _payload[`limit`] = limit;
+        }
+        if (lang !== undefined) {
+          _payload[`lang`] = lang;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, classificationSuggestionsSpecs, { method: "get" });
+const classificationValuesWriteSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard.", type: "string", required: true },
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "Ignored: a bulk dialog sends the class it narrowed its pickers to.", type: "string", required: false },
+  { key: "feature", option: "--feature <feature>", name: "feature", description: "Instead of `values`, one feature — the shape a bulk dialog sends.", type: "string", required: false },
+  { key: "value", option: "--value <value>", name: "value", description: "With `feature`: the value as typed. Empty or null clears.", type: "any", required: false },
+  { key: "valueCode", option: "--value-code <value-code>", name: "value_code", description: "With `feature`: a value picked from the standard. Wins over `value`.", type: "string", required: false },
+  { key: "values", option: "--values <values>", name: "values", description: "Feature code to value, at most 200. A value as any write takes it (a code, an option text, `\"35 mm\"`, `[10, 40]`, `true`); null clears.", type: "object", required: false },
+];
+products
+  .command(`classification-values-write`)
+  .description(`Writes values of one standard's features to one product, keyed by feature code — what the classification editor saves. Each value goes into the common scope under the feature's attribute and takes the one resolution path every write takes: an option's text becomes its code, a unit its code, and what does not fit is kept and marked, never refused. A feature without its attribute gets one, checked against the standard as an import's would be (\`attributes_created\`); a feature the standard does not know gets none and its value is not stored (\`attributes_failed\`). \`null\` clears a value. Answers the report and the form as it stands now.`)
+  .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--system <system>`, `The standard.`)
+  .option(`--class-code <class-code>`, `Ignored: a bulk dialog sends the class it narrowed its pickers to.`)
+  .option(`--feature <feature>`, `Instead of \`values\`, one feature — the shape a bulk dialog sends.`)
+  .option(`--value <value>`, `With \`feature\`: the value as typed. Empty or null clears.`)
+  .option(`--value-code <value-code>`, `With \`feature\`: a value picked from the standard. Wins over \`value\`.`)
+  .option(`--values <values>`, `Feature code to value, at most 200. A value as any write takes it (a code, an option text, \`"35 mm"\`, \`[10, 40]\`, \`true\`); null clears.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, system, classCode, feature, value, valueCode, values } = await promptForMissing(
+          _options,
+          classificationValuesWriteSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/{id}/classification-values`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (feature !== undefined) {
+          _payload[`feature`] = feature;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (value !== undefined) {
+          _payload[`value`] = value;
+        }
+        if (valueCode !== undefined) {
+          _payload[`value_code`] = valueCode;
+        }
+        if (values !== undefined) {
+          _payload[`values`] = resolveBodyParam(values);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, classificationValuesWriteSpecs, { method: "post" });
 const completenessSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
@@ -2302,6 +3021,38 @@ products
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, familyAssignSpecs, { method: "post" });
+const highlightOptionsSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+];
+products
+  .command(`highlight-options`)
+  .description(`The classification features of the product's family, in the family's order, then the classification features the product holds a value for besides, then what its stored highlight list names besides — the picker of a product's own highlights. Writes nothing; the list itself is \`highlight_attributes\` on the product.`)
+  .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          highlightOptionsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/{id}/highlight-options`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, highlightOptionsSpecs, { method: "get" });
 const manufacturerAssignSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "manufacturerId", option: "--manufacturer-id <manufacturer-id>", name: "manufacturer_id", description: "The manufacturer to link.", type: "string", required: true },

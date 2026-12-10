@@ -842,6 +842,7 @@ const attributeGroupsListSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Exact match on `position`. Where this section sits in a form, ascending. Sections that tie keep the order the database returns them in.", type: "integer", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Exact match on `labels`. The section heading a person sees, keyed by language tag. The code is never shown to an operator; a tag nobody translated falls back to the next filled one, then to English. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "active", option: "--active <active>", name: "active", description: "Exact match on `active`. False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 `entry_inactive`, and choice lists leave it out — filter a list with `?active=true` to build a picker. Default true.", type: "boolean", required: false },
+  { key: "storefrontVisible", option: "--storefront-visible <storefront-visible>", name: "storefront_visible", description: "Exact match on `storefront_visible`. Whether a storefront shows the attributes shown under this group (PE-1898). False for a section of control data — conversion factors, price calculation types, packaging — that administration needs and a shop must not display. Independent of `active`, which is about assignment only. `GET /products/attribute-schema` answers the resolved value per field. A person may change it while the source system leads `catalog_structure`.", type: "boolean", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact match on `external_id`. The key this section has in the system that owns the property model — the block a supplier's data sheet groups its fields under. Unique per tenant where set, and null for a section somebody created here to tidy up a form, which is most of them.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Exact match on `external_refs`. Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "Exact match on `source_synced_at`. When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.", type: "string", required: false },
@@ -872,6 +873,12 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(
+    `--storefront-visible [value]`,
+    `Exact match on \`storefront_visible\`. Whether a storefront shows the attributes shown under this group (PE-1898). False for a section of control data — conversion factors, price calculation types, packaging — that administration needs and a shop must not display. Independent of \`active\`, which is about assignment only. \`GET /products/attribute-schema\` answers the resolved value per field. A person may change it while the source system leads \`catalog_structure\`.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--external-id <external-id>`, `Exact match on \`external_id\`. The key this section has in the system that owns the property model — the block a supplier's data sheet groups its fields under. Unique per tenant where set, and null for a section somebody created here to tidy up a form, which is most of them.`)
   .option(`--external-refs <external-refs>`, `Exact match on \`external_refs\`. Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. \`external_id\` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by \`external_id\` and take this off the answer. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
   .option(`--source-synced-at <source-synced-at>`, `Exact match on \`source_synced_at\`. When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.`)
@@ -888,7 +895,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, code, position, labels, active, externalId, externalRefs, sourceSyncedAt, sourceData, metadata, createdAt, updatedAt, filter } = await promptForMissing(
+        const { limit, offset, order, id, code, position, labels, active, storefrontVisible, externalId, externalRefs, sourceSyncedAt, sourceData, metadata, createdAt, updatedAt, filter } = await promptForMissing(
           _options,
           attributeGroupsListSpecs,
           _command,
@@ -919,6 +926,9 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
         }
         if (active !== undefined) {
           _payload[`active`] = active;
+        }
+        if (storefrontVisible !== undefined) {
+          _payload[`storefront_visible`] = storefrontVisible;
         }
         if (externalId !== undefined) {
           _payload[`external_id`] = externalId;
@@ -972,6 +982,7 @@ const attributeGroupsCreateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Where this section sits in a form, ascending. Sections that tie keep the order the database returns them in.", type: "integer", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`, and between two runs there is nowhere else to keep it. `raw` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.", type: "string", required: false },
+  { key: "storefrontVisible", option: "--storefront-visible <storefront-visible>", name: "storefront_visible", description: "Whether a storefront shows the attributes shown under this group (PE-1898). False for a section of control data — conversion factors, price calculation types, packaging — that administration needs and a shop must not display. Independent of `active`, which is about assignment only. `GET /products/attribute-schema` answers the resolved value per field. A person may change it while the source system leads `catalog_structure`.", type: "boolean", required: false },
 ];
 productsDataModel
   .command(`attribute-groups-create`)
@@ -995,10 +1006,16 @@ An attribute group is a SECTION of a product form — "Technical attributes", "L
   .option(`--position <position>`, `Where this section sits in a form, ascending. Sections that tie keep the order the database returns them in.`, parseInteger)
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`, and between two runs there is nowhere else to keep it. \`raw\` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.`)
+  .option(
+    `--storefront-visible [value]`,
+    `Whether a storefront shows the attributes shown under this group (PE-1898). False for a section of control data — conversion factors, price calculation types, packaging — that administration needs and a shop must not display. Independent of \`active\`, which is about assignment only. \`GET /products/attribute-schema\` answers the resolved value per field. A person may change it while the source system leads \`catalog_structure\`.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, active, externalId, externalRefs, labels, metadata, position, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { code, active, externalId, externalRefs, labels, metadata, position, sourceData, sourceSyncedAt, storefrontVisible } = await promptForMissing(
           _options,
           attributeGroupsCreateSpecs,
           _command,
@@ -1039,6 +1056,9 @@ An attribute group is a SECTION of a product form — "Technical attributes", "L
         }
         if (sourceSyncedAt !== undefined) {
           _payload[`source_synced_at`] = sourceSyncedAt;
+        }
+        if (storefrontVisible !== undefined) {
+          _payload[`storefront_visible`] = storefrontVisible;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -1142,6 +1162,7 @@ const attributeGroupsUpdateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Where this section sits in a form, ascending. Sections that tie keep the order the database returns them in.", type: "integer", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`, and between two runs there is nowhere else to keep it. `raw` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.", type: "string", required: false },
+  { key: "storefrontVisible", option: "--storefront-visible <storefront-visible>", name: "storefront_visible", description: "Whether a storefront shows the attributes shown under this group (PE-1898). False for a section of control data — conversion factors, price calculation types, packaging — that administration needs and a shop must not display. Independent of `active`, which is about assignment only. `GET /products/attribute-schema` answers the resolved value per field. A person may change it while the source system leads `catalog_structure`.", type: "boolean", required: false },
 ];
 productsDataModel
   .command(`attribute-groups-update`)
@@ -1166,10 +1187,16 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--position <position>`, `Where this section sits in a form, ascending. Sections that tie keep the order the database returns them in.`, parseInteger)
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`, and between two runs there is nowhere else to keep it. \`raw\` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.`)
+  .option(
+    `--storefront-visible [value]`,
+    `Whether a storefront shows the attributes shown under this group (PE-1898). False for a section of control data — conversion factors, price calculation types, packaging — that administration needs and a shop must not display. Independent of \`active\`, which is about assignment only. \`GET /products/attribute-schema\` answers the resolved value per field. A person may change it while the source system leads \`catalog_structure\`.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, externalId, externalRefs, labels, metadata, position, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { id, active, code, externalId, externalRefs, labels, metadata, position, sourceData, sourceSyncedAt, storefrontVisible } = await promptForMissing(
           _options,
           attributeGroupsUpdateSpecs,
           _command,
@@ -1210,6 +1237,9 @@ A body that names nothing writable is refused with 400 rather than answered as a
         }
         if (sourceSyncedAt !== undefined) {
           _payload[`source_synced_at`] = sourceSyncedAt;
+        }
+        if (storefrontVisible !== undefined) {
+          _payload[`storefront_visible`] = storefrontVisible;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -1668,6 +1698,7 @@ const attributesListSpecs: PromptSpec[] = [
   { key: "labels", option: "--labels <labels>", name: "labels", description: "Exact match on `labels`. The field label a person sees, keyed by language tag. Resolution falls back to English and then to the code, so an untranslated attribute is still renderable. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Exact match on `position`. Where the field sits inside its group. A family may override it for its own form through `family_attributes.position`; this is the attribute's default.", type: "integer", required: false },
   { key: "active", option: "--active <active>", name: "active", description: "Exact match on `active`. False when the merchant retired this entry. Records that already carry it keep it and every read still answers it, so a stored reference keeps resolving. It is no longer assigned anew: a write that newly names it answers 409 `entry_inactive`, and choice lists leave it out — filter a list with `?active=true` to build a picker. Default true.", type: "boolean", required: false },
+  { key: "storefrontVisible", option: "--storefront-visible <storefront-visible>", name: "storefront_visible", description: "Exact match on `storefront_visible`. Whether a storefront shows this attribute (PE-1898). It is shown only when this flag and that of the group it is shown under are both true — `GET /products/attribute-schema` answers that resolved value per field. Independent of `active`, which is about assignment only. A person may change it while the source system leads `catalog_structure`.", type: "boolean", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact match on `external_id`. The key this attribute has in the system that owns the property model — an ETIM feature, an eCl@ss property, a column of a supplier's data sheet. Unique per tenant where set. It is the half that survives a rename of `code`, so an import maps a source property onto an attribute once rather than on every run.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Exact match on `external_refs`. Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. `external_id` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by `external_id` and take this off the answer. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "Exact match on `source_synced_at`. When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.", type: "string", required: false },
@@ -1740,6 +1771,12 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(
+    `--storefront-visible [value]`,
+    `Exact match on \`storefront_visible\`. Whether a storefront shows this attribute (PE-1898). It is shown only when this flag and that of the group it is shown under are both true — \`GET /products/attribute-schema\` answers that resolved value per field. Independent of \`active\`, which is about assignment only. A person may change it while the source system leads \`catalog_structure\`.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--external-id <external-id>`, `Exact match on \`external_id\`. The key this attribute has in the system that owns the property model — an ETIM feature, an eCl@ss property, a column of a supplier's data sheet. Unique per tenant where set. It is the half that survives a rename of \`code\`, so an import maps a source property onto an attribute once rather than on every run.`)
   .option(`--external-refs <external-refs>`, `Exact match on \`external_refs\`. Every OTHER system that knows this row, keyed by system name — a second PIM, a supplier's feed, a GTIN register. \`external_id\` is the system that OWNS the row; this is the rest, so the next identifier standard costs a key in here rather than a column and a migration. It filters the way every jsonb column of this app filters: the WHOLE document is compared, so there is no asking for one key — read the row by \`external_id\` and take this off the answer. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
   .option(`--source-synced-at <source-synced-at>`, `Exact match on \`source_synced_at\`. When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.`)
@@ -1756,7 +1793,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, code, entityType, entityRef, type, groupId, localizable, scopable, isUnique, isRequired, isFilterable, usableInGrid, validation, config, labels, position, active, externalId, externalRefs, sourceSyncedAt, sourceData, metadata, createdAt, updatedAt, filter } = await promptForMissing(
+        const { limit, offset, order, id, code, entityType, entityRef, type, groupId, localizable, scopable, isUnique, isRequired, isFilterable, usableInGrid, validation, config, labels, position, active, storefrontVisible, externalId, externalRefs, sourceSyncedAt, sourceData, metadata, createdAt, updatedAt, filter } = await promptForMissing(
           _options,
           attributesListSpecs,
           _command,
@@ -1824,6 +1861,9 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
         if (active !== undefined) {
           _payload[`active`] = active;
         }
+        if (storefrontVisible !== undefined) {
+          _payload[`storefront_visible`] = storefrontVisible;
+        }
         if (externalId !== undefined) {
           _payload[`external_id`] = externalId;
         }
@@ -1886,6 +1926,7 @@ const attributesCreateSpecs: PromptSpec[] = [
   { key: "scopable", option: "--scopable <scopable>", name: "scopable", description: "True → one value PER CHANNEL, under `attribute_values.channel_specific.<channel>.<code>`. Set together with `localizable` it means one value per channel AND locale, in `channel_locale_specific`.", type: "boolean", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`, and between two runs there is nowhere else to keep it. `raw` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.", type: "string", required: false },
+  { key: "storefrontVisible", option: "--storefront-visible <storefront-visible>", name: "storefront_visible", description: "Whether a storefront shows this attribute (PE-1898). It is shown only when this flag and that of the group it is shown under are both true — `GET /products/attribute-schema` answers that resolved value per field. Independent of `active`, which is about assignment only. A person may change it while the source system leads `catalog_structure`.", type: "boolean", required: false },
   { key: "usableInGrid", option: "--usable-in-grid <usable-in-grid>", name: "usable_in_grid", description: "Show this attribute as a COLUMN in the product grid. `GET /products/grid` returns a column definition and a per-row value for exactly these.", type: "boolean", required: false },
   { key: "validation", option: "--validation <validation>", name: "validation", description: "Limits a value has to satisfy, as a flat object. The seven keys a client can act on are `min`, `max`, `min_length`, `max_length`, `pattern`, `min_items`, `max_items` — `GET /products/attribute-schema` republishes those and leaves anything else the tenant stored untouched.", type: "object", required: false },
 ];
@@ -1947,6 +1988,12 @@ An attribute is one property a record can carry, and in an attribute-driven PIM 
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`, and between two runs there is nowhere else to keep it. \`raw\` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.`)
   .option(
+    `--storefront-visible [value]`,
+    `Whether a storefront shows this attribute (PE-1898). It is shown only when this flag and that of the group it is shown under are both true — \`GET /products/attribute-schema\` answers that resolved value per field. Independent of \`active\`, which is about assignment only. A person may change it while the source system leads \`catalog_structure\`.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(
     `--usable-in-grid [value]`,
     `Show this attribute as a COLUMN in the product grid. \`GET /products/grid\` returns a column definition and a per-row value for exactly these.`,
     (value: string | undefined) =>
@@ -1956,7 +2003,7 @@ An attribute is one property a record can carry, and in an attribute-driven PIM 
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, type, active, config, entityRef, entityType, externalId, externalRefs, groupId, isFilterable, isRequired, isUnique, labels, localizable, metadata, position, scopable, sourceData, sourceSyncedAt, usableInGrid, validation } = await promptForMissing(
+        const { code, type, active, config, entityRef, entityType, externalId, externalRefs, groupId, isFilterable, isRequired, isUnique, labels, localizable, metadata, position, scopable, sourceData, sourceSyncedAt, storefrontVisible, usableInGrid, validation } = await promptForMissing(
           _options,
           attributesCreateSpecs,
           _command,
@@ -2024,6 +2071,9 @@ An attribute is one property a record can carry, and in an attribute-driven PIM 
         }
         if (sourceSyncedAt !== undefined) {
           _payload[`source_synced_at`] = sourceSyncedAt;
+        }
+        if (storefrontVisible !== undefined) {
+          _payload[`storefront_visible`] = storefrontVisible;
         }
         if (type !== undefined) {
           _payload[`type`] = type;
@@ -2145,6 +2195,7 @@ const attributesUpdateSpecs: PromptSpec[] = [
   { key: "scopable", option: "--scopable <scopable>", name: "scopable", description: "True → one value PER CHANNEL, under `attribute_values.channel_specific.<channel>.<code>`. Set together with `localizable` it means one value per channel AND locale, in `channel_locale_specific`.", type: "boolean", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`, and between two runs there is nowhere else to keep it. `raw` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.", type: "string", required: false },
+  { key: "storefrontVisible", option: "--storefront-visible <storefront-visible>", name: "storefront_visible", description: "Whether a storefront shows this attribute (PE-1898). It is shown only when this flag and that of the group it is shown under are both true — `GET /products/attribute-schema` answers that resolved value per field. Independent of `active`, which is about assignment only. A person may change it while the source system leads `catalog_structure`.", type: "boolean", required: false },
   { key: "type", option: "--type <type>", name: "type", description: "Which editor the value asks for — 'text', 'select', 'metric', 'price', 'asset_collection', 'reference_entity'. Carries no CHECK on purpose: an integrator adds a type, and `GET /products/attribute-schema` maps an unknown one onto a text field rather than refusing to answer.", type: "string", required: false },
   { key: "usableInGrid", option: "--usable-in-grid <usable-in-grid>", name: "usable_in_grid", description: "Show this attribute as a COLUMN in the product grid. `GET /products/grid` returns a column definition and a per-row value for exactly these.", type: "boolean", required: false },
   { key: "validation", option: "--validation <validation>", name: "validation", description: "Limits a value has to satisfy, as a flat object. The seven keys a client can act on are `min`, `max`, `min_length`, `max_length`, `pattern`, `min_items`, `max_items` — `GET /products/attribute-schema` republishes those and leaves anything else the tenant stored untouched.", type: "object", required: false },
@@ -2206,6 +2257,12 @@ A body that names nothing writable is refused with 400 rather than answered as a
   )
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`, and between two runs there is nowhere else to keep it. \`raw\` carries the source fields this app does not model, so they survive a round trip instead of being lost the first time somebody edits here. Written by whatever imports the row; nothing in this app reads or maintains it.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last CONFIRMED against its source — not when it last changed. A delta run asks for everything it has not seen since its last pass, and over 25 000 products that is the difference between an index scan and reading the whole catalog, which is the reason the column is indexed. An edit made here leaves it alone, so a value that has stopped moving says the feed has gone quiet, not that nobody works the record. Null for a row no source owns.`)
+  .option(
+    `--storefront-visible [value]`,
+    `Whether a storefront shows this attribute (PE-1898). It is shown only when this flag and that of the group it is shown under are both true — \`GET /products/attribute-schema\` answers that resolved value per field. Independent of \`active\`, which is about assignment only. A person may change it while the source system leads \`catalog_structure\`.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--type <type>`, `Which editor the value asks for — 'text', 'select', 'metric', 'price', 'asset_collection', 'reference_entity'. Carries no CHECK on purpose: an integrator adds a type, and \`GET /products/attribute-schema\` maps an unknown one onto a text field rather than refusing to answer.`)
   .option(
     `--usable-in-grid [value]`,
@@ -2217,7 +2274,7 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, config, entityRef, entityType, externalId, externalRefs, groupId, isFilterable, isRequired, isUnique, labels, localizable, metadata, position, scopable, sourceData, sourceSyncedAt, type, usableInGrid, validation } = await promptForMissing(
+        const { id, active, code, config, entityRef, entityType, externalId, externalRefs, groupId, isFilterable, isRequired, isUnique, labels, localizable, metadata, position, scopable, sourceData, sourceSyncedAt, storefrontVisible, type, usableInGrid, validation } = await promptForMissing(
           _options,
           attributesUpdateSpecs,
           _command,
@@ -2286,6 +2343,9 @@ A body that names nothing writable is refused with 400 rather than answered as a
         if (sourceSyncedAt !== undefined) {
           _payload[`source_synced_at`] = sourceSyncedAt;
         }
+        if (storefrontVisible !== undefined) {
+          _payload[`storefront_visible`] = storefrontVisible;
+        }
         if (type !== undefined) {
           _payload[`type`] = type;
         }
@@ -2309,6 +2369,298 @@ A body that names nothing writable is refused with 400 rather than answered as a
     ),
   );
 registerPromptSpecs(productsDataModel.commands.at(-1)!, attributesUpdateSpecs, { method: "put" });
+const classFamilyRulesListSpecs: PromptSpec[] = [
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
+  { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.", type: "string", required: false },
+  { key: "id", option: "--id <id>", name: "id", description: "Exact match on `id`. The row's own id, generated by the database. A client never sends one; it reads one back and uses it in the path of every later call.", type: "string", required: false },
+  { key: "system", option: "--system <system>", name: "system", description: "Exact match on `system`. The standard of the class, by its code in capitals.", type: "string", required: false },
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "Exact match on `class_code`. The class, by the standard's code. One rule per class and standard. Not checked against the standard: a rule for a class no product gets never applies.", type: "string", required: false },
+  { key: "classLabel", option: "--class-label <class-label>", name: "class_label", description: "Exact match on `class_label`. The name the standard gives the class, per language, read when the rule is written; null when the standards could not be read then, until the apply-text-mappings schedule names it. Kept by this app; a value sent in a write is dropped. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and `null` cannot be matched this way. A value that does not parse as JSON is refused with 400 `invalid_value`, naming this filter, before the request reaches the data plane.", type: "string", required: false },
+  { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "Exact match on `family_id`. The family a product WITHOUT a family gets when it is given the class. A product that has a family keeps it. A retired family is refused with 409 `entry_inactive`; deleting the family deletes the rule.", type: "string", required: false },
+  { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact match on `created_at`. When the row was created. Server-set — it is not part of any request body.", type: "string", required: false },
+  { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact match on `updated_at`. When the row was last written. Server-set — it is not part of any request body.", type: "string", required: false },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+productsDataModel
+  .command(`class-family-rules-list`)
+  .description(`A catalogue rule: a product without a family that is given this class gets this family (decision E3 — class and family are separate, and a family MAY follow from a class). It applies on every door a class comes in by: a product classification written, which is also what an import writes, and the class change of the editor and the bulk action. A product that has a family keeps it; without a rule nothing happens. While the source system leads the identity, a person's class change leaves the family to the import.
+
+Every column of \`class_family_rules\` is an exact-match query parameter, \`order\` sorts by one column, and \`limit\`/\`offset\` page through \`page.total\`. A query key that is NOT a column is dropped rather than refused, and the \`filter\` object echoes the ones that were understood — that echo is the only way to tell an unfiltered answer from an empty one. It reads rows exactly as they are stored: no join is resolved, no jsonb value is unpacked.
+
+Answered from the gateway's tenant cache for up to 30 minutes and dropped the moment this entity is written, because the data model changes weekly at most and every product page asks the same question.`)
+  .alias("products-class-family-rules-list")
+  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
+  .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.`)
+  .option(`--id <id>`, `Exact match on \`id\`. The row's own id, generated by the database. A client never sends one; it reads one back and uses it in the path of every later call.`)
+  .option(`--system <system>`, `Exact match on \`system\`. The standard of the class, by its code in capitals.`)
+  .option(`--class-code <class-code>`, `Exact match on \`class_code\`. The class, by the standard's code. One rule per class and standard. Not checked against the standard: a rule for a class no product gets never applies.`)
+  .option(`--class-label <class-label>`, `Exact match on \`class_label\`. The name the standard gives the class, per language, read when the rule is written; null when the standards could not be read then, until the apply-text-mappings schedule names it. Kept by this app; a value sent in a write is dropped. The whole jsonb document is compared, serialized as JSON — this is equality, not a path or containment query, and \`null\` cannot be matched this way. A value that does not parse as JSON is refused with 400 \`invalid_value\`, naming this filter, before the request reaches the data plane.`)
+  .option(`--family-id <family-id>`, `Exact match on \`family_id\`. The family a product WITHOUT a family gets when it is given the class. A product that has a family keeps it. A retired family is refused with 409 \`entry_inactive\`; deleting the family deletes the rule.`)
+  .option(`--created-at <created-at>`, `Exact match on \`created_at\`. When the row was created. Server-set — it is not part of any request body.`)
+  .option(`--updated-at <updated-at>`, `Exact match on \`updated_at\`. When the row was last written. Server-set — it is not part of any request body.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { limit, offset, order, id, system, classCode, classLabel, familyId, createdAt, updatedAt, filter } = await promptForMissing(
+          _options,
+          classFamilyRulesListSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/class_family_rules`;
+        const _payload: RequestParams = {};
+        if (limit !== undefined) {
+          _payload[`limit`] = limit;
+        }
+        if (offset !== undefined) {
+          _payload[`offset`] = offset;
+        }
+        if (order !== undefined) {
+          _payload[`order`] = order;
+        }
+        if (id !== undefined) {
+          _payload[`id`] = id;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (classLabel !== undefined) {
+          _payload[`class_label`] = classLabel;
+        }
+        if (familyId !== undefined) {
+          _payload[`family_id`] = familyId;
+        }
+        if (createdAt !== undefined) {
+          _payload[`created_at`] = createdAt;
+        }
+        if (updatedAt !== undefined) {
+          _payload[`updated_at`] = updatedAt;
+        }
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, classFamilyRulesListSpecs, { method: "get" });
+const classFamilyRulesCreateSpecs: PromptSpec[] = [
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "The class, by the standard's code. One rule per class and standard. Not checked against the standard: a rule for a class no product gets never applies.", type: "string", required: true },
+  { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "The family a product WITHOUT a family gets when it is given the class. A product that has a family keeps it. A retired family is refused with 409 `entry_inactive`; deleting the family deletes the rule.", type: "string", required: true },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard of the class, by its code in capitals.", type: "string", required: true },
+];
+productsDataModel
+  .command(`class-family-rules-create`)
+  .description(`Creates one class family rule and answers 201 with the stored row, including the id and the timestamps the database filled in — a client never sends an id, it reads one back and uses it in the path of every later call.
+
+A catalogue rule: a product without a family that is given this class gets this family (decision E3 — class and family are separate, and a family MAY follow from a class). It applies on every door a class comes in by: a product classification written, which is also what an import writes, and the class change of the editor and the bulk action. A product that has a family keeps it; without a rule nothing happens. While the source system leads the identity, a person's class change leaves the family to the import.
+
+\`system\`, \`class_code\`, \`family_id\` are the only columns the database refuses the row without; everything else has a default or is nullable. A second row with the same \`system\` and \`class_code\` answers 409.`)
+  .alias("products-class-family-rules-create")
+  .option(`--class-code <class-code>`, `The class, by the standard's code. One rule per class and standard. Not checked against the standard: a rule for a class no product gets never applies.`)
+  .option(`--family-id <family-id>`, `The family a product WITHOUT a family gets when it is given the class. A product that has a family keeps it. A retired family is refused with 409 \`entry_inactive\`; deleting the family deletes the rule.`)
+  .option(`--system <system>`, `The standard of the class, by its code in capitals.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { classCode, familyId, system } = await promptForMissing(
+          _options,
+          classFamilyRulesCreateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/class_family_rules`;
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (familyId !== undefined) {
+          _payload[`family_id`] = familyId;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, classFamilyRulesCreateSpecs, { method: "post" });
+const classFamilyRulesDeleteSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `class_family_rules` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/class_family_rules`. An id no class family rule of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/class_family_rules", hasLimit: true } },
+];
+productsDataModel
+  .command(`class-family-rules-delete`)
+  .description(`Deletes one class family rule by id. It is a hard delete — the row is gone, and the answer is a confirmation rather than a result to branch on.
+
+Nothing in this schema references it, so nothing else changes.
+
+An id no class family rule of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
+  .alias("products-class-family-rules-delete")
+  .option(`--id <id>`, `The \`class_family_rules\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/class_family_rules\`. An id no class family rule of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          classFamilyRulesDeleteSpecs,
+          _command,
+        );
+        await confirmDestructive(`products-data-model class-family-rules-delete`);
+        const _client = await sdkForProject();
+        const _apiPath = `/products/class_family_rules/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, classFamilyRulesDeleteSpecs, { method: "delete", destructive: true });
+const classFamilyRulesGetSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `class_family_rules` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/class_family_rules`. An id no class family rule of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/class_family_rules", hasLimit: true } },
+];
+productsDataModel
+  .command(`class-family-rules-get`)
+  .description(`Reads one class family rule by its id — the whole row, every column, as it is stored.
+
+A catalogue rule: a product without a family that is given this class gets this family (decision E3 — class and family are separate, and a family MAY follow from a class). It applies on every door a class comes in by: a product classification written, which is also what an import writes, and the class change of the editor and the bulk action. A product that has a family keeps it; without a rule nothing happens. While the source system leads the identity, a person's class change leaves the family to the import.
+
+An id no class family rule of this tenant carries answers 404, and so does one belonging to another tenant: row-level security makes that row invisible rather than forbidden. A malformed id answers 400 before the route is reached.
+
+Answered from the gateway's tenant cache for up to 30 minutes and dropped the moment this entity is written, because the data model changes weekly at most and every product page asks the same question.`)
+  .alias("products-class-family-rules-get")
+  .option(`--id <id>`, `The \`class_family_rules\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/class_family_rules\`. An id no class family rule of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          classFamilyRulesGetSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/class_family_rules/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, classFamilyRulesGetSpecs, { method: "get" });
+const classFamilyRulesUpdateSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `class_family_rules` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/class_family_rules`. An id no class family rule of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/class_family_rules", hasLimit: true } },
+  { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "The class, by the standard's code. One rule per class and standard. Not checked against the standard: a rule for a class no product gets never applies.", type: "string", required: false },
+  { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "The family a product WITHOUT a family gets when it is given the class. A product that has a family keeps it. A retired family is refused with 409 `entry_inactive`; deleting the family deletes the rule.", type: "string", required: false },
+  { key: "system", option: "--system <system>", name: "system", description: "The standard of the class, by its code in capitals.", type: "string", required: false },
+];
+productsDataModel
+  .command(`class-family-rules-update`)
+  .description(`Updates one class family rule by id. A partial patch: the body names only the columns to change and every column it leaves out keeps its current value, so there is no read-modify-write and no way to blank a field by forgetting it.
+
+A catalogue rule: a product without a family that is given this class gets this family (decision E3 — class and family are separate, and a family MAY follow from a class). It applies on every door a class comes in by: a product classification written, which is also what an import writes, and the class change of the editor and the bulk action. A product that has a family keeps it; without a rule nothing happens. While the source system leads the identity, a person's class change leaves the family to the import.
+
+A body that names nothing writable is refused with 400 rather than answered as a no-op, an id nobody carries answers 404, and a value that collides on \`system\` and \`class_code\` answers 409.`)
+  .alias("products-class-family-rules-update")
+  .option(`--id <id>`, `The \`class_family_rules\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/class_family_rules\`. An id no class family rule of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--class-code <class-code>`, `The class, by the standard's code. One rule per class and standard. Not checked against the standard: a rule for a class no product gets never applies.`)
+  .option(`--family-id <family-id>`, `The family a product WITHOUT a family gets when it is given the class. A product that has a family keeps it. A retired family is refused with 409 \`entry_inactive\`; deleting the family deletes the rule.`)
+  .option(`--system <system>`, `The standard of the class, by its code in capitals.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, classCode, familyId, system } = await promptForMissing(
+          _options,
+          classFamilyRulesUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/class_family_rules/{id}`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (classCode !== undefined) {
+          _payload[`class_code`] = classCode;
+        }
+        if (familyId !== undefined) {
+          _payload[`family_id`] = familyId;
+        }
+        if (system !== undefined) {
+          _payload[`system`] = system;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, classFamilyRulesUpdateSpecs, { method: "put" });
 const defaultsRunSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
 ];
@@ -2819,6 +3171,122 @@ A large family does NOT finish in one call: the run stops when its wall-clock bu
     ),
   );
 registerPromptSpecs(productsDataModel.commands.at(-1)!, familiesCompletenessSpecs, { method: "post" });
+const familiesGroupSuggestionsSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `families` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/families`. An id no familie of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/families", hasLimit: true } },
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "The language of the labels answered; German, then English, when the label has none in it.", type: "string", required: false },
+];
+productsDataModel
+  .command(`families-group-suggestions`)
+  .description(`For every classification feature the family lists without a group of its own, the display group it most likely belongs in — by its unit (V, A, W: „Elektrische Daten“; mm, kg: „Abmessungen“; lm, lx: „Lichttechnik“; °C: „Umgebungsbedingungen“; N, Nm, bar: „Mechanische Daten“), else by a word of its name. Each suggestion says why in its label. A yes/no feature is suggested only by a word of its name. The table is the app's data, read top to bottom: the first group listing the unit wins. A group is the tenant's when it has one with that code or label; a retired one is not suggested, and neither is the group the feature already shows in. Writes nothing: \`POST /products/families/{id}/group-suggestions/apply\` files what the merchant accepts.`)
+  .alias("products-families-group-suggestions")
+  .option(`--id <id>`, `The \`families\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/families\`. An id no familie of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--locale <locale>`, `The language of the labels answered; German, then English, when the label has none in it.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, locale } = await promptForMissing(
+          _options,
+          familiesGroupSuggestionsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/families/{id}/group-suggestions`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (locale !== undefined) {
+          _payload[`locale`] = locale;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, familiesGroupSuggestionsSpecs, { method: "get" });
+const familiesGroupSuggestionsApplySpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `families` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/families`. An id no familie of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/families", hasLimit: true } },
+  { key: "familyAttributes", option: "--family-attributes [family-attributes...]", name: "family_attributes", description: "The family attributes whose suggestion is accepted. Left out: every suggestion.", type: "array", required: false },
+];
+productsDataModel
+  .command(`families-group-suggestions-apply`)
+  .description(`Files the suggestions the merchant accepted: each named family attribute that is still suggested gets the suggested group as its family group. A group the tenant does not have is created first, once, after its last group, with the table's code and German and English labels. A family attribute no longer suggested (filed meanwhile) is answered in \`not_suggested\` and left alone. Both writes are the record writes, so a data model the source leads refuses a person with 403.`)
+  .alias("products-families-group-suggestions-apply")
+  .option(`--id <id>`, `The \`families\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/families\`. An id no familie of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--family-attributes [family-attributes...]`, `The family attributes whose suggestion is accepted. Left out: every suggestion.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, familyAttributes } = await promptForMissing(
+          _options,
+          familiesGroupSuggestionsApplySpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/families/{id}/group-suggestions/apply`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (familyAttributes !== undefined) {
+          _payload[`family_attributes`] = familyAttributes;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, familiesGroupSuggestionsApplySpecs, { method: "post" });
+const familiesHighlightOptionsSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `families` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/families`. An id no familie of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/families", hasLimit: true } },
+];
+productsDataModel
+  .command(`families-highlight-options`)
+  .description(`The classification features the family lists, in the family's order, then what its stored highlight list names besides — the picker of a family's highlights. Writes nothing; the list itself is \`highlight_attributes\` on the family.`)
+  .alias("products-families-highlight-options")
+  .option(`--id <id>`, `The \`families\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/families\`. An id no familie of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          familiesHighlightOptionsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = `/products/families/{id}/highlight-options`.replace(`{id}`, id);
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(productsDataModel.commands.at(-1)!, familiesHighlightOptionsSpecs, { method: "get" });
 const familyAttributesListSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },

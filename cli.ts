@@ -150,6 +150,7 @@ import { quotesRanges } from './lib/commands/services/quotes-ranges.js';
 import { quotesQuotes } from './lib/commands/services/quotes-quotes.js';
 import { quotesAcceptance } from './lib/commands/services/quotes-acceptance.js';
 import { quotesTrail } from './lib/commands/services/quotes-trail.js';
+import { quotesReleases } from './lib/commands/services/quotes-releases.js';
 import { reviewsAggregates } from './lib/commands/services/reviews-aggregates.js';
 import { reviewsPrivacy } from './lib/commands/services/reviews-privacy.js';
 import { reviewsJobs } from './lib/commands/services/reviews-jobs.js';
@@ -162,6 +163,7 @@ import { salesRepsPortal } from './lib/commands/services/sales-reps-portal.js';
 import { salesRepsCoverage } from './lib/commands/services/sales-reps-coverage.js';
 import { salesRepsSignIn } from './lib/commands/services/sales-reps-sign-in.js';
 import { salesRepsActingFor } from './lib/commands/services/sales-reps-acting-for.js';
+import { salesRepsRights } from './lib/commands/services/sales-reps-rights.js';
 import { salesRepsRoster } from './lib/commands/services/sales-reps-roster.js';
 import { search } from './lib/commands/services/search.js';
 import { settings } from './lib/commands/services/settings.js';
@@ -480,6 +482,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(quotesQuotes)
         .addCommand(quotesAcceptance)
         .addCommand(quotesTrail)
+        .addCommand(quotesReleases)
         .addCommand(reviewsAggregates)
         .addCommand(reviewsPrivacy)
         .addCommand(reviewsJobs)
@@ -492,6 +495,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(salesRepsCoverage)
         .addCommand(salesRepsSignIn)
         .addCommand(salesRepsActingFor)
+        .addCommand(salesRepsRights)
         .addCommand(salesRepsRoster)
         .addCommand(search)
         .addCommand(settings)

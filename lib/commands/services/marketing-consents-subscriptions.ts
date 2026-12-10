@@ -29,25 +29,21 @@ export const marketingConsentsSubscriptions = new Command("marketing-consents-su
 
 const confirmSpecs: PromptSpec[] = [
   { key: "subscriptionsToken", option: "--subscriptions-token <subscriptions-token>", name: "token", description: "The token from the confirmation message.", type: "string", required: true, secret: true },
-  { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: true },
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", description: "Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.", type: "array", required: false },
-  { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
-  { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
-  { key: "orderId", option: "--order-id <order-id>", name: "order_id", type: "string", required: false },
+  { key: "ip", option: "--ip <ip>", name: "ip", description: "The person's IP address.", type: "string", required: false },
+  { key: "pageUrl", option: "--page-url <page-url>", name: "page_url", description: "The confirmation page.", type: "string", required: false },
+  { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "The person's browser.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`confirm`)
   .description(`The double opt-in click, called by the storefront's confirmation page. Turns the pending subscription confirmed on the consent_doi basis and writes the proof with the person's IP and browser. A second click answers the same without writing anything. An expired link lapses the sign-up.`)
   .option(`--subscriptions-token <subscriptions-token>`, `The token from the confirmation message.`)
-  .option(`--purchase-request-id <purchase-request-id>`, ``)
-  .option(`--allocations [allocations...]`, `Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.`)
-  .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
-  .option(`--note <note>`, ``)
-  .option(`--order-id <order-id>`, ``)
+  .option(`--ip <ip>`, `The person's IP address.`)
+  .option(`--page-url <page-url>`, `The confirmation page.`)
+  .option(`--user-agent <user-agent>`, `The person's browser.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { subscriptionsToken, purchaseRequestId, allocations, currency, note, orderId } = await promptForMissing(
+        const { subscriptionsToken, ip, pageUrl, userAgent } = await promptForMissing(
           _options,
           confirmSpecs,
           _command,
@@ -62,20 +58,14 @@ marketingConsentsSubscriptions
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
+        if (ip !== undefined) {
+          _payload[`ip`] = ip;
         }
-        if (currency !== undefined) {
-          _payload[`currency`] = currency;
+        if (pageUrl !== undefined) {
+          _payload[`page_url`] = pageUrl;
         }
-        if (note !== undefined) {
-          _payload[`note`] = note;
-        }
-        if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
-        }
-        if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+        if (userAgent !== undefined) {
+          _payload[`user_agent`] = userAgent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
@@ -820,23 +810,17 @@ marketingConsentsSubscriptions
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, linkContactSpecs, { method: "post" });
 const withdrawSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The subscription.", type: "string", required: true, resource: { listPath: "/marketing-consents/subscriptions", hasLimit: true } },
-  { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: true },
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", description: "Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.", type: "array", required: false },
-  { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
-  { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
+  { key: "reason", option: "--reason <reason>", name: "reason", description: "Why, in the operator's words — kept as the proof's source reference.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`withdraw`)
   .description(`Ends the subscription at once, writes the \`withdrawn\` proof (source admin) and pushes the address into the sequencer's suppression for the type. Withdrawing twice changes nothing.`)
   .option(`--id <id>`, `The subscription.`)
-  .option(`--purchase-request-id <purchase-request-id>`, ``)
-  .option(`--allocations [allocations...]`, `Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.`)
-  .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
-  .option(`--note <note>`, ``)
+  .option(`--reason <reason>`, `Why, in the operator's words — kept as the proof's source reference.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, purchaseRequestId, allocations, currency, note } = await promptForMissing(
+        const { id, reason } = await promptForMissing(
           _options,
           withdrawSpecs,
           _command,
@@ -851,17 +835,8 @@ marketingConsentsSubscriptions
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
-        }
-        if (currency !== undefined) {
-          _payload[`currency`] = currency;
-        }
-        if (note !== undefined) {
-          _payload[`note`] = note;
-        }
-        if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+        if (reason !== undefined) {
+          _payload[`reason`] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",

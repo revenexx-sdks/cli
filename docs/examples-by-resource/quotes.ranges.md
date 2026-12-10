@@ -22,7 +22,8 @@ revenexx quotes-ranges create \
 Seed the standard number range
 
 ```bash
-revenexx quotes-ranges defaults
+revenexx quotes-ranges defaults \
+    --body '{ "key": "value" }'
 ```
 
 ## delete

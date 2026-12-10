@@ -238,6 +238,52 @@ revenexx products-data-model attributes-update \
     --id ''
 ```
 
+## class-family-rules-list
+
+List class family rules
+
+```bash
+revenexx products-data-model class-family-rules-list
+```
+
+## class-family-rules-create
+
+Create class family rule
+
+```bash
+revenexx products-data-model class-family-rules-create \
+    --class-code EC000062 \
+    --family-id '' \
+    --system ETIM
+```
+
+## class-family-rules-delete
+
+Delete class family rule
+
+```bash
+revenexx products-data-model class-family-rules-delete \
+    --id ''
+```
+
+## class-family-rules-get
+
+Get class family rule
+
+```bash
+revenexx products-data-model class-family-rules-get \
+    --id ''
+```
+
+## class-family-rules-update
+
+Update class family rule
+
+```bash
+revenexx products-data-model class-family-rules-update \
+    --id ''
+```
+
 ## defaults-run
 
 Seed the base data model
@@ -297,6 +343,33 @@ Re-measure a family's products
 
 ```bash
 revenexx products-data-model families-completeness \
+    --id ''
+```
+
+## families-group-suggestions
+
+Suggest display groups for a family
+
+```bash
+revenexx products-data-model families-group-suggestions \
+    --id ''
+```
+
+## families-group-suggestions-apply
+
+Accept display group suggestions
+
+```bash
+revenexx products-data-model families-group-suggestions-apply \
+    --id ''
+```
+
+## families-highlight-options
+
+What a family's highlights can be picked from
+
+```bash
+revenexx products-data-model families-highlight-options \
     --id ''
 ```
 
