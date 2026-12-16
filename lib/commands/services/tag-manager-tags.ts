@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const tagManagerTags = new Command("tag-manager-tags")
+export const tagManagerTags = commandGroup("tag-manager-tags")
   .description(
     commandDescriptions["tagManagerTags"] ??
       `Marketing tags, the triggers that say when one is wanted, and the variables their settings use. A marketing tag names the VENDOR it loads and the PURPOSE it serves, exactly as the consent manager discloses them; the storefront loads it only when the visitor's consent covers that pair. There are two kinds and no third: a registry entry (the @nuxt/scripts registry plus etracker, HubSpot and Tawk.to) with a configuration checked against that entry's schema, or an https script. Custom HTML does not exist. Also here: the registry itself and the theme event vocabulary a trigger and an event map may name.`,
@@ -50,23 +54,26 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/registry`;
+        const _apiPath = "\/tag-manager\/registry";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -131,71 +138,74 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/tag-manager\/tags";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (registryKey !== undefined) {
-          _payload[`registry_key`] = registryKey;
+          appendQuery(_query, "registry_key", registryKey, "form", true, false);
         }
         if (scriptUrl !== undefined) {
-          _payload[`script_url`] = scriptUrl;
+          appendQuery(_query, "script_url", scriptUrl, "form", true, false);
         }
         if (vendorCode !== undefined) {
-          _payload[`vendor_code`] = vendorCode;
+          appendQuery(_query, "vendor_code", vendorCode, "form", true, false);
         }
         if (purposeCode !== undefined) {
-          _payload[`purpose_code`] = purposeCode;
+          appendQuery(_query, "purpose_code", purposeCode, "form", true, false);
         }
         if (load !== undefined) {
-          _payload[`load`] = load;
+          appendQuery(_query, "load", load, "form", true, false);
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          appendQuery(_query, "is_active", isActive, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -216,6 +226,7 @@ const createSpecs: PromptSpec[] = [
   { key: "registryKey", option: "--registry-key <registry-key>", name: "registry_key", description: "For a registry tag: the @nuxt/scripts registry key (`googleAnalytics`, `etracker`, …). Empty for a script tag.", type: "string", required: false },
   { key: "scriptUrl", option: "--script-url <script-url>", name: "script_url", description: "For a script tag: the absolute https:// address it loads. Empty for a registry tag.", type: "string", required: false },
   { key: "vendorCode", option: "--vendor-code <vendor-code>", name: "vendor_code", description: "The vendor this tag loads, as the consent manager's published policy discloses it (`google-analytics`, `etracker`). Required.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`create`)
@@ -238,16 +249,22 @@ tagManagerTags
   .option(`--registry-key <registry-key>`, `For a registry tag: the @nuxt/scripts registry key (\`googleAnalytics\`, \`etracker\`, …). Empty for a script tag.`)
   .option(`--script-url <script-url>`, `For a script tag: the absolute https:// address it loads. Empty for a registry tag.`)
   .option(`--vendor-code <vendor-code>`, `The vendor this tag loads, as the consent manager's published policy discloses it (\`google-analytics\`, \`etracker\`). Required.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { chainedVendorCodes, code, config, description, eventMap, isActive, kind, load, name, purposeCode, registryKey, scriptUrl, vendorCode } = await promptForMissing(
+        const { chainedVendorCodes, code, config, description, eventMap, isActive, kind, load, name, purposeCode, registryKey, scriptUrl, vendorCode, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags`;
+        const _apiPath = "\/tag-manager\/tags";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -257,52 +274,58 @@ tagManagerTags
           Object.assign(_payload, body as RequestParams);
         }
         if (chainedVendorCodes !== undefined) {
-          _payload[`chained_vendor_codes`] = chainedVendorCodes;
+          _payload["chained_vendor_codes"] = chainedVendorCodes;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (eventMap !== undefined) {
-          _payload[`event_map`] = resolveBodyParam(eventMap);
+          _payload["event_map"] = resolveBodyParam(eventMap);
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          _payload["is_active"] = isActive;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (load !== undefined) {
-          _payload[`load`] = load;
+          _payload["load"] = load;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (purposeCode !== undefined) {
-          _payload[`purpose_code`] = purposeCode;
+          _payload["purpose_code"] = purposeCode;
         }
         if (registryKey !== undefined) {
-          _payload[`registry_key`] = registryKey;
+          _payload["registry_key"] = registryKey;
         }
         if (scriptUrl !== undefined) {
-          _payload[`script_url`] = scriptUrl;
+          _payload["script_url"] = scriptUrl;
         }
         if (vendorCode !== undefined) {
-          _payload[`vendor_code`] = vendorCode;
+          _payload["vendor_code"] = vendorCode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -311,31 +334,43 @@ tagManagerTags
 registerPromptSpecs(tagManagerTags.commands.at(-1)!, createSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The id of the marketing tag.", type: "string", required: true, resource: { listPath: "/tag-manager/tags", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`delete`)
   .description(`Delete one marketing tag.`)
   .option(`--id <id>`, `The id of the marketing tag.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`tag-manager-tags delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/tags\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -358,16 +393,19 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/tags\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -389,6 +427,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "registryKey", option: "--registry-key <registry-key>", name: "registry_key", description: "For a registry tag: the @nuxt/scripts registry key (`googleAnalytics`, `etracker`, …). Empty for a script tag.", type: "string", required: false },
   { key: "scriptUrl", option: "--script-url <script-url>", name: "script_url", description: "For a script tag: the absolute https:// address it loads. Empty for a registry tag.", type: "string", required: false },
   { key: "vendorCode", option: "--vendor-code <vendor-code>", name: "vendor_code", description: "The vendor this tag loads, as the consent manager's published policy discloses it (`google-analytics`, `etracker`). Required.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`update`)
@@ -412,16 +451,22 @@ tagManagerTags
   .option(`--registry-key <registry-key>`, `For a registry tag: the @nuxt/scripts registry key (\`googleAnalytics\`, \`etracker\`, …). Empty for a script tag.`)
   .option(`--script-url <script-url>`, `For a script tag: the absolute https:// address it loads. Empty for a registry tag.`)
   .option(`--vendor-code <vendor-code>`, `The vendor this tag loads, as the consent manager's published policy discloses it (\`google-analytics\`, \`etracker\`). Required.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, chainedVendorCodes, code, config, description, eventMap, isActive, kind, load, name, purposeCode, registryKey, scriptUrl, vendorCode } = await promptForMissing(
+        const { id, chainedVendorCodes, code, config, description, eventMap, isActive, kind, load, name, purposeCode, registryKey, scriptUrl, vendorCode, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/tags\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -431,52 +476,58 @@ tagManagerTags
           Object.assign(_payload, body as RequestParams);
         }
         if (chainedVendorCodes !== undefined) {
-          _payload[`chained_vendor_codes`] = chainedVendorCodes;
+          _payload["chained_vendor_codes"] = chainedVendorCodes;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (eventMap !== undefined) {
-          _payload[`event_map`] = resolveBodyParam(eventMap);
+          _payload["event_map"] = resolveBodyParam(eventMap);
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          _payload["is_active"] = isActive;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (load !== undefined) {
-          _payload[`load`] = load;
+          _payload["load"] = load;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (purposeCode !== undefined) {
-          _payload[`purpose_code`] = purposeCode;
+          _payload["purpose_code"] = purposeCode;
         }
         if (registryKey !== undefined) {
-          _payload[`registry_key`] = registryKey;
+          _payload["registry_key"] = registryKey;
         }
         if (scriptUrl !== undefined) {
-          _payload[`script_url`] = scriptUrl;
+          _payload["script_url"] = scriptUrl;
         }
         if (vendorCode !== undefined) {
-          _payload[`vendor_code`] = vendorCode;
+          _payload["vendor_code"] = vendorCode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -506,23 +557,26 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags/{id}/triggers`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/tags\/{id}\/triggers".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -532,22 +586,29 @@ registerPromptSpecs(tagManagerTags.commands.at(-1)!, triggersListSpecs, { method
 const triggersAttachSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The id of the marketing tag.", type: "string", required: true, resource: { listPath: "/tag-manager/tags", hasLimit: true } },
   { key: "triggerId", option: "--trigger-id <trigger-id>", name: "trigger_id", description: "The trigger to attach.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`triggers-attach`)
   .description(`Attach one trigger to one marketing tag. A pair is attached once.`)
   .option(`--id <id>`, `The id of the marketing tag.`)
   .option(`--trigger-id <trigger-id>`, `The trigger to attach.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, triggerId } = await promptForMissing(
+        const { id, triggerId, idempotencyKey } = await promptForMissing(
           _options,
           triggersAttachSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags/{id}/triggers`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/tags\/{id}\/triggers".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -557,16 +618,22 @@ tagManagerTags
           Object.assign(_payload, body as RequestParams);
         }
         if (triggerId !== undefined) {
-          _payload[`trigger_id`] = triggerId;
+          _payload["trigger_id"] = triggerId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -576,32 +643,44 @@ registerPromptSpecs(tagManagerTags.commands.at(-1)!, triggersAttachSpecs, { meth
 const triggersDetachSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The id of the marketing tag.", type: "string", required: true, resource: { listPath: "/tag-manager/tags", hasLimit: true } },
   { key: "triggerId", option: "--trigger-id <trigger-id>", name: "trigger_id", description: "The id of the trigger.", type: "string", required: true, resource: { listPath: "/tag-manager/tags/{id}/triggers", hasLimit: false } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`triggers-detach`)
   .description(`Remove one trigger from one marketing tag.`)
   .option(`--id <id>`, `The id of the marketing tag.`)
   .option(`--trigger-id <trigger-id>`, `The id of the trigger.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, triggerId } = await promptForMissing(
+        const { id, triggerId, idempotencyKey } = await promptForMissing(
           _options,
           triggersDetachSpecs,
           _command,
         );
         await confirmDestructive(`tag-manager-tags triggers-detach`);
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/tags/{id}/triggers/{trigger_id}`.replace(`{id}`, id).replace(`{trigger_id}`, triggerId);
+        const _apiPath = "\/tag-manager\/tags\/{id}\/triggers\/{trigger_id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false))).replace("{trigger_id}", encodeURIComponent(simpleValue(triggerId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -630,23 +709,26 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/theme-events`;
+        const _apiPath = "\/tag-manager\/theme-events";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -694,53 +776,56 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/triggers`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/tag-manager\/triggers";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (eventName !== undefined) {
-          _payload[`event_name`] = eventName;
+          appendQuery(_query, "event_name", eventName, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -753,6 +838,7 @@ const triggersCreateSpecs: PromptSpec[] = [
   { key: "eventName", option: "--event-name <event-name>", name: "event_name", description: "For a theme_event trigger: an event of theme-events/1. Empty for a page_view trigger.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "`page_view` (on page views matching the conditions) or `theme_event` (when the named event happens).", type: "string", required: false, enum: ["page_view","theme_event"] },
   { key: "name", option: "--name <name>", name: "name", description: "What the row is called, as a person reads it.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`triggers-create`)
@@ -763,16 +849,22 @@ tagManagerTags
   .option(`--event-name <event-name>`, `For a theme_event trigger: an event of theme-events/1. Empty for a page_view trigger.`)
   .option(`--kind <kind>`, `\`page_view\` (on page views matching the conditions) or \`theme_event\` (when the named event happens).`)
   .option(`--name <name>`, `What the row is called, as a person reads it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, conditions, eventName, kind, name } = await promptForMissing(
+        const { code, conditions, eventName, kind, name, idempotencyKey } = await promptForMissing(
           _options,
           triggersCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/triggers`;
+        const _apiPath = "\/tag-manager\/triggers";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -782,28 +874,34 @@ tagManagerTags
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (conditions !== undefined) {
-          _payload[`conditions`] = resolveBodyParam(conditions);
+          _payload["conditions"] = resolveBodyParam(conditions);
         }
         if (eventName !== undefined) {
-          _payload[`event_name`] = eventName;
+          _payload["event_name"] = eventName;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -812,32 +910,44 @@ tagManagerTags
 registerPromptSpecs(tagManagerTags.commands.at(-1)!, triggersCreateSpecs, { method: "post" });
 const triggersDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The id of the trigger.", type: "string", required: true, resource: { listPath: "/tag-manager/triggers", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`triggers-delete`)
   .description(`Delete one trigger.`)
   .alias("tag-manager-triggers-delete")
   .option(`--id <id>`, `The id of the trigger.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           triggersDeleteSpecs,
           _command,
         );
         await confirmDestructive(`tag-manager-tags triggers-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/triggers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/triggers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -861,16 +971,19 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/triggers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/triggers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -884,6 +997,7 @@ const triggersUpdateSpecs: PromptSpec[] = [
   { key: "eventName", option: "--event-name <event-name>", name: "event_name", description: "For a theme_event trigger: an event of theme-events/1. Empty for a page_view trigger.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "`page_view` (on page views matching the conditions) or `theme_event` (when the named event happens).", type: "string", required: false, enum: ["page_view","theme_event"] },
   { key: "name", option: "--name <name>", name: "name", description: "What the row is called, as a person reads it.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`triggers-update`)
@@ -895,16 +1009,22 @@ tagManagerTags
   .option(`--event-name <event-name>`, `For a theme_event trigger: an event of theme-events/1. Empty for a page_view trigger.`)
   .option(`--kind <kind>`, `\`page_view\` (on page views matching the conditions) or \`theme_event\` (when the named event happens).`)
   .option(`--name <name>`, `What the row is called, as a person reads it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, conditions, eventName, kind, name } = await promptForMissing(
+        const { id, code, conditions, eventName, kind, name, idempotencyKey } = await promptForMissing(
           _options,
           triggersUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/triggers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/triggers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -914,28 +1034,34 @@ tagManagerTags
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (conditions !== undefined) {
-          _payload[`conditions`] = resolveBodyParam(conditions);
+          _payload["conditions"] = resolveBodyParam(conditions);
         }
         if (eventName !== undefined) {
-          _payload[`event_name`] = eventName;
+          _payload["event_name"] = eventName;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -984,53 +1110,56 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/variables`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/tag-manager\/variables";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (path !== undefined) {
-          _payload[`path`] = path;
+          appendQuery(_query, "path", path, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1039,10 +1168,11 @@ tagManagerTags
 registerPromptSpecs(tagManagerTags.commands.at(-1)!, variablesListSpecs, { method: "get" });
 const variablesCreateSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The name a placeholder uses: `{{code}}`. Lowercase letters, digits and underscores, starting with a letter.", type: "string", required: false },
-  { key: "constantValue", option: "--constant-value <constant-value>", name: "constant_value", description: "For a constant variable: its value, of any JSON type.", type: "any", required: false },
+  { key: "constantValue", option: "--constant-value <constant-value>", name: "constant_value", description: "For a constant variable: its value, of any JSON type.", type: "object", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "`constant` (a value kept here), `event_field` (a field of the theme event) or `page` (a field of the page).", type: "string", required: false, enum: ["event_field","constant","page"] },
   { key: "name", option: "--name <name>", name: "name", description: "What the row is called, as a person reads it.", type: "string", required: false },
   { key: "path", option: "--path <path>", name: "path", description: "For event_field and page variables: the dotted path, e.g. `ecommerce.value_net`.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`variables-create`)
@@ -1053,16 +1183,22 @@ tagManagerTags
   .option(`--kind <kind>`, `\`constant\` (a value kept here), \`event_field\` (a field of the theme event) or \`page\` (a field of the page).`)
   .option(`--name <name>`, `What the row is called, as a person reads it.`)
   .option(`--path <path>`, `For event_field and page variables: the dotted path, e.g. \`ecommerce.value_net\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, constantValue, kind, name, path } = await promptForMissing(
+        const { code, constantValue, kind, name, path, idempotencyKey } = await promptForMissing(
           _options,
           variablesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/variables`;
+        const _apiPath = "\/tag-manager\/variables";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1072,28 +1208,34 @@ tagManagerTags
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (constantValue !== undefined) {
-          _payload[`constant_value`] = constantValue;
+          _payload["constant_value"] = resolveLooseParam(constantValue);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (path !== undefined) {
-          _payload[`path`] = path;
+          _payload["path"] = path;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1102,32 +1244,44 @@ tagManagerTags
 registerPromptSpecs(tagManagerTags.commands.at(-1)!, variablesCreateSpecs, { method: "post" });
 const variablesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The id of the variable.", type: "string", required: true, resource: { listPath: "/tag-manager/variables", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`variables-delete`)
   .description(`Delete one variable.`)
   .alias("tag-manager-variables-delete")
   .option(`--id <id>`, `The id of the variable.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           variablesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`tag-manager-tags variables-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/variables/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/variables\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1151,16 +1305,19 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/variables/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/variables\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1170,10 +1327,11 @@ registerPromptSpecs(tagManagerTags.commands.at(-1)!, variablesGetSpecs, { method
 const variablesUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The id of the variable.", type: "string", required: true, resource: { listPath: "/tag-manager/variables", hasLimit: true } },
   { key: "code", option: "--code <code>", name: "code", description: "The name a placeholder uses: `{{code}}`. Lowercase letters, digits and underscores, starting with a letter.", type: "string", required: false },
-  { key: "constantValue", option: "--constant-value <constant-value>", name: "constant_value", description: "For a constant variable: its value, of any JSON type.", type: "any", required: false },
+  { key: "constantValue", option: "--constant-value <constant-value>", name: "constant_value", description: "For a constant variable: its value, of any JSON type.", type: "object", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "`constant` (a value kept here), `event_field` (a field of the theme event) or `page` (a field of the page).", type: "string", required: false, enum: ["event_field","constant","page"] },
   { key: "name", option: "--name <name>", name: "name", description: "What the row is called, as a person reads it.", type: "string", required: false },
   { key: "path", option: "--path <path>", name: "path", description: "For event_field and page variables: the dotted path, e.g. `ecommerce.value_net`.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 tagManagerTags
   .command(`variables-update`)
@@ -1185,16 +1343,22 @@ tagManagerTags
   .option(`--kind <kind>`, `\`constant\` (a value kept here), \`event_field\` (a field of the theme event) or \`page\` (a field of the page).`)
   .option(`--name <name>`, `What the row is called, as a person reads it.`)
   .option(`--path <path>`, `For event_field and page variables: the dotted path, e.g. \`ecommerce.value_net\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, constantValue, kind, name, path } = await promptForMissing(
+        const { id, code, constantValue, kind, name, path, idempotencyKey } = await promptForMissing(
           _options,
           variablesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/variables/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/tag-manager\/variables\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1204,28 +1368,34 @@ tagManagerTags
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (constantValue !== undefined) {
-          _payload[`constant_value`] = constantValue;
+          _payload["constant_value"] = resolveLooseParam(constantValue);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (path !== undefined) {
-          _payload[`path`] = path;
+          _payload["path"] = path;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1254,23 +1424,26 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/vocabularies`;
+        const _apiPath = "\/tag-manager\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1294,16 +1467,19 @@ tagManagerTags
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/tag-manager\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

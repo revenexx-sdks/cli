@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const customersOrganizations = new Command("customers-organizations")
+export const customersOrganizations = commandGroup("customers-organizations")
   .description(
     commandDescriptions["customersOrganizations"] ??
       `The buying COMPANIES and everything keyed to one: the company rows themselves, their postal addresses, the contact points that say where each kind of document goes, and the revenue/order projection pulled from the orders app. An organization is the unit a contract, a credit limit, a payment term, a balance and a price list belong to — not a person, and not a household. Addresses live here because a B2B address is the company's (a contact may own a private one, and that row is reached the same way). The people inside a company are in Contacts, and the groups a company falls into are in Segments.`,
@@ -50,23 +54,26 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/address-format`;
+        const _apiPath = "\/customers\/address-format";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -90,16 +97,19 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/address-format/{country}`.replace(`{country}`, country);
+        const _apiPath = "\/customers\/address-format\/{country}".replace("{country}", encodeURIComponent(simpleValue(country, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -207,134 +217,137 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/addresses`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/customers\/addresses";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
         if (company !== undefined) {
-          _payload[`company`] = company;
+          appendQuery(_query, "company", company, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (name2 !== undefined) {
-          _payload[`name2`] = name2;
+          appendQuery(_query, "name2", name2, "form", true, false);
         }
         if (street !== undefined) {
-          _payload[`street`] = street;
+          appendQuery(_query, "street", street, "form", true, false);
         }
         if (street2 !== undefined) {
-          _payload[`street2`] = street2;
+          appendQuery(_query, "street2", street2, "form", true, false);
         }
         if (zip !== undefined) {
-          _payload[`zip`] = zip;
+          appendQuery(_query, "zip", zip, "form", true, false);
         }
         if (city !== undefined) {
-          _payload[`city`] = city;
+          appendQuery(_query, "city", city, "form", true, false);
         }
         if (region !== undefined) {
-          _payload[`region`] = region;
+          appendQuery(_query, "region", region, "form", true, false);
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          appendQuery(_query, "country", country, "form", true, false);
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          appendQuery(_query, "phone", phone, "form", true, false);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          appendQuery(_query, "email", email, "form", true, false);
         }
         if (addressLine3 !== undefined) {
-          _payload[`address_line3`] = addressLine3;
+          appendQuery(_query, "address_line3", addressLine3, "form", true, false);
         }
         if (dependentLocality !== undefined) {
-          _payload[`dependent_locality`] = dependentLocality;
+          appendQuery(_query, "dependent_locality", dependentLocality, "form", true, false);
         }
         if (administrativeAreaCode !== undefined) {
-          _payload[`administrative_area_code`] = administrativeAreaCode;
+          appendQuery(_query, "administrative_area_code", administrativeAreaCode, "form", true, false);
         }
         if (sortingCode !== undefined) {
-          _payload[`sorting_code`] = sortingCode;
+          appendQuery(_query, "sorting_code", sortingCode, "form", true, false);
         }
         if (streetName !== undefined) {
-          _payload[`street_name`] = streetName;
+          appendQuery(_query, "street_name", streetName, "form", true, false);
         }
         if (houseNumber !== undefined) {
-          _payload[`house_number`] = houseNumber;
+          appendQuery(_query, "house_number", houseNumber, "form", true, false);
         }
         if (houseNumberAddition !== undefined) {
-          _payload[`house_number_addition`] = houseNumberAddition;
+          appendQuery(_query, "house_number_addition", houseNumberAddition, "form", true, false);
         }
         if (deliveryPointType !== undefined) {
-          _payload[`delivery_point_type`] = deliveryPointType;
+          appendQuery(_query, "delivery_point_type", deliveryPointType, "form", true, false);
         }
         if (deliveryPointId !== undefined) {
-          _payload[`delivery_point_id`] = deliveryPointId;
+          appendQuery(_query, "delivery_point_id", deliveryPointId, "form", true, false);
         }
         if (languageCode !== undefined) {
-          _payload[`language_code`] = languageCode;
+          appendQuery(_query, "language_code", languageCode, "form", true, false);
         }
         if (script !== undefined) {
-          _payload[`script`] = script;
+          appendQuery(_query, "script", script, "form", true, false);
         }
         if (validationStatus !== undefined) {
-          _payload[`validation_status`] = validationStatus;
+          appendQuery(_query, "validation_status", validationStatus, "form", true, false);
         }
         if (validatedAt !== undefined) {
-          _payload[`validated_at`] = validatedAt;
+          appendQuery(_query, "validated_at", validatedAt, "form", true, false);
         }
         if (validationSource !== undefined) {
-          _payload[`validation_source`] = validationSource;
+          appendQuery(_query, "validation_source", validationSource, "form", true, false);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          appendQuery(_query, "is_default", isDefault, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -383,6 +396,7 @@ const addressesCreateSpecs: PromptSpec[] = [
   { key: "validationSource", option: "--validation-source <validation-source>", name: "validation_source", description: "Who verified it — the provider a verifier used.", type: "string", required: false },
   { key: "validationStatus", option: "--validation-status <validation-status>", name: "validation_status", description: "Whether a verifier has checked the address against the post's own data: 'unchecked' until one has, then 'valid', 'corrected' or 'suspect'. An edit of the address that carries no new verification sets it back to 'unchecked'. A buyer cannot set it.", type: "string", required: false, enum: ["unchecked","valid","corrected","suspect"] },
   { key: "zip", option: "--zip <zip>", name: "zip", description: "Postal code, as text — leading zeros are real in most countries. Stored as the country prints it (trimmed, one inner space, upper case). Null where the country has none (Hong Kong, the UAE); whether one is needed is the country's rule (GET /customers/address-format/{country}). The address type calls it `postal_code`.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`addresses-create`)
@@ -434,16 +448,22 @@ customersOrganizations
   .option(`--validation-source <validation-source>`, `Who verified it — the provider a verifier used.`)
   .option(`--validation-status <validation-status>`, `Whether a verifier has checked the address against the post's own data: 'unchecked' until one has, then 'valid', 'corrected' or 'suspect'. An edit of the address that carries no new verification sets it back to 'unchecked'. A buyer cannot set it.`)
   .option(`--zip <zip>`, `Postal code, as text — leading zeros are real in most countries. Stored as the country prints it (trimmed, one inner space, upper case). Null where the country has none (Hong Kong, the UAE); whether one is needed is the country's rule (GET /customers/address-format/{country}). The address type calls it \`postal_code\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { addressLine1, addressLine2, addressLine3, administrativeAreaCode, administrativeAreaName, careOf, city, company, contactId, country, countryCode, createdAt, deliveryPointId, deliveryPointType, dependentLocality, email, externalId, houseNumber, houseNumberAddition, isDefault, languageCode, latin, locality, name, name2, organizationId, organizationName, phone, postalCode, recipientName, region, script, sortingCode, street, street2, streetName, type, validatedAt, validationSource, validationStatus, zip } = await promptForMissing(
+        const { addressLine1, addressLine2, addressLine3, administrativeAreaCode, administrativeAreaName, careOf, city, company, contactId, country, countryCode, createdAt, deliveryPointId, deliveryPointType, dependentLocality, email, externalId, houseNumber, houseNumberAddition, isDefault, languageCode, latin, locality, name, name2, organizationId, organizationName, phone, postalCode, recipientName, region, script, sortingCode, street, street2, streetName, type, validatedAt, validationSource, validationStatus, zip, idempotencyKey } = await promptForMissing(
           _options,
           addressesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/addresses`;
+        const _apiPath = "\/customers\/addresses";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -453,136 +473,142 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (addressLine1 !== undefined) {
-          _payload[`address_line1`] = addressLine1;
+          _payload["address_line1"] = addressLine1;
         }
         if (addressLine2 !== undefined) {
-          _payload[`address_line2`] = addressLine2;
+          _payload["address_line2"] = addressLine2;
         }
         if (addressLine3 !== undefined) {
-          _payload[`address_line3`] = addressLine3;
+          _payload["address_line3"] = addressLine3;
         }
         if (administrativeAreaCode !== undefined) {
-          _payload[`administrative_area_code`] = administrativeAreaCode;
+          _payload["administrative_area_code"] = administrativeAreaCode;
         }
         if (administrativeAreaName !== undefined) {
-          _payload[`administrative_area_name`] = administrativeAreaName;
+          _payload["administrative_area_name"] = administrativeAreaName;
         }
         if (careOf !== undefined) {
-          _payload[`care_of`] = careOf;
+          _payload["care_of"] = careOf;
         }
         if (city !== undefined) {
-          _payload[`city`] = city;
+          _payload["city"] = city;
         }
         if (company !== undefined) {
-          _payload[`company`] = company;
+          _payload["company"] = company;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (countryCode !== undefined) {
-          _payload[`country_code`] = countryCode;
+          _payload["country_code"] = countryCode;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (deliveryPointId !== undefined) {
-          _payload[`delivery_point_id`] = deliveryPointId;
+          _payload["delivery_point_id"] = deliveryPointId;
         }
         if (deliveryPointType !== undefined) {
-          _payload[`delivery_point_type`] = deliveryPointType;
+          _payload["delivery_point_type"] = deliveryPointType;
         }
         if (dependentLocality !== undefined) {
-          _payload[`dependent_locality`] = dependentLocality;
+          _payload["dependent_locality"] = dependentLocality;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (houseNumber !== undefined) {
-          _payload[`house_number`] = houseNumber;
+          _payload["house_number"] = houseNumber;
         }
         if (houseNumberAddition !== undefined) {
-          _payload[`house_number_addition`] = houseNumberAddition;
+          _payload["house_number_addition"] = houseNumberAddition;
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (languageCode !== undefined) {
-          _payload[`language_code`] = languageCode;
+          _payload["language_code"] = languageCode;
         }
         if (latin !== undefined) {
-          _payload[`latin`] = resolveBodyParam(latin);
+          _payload["latin"] = resolveBodyParam(latin);
         }
         if (locality !== undefined) {
-          _payload[`locality`] = locality;
+          _payload["locality"] = locality;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (name2 !== undefined) {
-          _payload[`name2`] = name2;
+          _payload["name2"] = name2;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (organizationName !== undefined) {
-          _payload[`organization_name`] = organizationName;
+          _payload["organization_name"] = organizationName;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (postalCode !== undefined) {
-          _payload[`postal_code`] = postalCode;
+          _payload["postal_code"] = postalCode;
         }
         if (recipientName !== undefined) {
-          _payload[`recipient_name`] = recipientName;
+          _payload["recipient_name"] = recipientName;
         }
         if (region !== undefined) {
-          _payload[`region`] = region;
+          _payload["region"] = region;
         }
         if (script !== undefined) {
-          _payload[`script`] = script;
+          _payload["script"] = script;
         }
         if (sortingCode !== undefined) {
-          _payload[`sorting_code`] = sortingCode;
+          _payload["sorting_code"] = sortingCode;
         }
         if (street !== undefined) {
-          _payload[`street`] = street;
+          _payload["street"] = street;
         }
         if (street2 !== undefined) {
-          _payload[`street2`] = street2;
+          _payload["street2"] = street2;
         }
         if (streetName !== undefined) {
-          _payload[`street_name`] = streetName;
+          _payload["street_name"] = streetName;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         if (validatedAt !== undefined) {
-          _payload[`validated_at`] = validatedAt;
+          _payload["validated_at"] = validatedAt;
         }
         if (validationSource !== undefined) {
-          _payload[`validation_source`] = validationSource;
+          _payload["validation_source"] = validationSource;
         }
         if (validationStatus !== undefined) {
-          _payload[`validation_status`] = validationStatus;
+          _payload["validation_status"] = validationStatus;
         }
         if (zip !== undefined) {
-          _payload[`zip`] = zip;
+          _payload["zip"] = zip;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -591,32 +617,44 @@ customersOrganizations
 registerPromptSpecs(customersOrganizations.commands.at(-1)!, addressesCreateSpecs, { method: "post" });
 const addressesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The address to delete.", type: "string", required: true, resource: { listPath: "/customers/addresses", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`addresses-delete`)
   .description(`A postal address used for billing or for shipping, owned by an organization (the company address everyone in it may use), a contact (a private one only that person uses), or both: a person's address inside their company. Both owner columns are nullable and at least one is set. Sending neither is refused (\`address_owner_required\`), and so is sending both when the contact belongs to another organization (\`contact_not_in_organization\`). Removes the address. Orders already placed keep the address they were placed with; nothing in this app reaches back. Deleting one takes every \`contact_points\` row that points at it with it — the foreign keys decide, not this route.`)
   .alias("customers-addresses-delete")
   .option(`--id <id>`, `The address to delete.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           addressesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`customers-organizations addresses-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/customers/addresses/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/addresses\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -640,16 +678,19 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/addresses/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/addresses\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -698,6 +739,7 @@ const addressesUpdateSpecs: PromptSpec[] = [
   { key: "validationSource", option: "--validation-source <validation-source>", name: "validation_source", description: "Who verified it — the provider a verifier used.", type: "string", required: false },
   { key: "validationStatus", option: "--validation-status <validation-status>", name: "validation_status", description: "Whether a verifier has checked the address against the post's own data: 'unchecked' until one has, then 'valid', 'corrected' or 'suspect'. An edit of the address that carries no new verification sets it back to 'unchecked'. A buyer cannot set it.", type: "string", required: false, enum: ["unchecked","valid","corrected","suspect"] },
   { key: "zip", option: "--zip <zip>", name: "zip", description: "Postal code, as text — leading zeros are real in most countries. Stored as the country prints it (trimmed, one inner space, upper case). Null where the country has none (Hong Kong, the UAE); whether one is needed is the country's rule (GET /customers/address-format/{country}). The address type calls it `postal_code`.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`addresses-update`)
@@ -749,16 +791,22 @@ customersOrganizations
   .option(`--validation-source <validation-source>`, `Who verified it — the provider a verifier used.`)
   .option(`--validation-status <validation-status>`, `Whether a verifier has checked the address against the post's own data: 'unchecked' until one has, then 'valid', 'corrected' or 'suspect'. An edit of the address that carries no new verification sets it back to 'unchecked'. A buyer cannot set it.`)
   .option(`--zip <zip>`, `Postal code, as text — leading zeros are real in most countries. Stored as the country prints it (trimmed, one inner space, upper case). Null where the country has none (Hong Kong, the UAE); whether one is needed is the country's rule (GET /customers/address-format/{country}). The address type calls it \`postal_code\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, addressLine1, addressLine2, addressLine3, administrativeAreaCode, administrativeAreaName, careOf, city, company, contactId, country, countryCode, deliveryPointId, deliveryPointType, dependentLocality, email, externalId, houseNumber, houseNumberAddition, isDefault, languageCode, latin, locality, name, name2, organizationId, organizationName, phone, postalCode, recipientName, region, script, sortingCode, street, street2, streetName, type, validatedAt, validationSource, validationStatus, zip } = await promptForMissing(
+        const { id, addressLine1, addressLine2, addressLine3, administrativeAreaCode, administrativeAreaName, careOf, city, company, contactId, country, countryCode, deliveryPointId, deliveryPointType, dependentLocality, email, externalId, houseNumber, houseNumberAddition, isDefault, languageCode, latin, locality, name, name2, organizationId, organizationName, phone, postalCode, recipientName, region, script, sortingCode, street, street2, streetName, type, validatedAt, validationSource, validationStatus, zip, idempotencyKey } = await promptForMissing(
           _options,
           addressesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/addresses/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/addresses\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -768,133 +816,139 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (addressLine1 !== undefined) {
-          _payload[`address_line1`] = addressLine1;
+          _payload["address_line1"] = addressLine1;
         }
         if (addressLine2 !== undefined) {
-          _payload[`address_line2`] = addressLine2;
+          _payload["address_line2"] = addressLine2;
         }
         if (addressLine3 !== undefined) {
-          _payload[`address_line3`] = addressLine3;
+          _payload["address_line3"] = addressLine3;
         }
         if (administrativeAreaCode !== undefined) {
-          _payload[`administrative_area_code`] = administrativeAreaCode;
+          _payload["administrative_area_code"] = administrativeAreaCode;
         }
         if (administrativeAreaName !== undefined) {
-          _payload[`administrative_area_name`] = administrativeAreaName;
+          _payload["administrative_area_name"] = administrativeAreaName;
         }
         if (careOf !== undefined) {
-          _payload[`care_of`] = careOf;
+          _payload["care_of"] = careOf;
         }
         if (city !== undefined) {
-          _payload[`city`] = city;
+          _payload["city"] = city;
         }
         if (company !== undefined) {
-          _payload[`company`] = company;
+          _payload["company"] = company;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (countryCode !== undefined) {
-          _payload[`country_code`] = countryCode;
+          _payload["country_code"] = countryCode;
         }
         if (deliveryPointId !== undefined) {
-          _payload[`delivery_point_id`] = deliveryPointId;
+          _payload["delivery_point_id"] = deliveryPointId;
         }
         if (deliveryPointType !== undefined) {
-          _payload[`delivery_point_type`] = deliveryPointType;
+          _payload["delivery_point_type"] = deliveryPointType;
         }
         if (dependentLocality !== undefined) {
-          _payload[`dependent_locality`] = dependentLocality;
+          _payload["dependent_locality"] = dependentLocality;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (houseNumber !== undefined) {
-          _payload[`house_number`] = houseNumber;
+          _payload["house_number"] = houseNumber;
         }
         if (houseNumberAddition !== undefined) {
-          _payload[`house_number_addition`] = houseNumberAddition;
+          _payload["house_number_addition"] = houseNumberAddition;
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (languageCode !== undefined) {
-          _payload[`language_code`] = languageCode;
+          _payload["language_code"] = languageCode;
         }
         if (latin !== undefined) {
-          _payload[`latin`] = resolveBodyParam(latin);
+          _payload["latin"] = resolveBodyParam(latin);
         }
         if (locality !== undefined) {
-          _payload[`locality`] = locality;
+          _payload["locality"] = locality;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (name2 !== undefined) {
-          _payload[`name2`] = name2;
+          _payload["name2"] = name2;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (organizationName !== undefined) {
-          _payload[`organization_name`] = organizationName;
+          _payload["organization_name"] = organizationName;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (postalCode !== undefined) {
-          _payload[`postal_code`] = postalCode;
+          _payload["postal_code"] = postalCode;
         }
         if (recipientName !== undefined) {
-          _payload[`recipient_name`] = recipientName;
+          _payload["recipient_name"] = recipientName;
         }
         if (region !== undefined) {
-          _payload[`region`] = region;
+          _payload["region"] = region;
         }
         if (script !== undefined) {
-          _payload[`script`] = script;
+          _payload["script"] = script;
         }
         if (sortingCode !== undefined) {
-          _payload[`sorting_code`] = sortingCode;
+          _payload["sorting_code"] = sortingCode;
         }
         if (street !== undefined) {
-          _payload[`street`] = street;
+          _payload["street"] = street;
         }
         if (street2 !== undefined) {
-          _payload[`street2`] = street2;
+          _payload["street2"] = street2;
         }
         if (streetName !== undefined) {
-          _payload[`street_name`] = streetName;
+          _payload["street_name"] = streetName;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         if (validatedAt !== undefined) {
-          _payload[`validated_at`] = validatedAt;
+          _payload["validated_at"] = validatedAt;
         }
         if (validationSource !== undefined) {
-          _payload[`validation_source`] = validationSource;
+          _payload["validation_source"] = validationSource;
         }
         if (validationStatus !== undefined) {
-          _payload[`validation_status`] = validationStatus;
+          _payload["validation_status"] = validationStatus;
         }
         if (zip !== undefined) {
-          _payload[`zip`] = zip;
+          _payload["zip"] = zip;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -958,68 +1012,71 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contact_points`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/customers\/contact_points";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (addressId !== undefined) {
-          _payload[`address_id`] = addressId;
+          appendQuery(_query, "address_id", addressId, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          appendQuery(_query, "email", email, "form", true, false);
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          appendQuery(_query, "phone", phone, "form", true, false);
         }
         if (isPrimary !== undefined) {
-          _payload[`is_primary`] = isPrimary;
+          appendQuery(_query, "is_primary", isPrimary, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1036,6 +1093,7 @@ const contactPointsCreateSpecs: PromptSpec[] = [
   { key: "isPrimary", option: "--is-primary <is-primary>", name: "is_primary", description: "The point THIS kind of document actually goes to. Exactly one point per company and kind carries it: the first point of a kind is flagged as it is created, flagging another demotes the incumbent, and it is never simply switched off — so the question has one answer while the kind has any point at all, and none only when it has none. The first point of a kind gets it on its own. Sending true on a later one demotes the incumbent in the same call; sending false on the one that holds it is refused — flag the point that should take over instead.", type: "boolean", required: false },
   { key: "phone", option: "--phone <phone>", name: "phone", description: "The number this document is sent to or announced on — a fax for an order confirmation, a mobile for a delivery notice. Free text, as somebody typed it; E.164 is what an integration should send.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this point sits among the others of its kind, ascending. It orders the ones that are NOT flagged — a fallback list for a caller that wants every invoice recipient rather than the one. Default 0.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`contact-points-create`)
@@ -1055,16 +1113,22 @@ customersOrganizations
   )
   .option(`--phone <phone>`, `The number this document is sent to or announced on — a fax for an order confirmation, a mobile for a delivery notice. Free text, as somebody typed it; E.164 is what an integration should send.`)
   .option(`--position <position>`, `Where this point sits among the others of its kind, ascending. It orders the ones that are NOT flagged — a fallback list for a caller that wants every invoice recipient rather than the one. Default 0.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { kind, organizationId, addressId, createdAt, email, externalId, isPrimary, phone, position } = await promptForMissing(
+        const { kind, organizationId, addressId, createdAt, email, externalId, isPrimary, phone, position, idempotencyKey } = await promptForMissing(
           _options,
           contactPointsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contact_points`;
+        const _apiPath = "\/customers\/contact_points";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1074,40 +1138,46 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (addressId !== undefined) {
-          _payload[`address_id`] = addressId;
+          _payload["address_id"] = addressId;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (isPrimary !== undefined) {
-          _payload[`is_primary`] = isPrimary;
+          _payload["is_primary"] = isPrimary;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1116,32 +1186,44 @@ customersOrganizations
 registerPromptSpecs(customersOrganizations.commands.at(-1)!, contactPointsCreateSpecs, { method: "post" });
 const contactPointsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The contact point to delete.", type: "string", required: true, resource: { listPath: "/customers/contact_points", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`contact-points-delete`)
   .description(`A contact point is WHERE one kind of document goes for one company: the invoice to accounts payable, the order confirmation to the buyer who placed it, the shipping notice to goods-in, the dunning letter to whoever settles it. An ERP keeps these as four separate addresses per debtor and they had nowhere to land here — the \`email\` of an address is the delivery's, not a document's — so these rows create a home rather than moving one. Exactly one point per company and kind is flagged as the one to use. Removes the point. If it was the flagged one, the next point of that kind takes over — so the kind keeps an answer for as long as it has any point at all, and the company is left with none only once the last one goes. Nothing else in this app points at it, so nothing else goes with it.`)
   .alias("customers-contact-points-delete")
   .option(`--id <id>`, `The contact point to delete.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           contactPointsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`customers-organizations contact-points-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contact_points/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contact_points\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1165,16 +1247,19 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contact_points/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contact_points\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1191,6 +1276,7 @@ const contactPointsUpdateSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company whose document this is. Required — a contact point with no company is an address for nobody, and deleting the company takes its points with it. Fixed once created — the flag that says which point of a kind to use is scoped by the company, so moving a point would move an invariant with it.", type: "string", required: false },
   { key: "phone", option: "--phone <phone>", name: "phone", description: "The number this document is sent to or announced on — a fax for an order confirmation, a mobile for a delivery notice. Free text, as somebody typed it; E.164 is what an integration should send.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this point sits among the others of its kind, ascending. It orders the ones that are NOT flagged — a fallback list for a caller that wants every invoice recipient rather than the one. Default 0.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`contact-points-update`)
@@ -1210,16 +1296,22 @@ customersOrganizations
   .option(`--organization-id <organization-id>`, `The company whose document this is. Required — a contact point with no company is an address for nobody, and deleting the company takes its points with it. Fixed once created — the flag that says which point of a kind to use is scoped by the company, so moving a point would move an invariant with it.`)
   .option(`--phone <phone>`, `The number this document is sent to or announced on — a fax for an order confirmation, a mobile for a delivery notice. Free text, as somebody typed it; E.164 is what an integration should send.`)
   .option(`--position <position>`, `Where this point sits among the others of its kind, ascending. It orders the ones that are NOT flagged — a fallback list for a caller that wants every invoice recipient rather than the one. Default 0.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, addressId, email, externalId, isPrimary, kind, organizationId, phone, position } = await promptForMissing(
+        const { id, addressId, email, externalId, isPrimary, kind, organizationId, phone, position, idempotencyKey } = await promptForMissing(
           _options,
           contactPointsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contact_points/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contact_points\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1229,66 +1321,92 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (addressId !== undefined) {
-          _payload[`address_id`] = addressId;
+          _payload["address_id"] = addressId;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (isPrimary !== undefined) {
-          _payload[`is_primary`] = isPrimary;
+          _payload["is_primary"] = isPrimary;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(customersOrganizations.commands.at(-1)!, contactPointsUpdateSpecs, { method: "put" });
+const derivedRefreshSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 customersOrganizations
   .command(`derived-refresh`)
   .description(`Every derived column again, from the rows as they stand: each company's city, revenue of 365 days, last order, main contact and account manager (from the sales-reps app, when it answers), each person's shop access, and how many people hold each role. Every write of this app keeps them already; this is for rows written around it — an import straight into a table — and for the first run after the release that added them. Only what is wrong is written, so it is free to repeat. The hourly metrics tick runs it too.`)
   .alias("customers-derived-refresh")
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          derivedRefreshSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/derived/refresh`;
+        const _apiPath = "\/customers\/derived\/refresh";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(customersOrganizations.commands.at(-1)!, derivedRefreshSpecs, { method: "post" });
 const organizationMetricsListSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "Filter to rows whose `id` is exactly this value. Primary key of the projection row.", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "Read the metrics of one company.", type: "string", required: false },
@@ -1325,12 +1443,12 @@ customersOrganizations
   .option(`--order-count-30d <order-count-30d>`, `Filter to rows whose \`order_count_30d\` is exactly this value. Orders in the 30 days before \`orders_as_of\`. A rolling window, not a calendar month.`, parseInteger)
   .option(`--order-count-90d <order-count-90d>`, `Filter to rows whose \`order_count_90d\` is exactly this value. Orders in the 90 days before \`orders_as_of\`.`, parseInteger)
   .option(`--order-count-365d <order-count-365d>`, `Filter to rows whose \`order_count_365d\` is exactly this value. Orders in the 365 days before \`orders_as_of\`.`, parseInteger)
-  .option(`--revenue-total <revenue-total>`, `Filter to rows whose \`revenue_total\` is exactly this value. Revenue ever counted, in \`currency\`. Which orders count is the orders app's decision, not this app's.`, parseInteger)
-  .option(`--revenue-30d <revenue-30d>`, `Filter to rows whose \`revenue_30d\` is exactly this value. Revenue in the 30 days before \`orders_as_of\`.`, parseInteger)
-  .option(`--revenue-90d <revenue-90d>`, `Filter to rows whose \`revenue_90d\` is exactly this value. Revenue in the 90 days before \`orders_as_of\`.`, parseInteger)
-  .option(`--revenue-365d <revenue-365d>`, `Filter to rows whose \`revenue_365d\` is exactly this value. Revenue in the 365 days before \`orders_as_of\`. The usual "how big is this customer" number, and the one a key-account rule should read.`, parseInteger)
-  .option(`--avg-order-value <avg-order-value>`, `Filter to rows whose \`avg_order_value\` is exactly this value. revenue_total / order_count, computed here from the sums rather than averaged upstream. Zero when there are no orders.`, parseInteger)
-  .option(`--avg-order-value-365d <avg-order-value-365d>`, `Filter to rows whose \`avg_order_value_365d\` is exactly this value. revenue_365d / order_count_365d. Zero when there were none in the window.`, parseInteger)
+  .option(`--revenue-total <revenue-total>`, `Filter to rows whose \`revenue_total\` is exactly this value. Revenue ever counted, in \`currency\`. Which orders count is the orders app's decision, not this app's.`, parseNumber)
+  .option(`--revenue-30d <revenue-30d>`, `Filter to rows whose \`revenue_30d\` is exactly this value. Revenue in the 30 days before \`orders_as_of\`.`, parseNumber)
+  .option(`--revenue-90d <revenue-90d>`, `Filter to rows whose \`revenue_90d\` is exactly this value. Revenue in the 90 days before \`orders_as_of\`.`, parseNumber)
+  .option(`--revenue-365d <revenue-365d>`, `Filter to rows whose \`revenue_365d\` is exactly this value. Revenue in the 365 days before \`orders_as_of\`. The usual "how big is this customer" number, and the one a key-account rule should read.`, parseNumber)
+  .option(`--avg-order-value <avg-order-value>`, `Filter to rows whose \`avg_order_value\` is exactly this value. revenue_total / order_count, computed here from the sums rather than averaged upstream. Zero when there are no orders.`, parseNumber)
+  .option(`--avg-order-value-365d <avg-order-value-365d>`, `Filter to rows whose \`avg_order_value_365d\` is exactly this value. revenue_365d / order_count_365d. Zero when there were none in the window.`, parseNumber)
   .option(`--first-order-at <first-order-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When this company first ordered. Null if it never has — that is what makes it usable as "is this a customer at all?".`)
   .option(`--last-order-at <last-order-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When this company last ordered. Null if it never has, which is why the virtual \`days_since_last_order\` rule field never matches those companies: use \`last_order_at is_empty\` for them.`)
   .option(`--currency <currency>`, `Filter to rows whose \`currency\` is exactly this value. The single ISO 4217 currency all counted orders were in. NULL when there were none, and also when there were several — read \`currency_mixed\` to tell those two apart.`)
@@ -1362,92 +1480,95 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organization_metrics`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/customers\/organization_metrics";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (orderCount !== undefined) {
-          _payload[`order_count`] = orderCount;
+          appendQuery(_query, "order_count", orderCount, "form", true, false);
         }
         if (orderCount30d !== undefined) {
-          _payload[`order_count_30d`] = orderCount30d;
+          appendQuery(_query, "order_count_30d", orderCount30d, "form", true, false);
         }
         if (orderCount90d !== undefined) {
-          _payload[`order_count_90d`] = orderCount90d;
+          appendQuery(_query, "order_count_90d", orderCount90d, "form", true, false);
         }
         if (orderCount365d !== undefined) {
-          _payload[`order_count_365d`] = orderCount365d;
+          appendQuery(_query, "order_count_365d", orderCount365d, "form", true, false);
         }
         if (revenueTotal !== undefined) {
-          _payload[`revenue_total`] = revenueTotal;
+          appendQuery(_query, "revenue_total", revenueTotal, "form", true, false);
         }
         if (revenue30d !== undefined) {
-          _payload[`revenue_30d`] = revenue30d;
+          appendQuery(_query, "revenue_30d", revenue30d, "form", true, false);
         }
         if (revenue90d !== undefined) {
-          _payload[`revenue_90d`] = revenue90d;
+          appendQuery(_query, "revenue_90d", revenue90d, "form", true, false);
         }
         if (revenue365d !== undefined) {
-          _payload[`revenue_365d`] = revenue365d;
+          appendQuery(_query, "revenue_365d", revenue365d, "form", true, false);
         }
         if (avgOrderValue !== undefined) {
-          _payload[`avg_order_value`] = avgOrderValue;
+          appendQuery(_query, "avg_order_value", avgOrderValue, "form", true, false);
         }
         if (avgOrderValue365d !== undefined) {
-          _payload[`avg_order_value_365d`] = avgOrderValue365d;
+          appendQuery(_query, "avg_order_value_365d", avgOrderValue365d, "form", true, false);
         }
         if (firstOrderAt !== undefined) {
-          _payload[`first_order_at`] = firstOrderAt;
+          appendQuery(_query, "first_order_at", firstOrderAt, "form", true, false);
         }
         if (lastOrderAt !== undefined) {
-          _payload[`last_order_at`] = lastOrderAt;
+          appendQuery(_query, "last_order_at", lastOrderAt, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (currencyMixed !== undefined) {
-          _payload[`currency_mixed`] = currencyMixed;
+          appendQuery(_query, "currency_mixed", currencyMixed, "form", true, false);
         }
         if (ordersAsOf !== undefined) {
-          _payload[`orders_as_of`] = ordersAsOf;
+          appendQuery(_query, "orders_as_of", ordersAsOf, "form", true, false);
         }
         if (computedAt !== undefined) {
-          _payload[`computed_at`] = computedAt;
+          appendQuery(_query, "computed_at", computedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1462,16 +1583,19 @@ customersOrganizations
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organization_metrics/freshness`;
+        const _apiPath = "\/customers\/organization_metrics\/freshness";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1481,6 +1605,7 @@ const organizationMetricsRefreshSpecs: PromptSpec[] = [
   { key: "asOf", option: "--as-of <as-of>", name: "as_of", description: "Anchor for the rolling windows — pass back the value the previous call returned.", type: "string", required: false },
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Continue an unfinished refresh: the value the previous call returned, verbatim. It is the id of the last organization processed, so only a value this API handed out ever resolves.", type: "string", required: false },
   { key: "organizationIds", option: "--organization-ids [organization-ids...]", name: "organization_ids", description: "Refresh exactly these organizations in one call instead of walking all of them.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`organization-metrics-refresh`)
@@ -1489,16 +1614,22 @@ customersOrganizations
   .option(`--as-of <as-of>`, `Anchor for the rolling windows — pass back the value the previous call returned.`)
   .option(`--cursor <cursor>`, `Continue an unfinished refresh: the value the previous call returned, verbatim. It is the id of the last organization processed, so only a value this API handed out ever resolves.`)
   .option(`--organization-ids [organization-ids...]`, `Refresh exactly these organizations in one call instead of walking all of them.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { asOf, cursor, organizationIds } = await promptForMissing(
+        const { asOf, cursor, organizationIds, idempotencyKey } = await promptForMissing(
           _options,
           organizationMetricsRefreshSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organization_metrics/refresh`;
+        const _apiPath = "\/customers\/organization_metrics\/refresh";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1508,22 +1639,28 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (asOf !== undefined) {
-          _payload[`as_of`] = asOf;
+          _payload["as_of"] = asOf;
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (organizationIds !== undefined) {
-          _payload[`organization_ids`] = organizationIds;
+          _payload["organization_ids"] = organizationIds;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1547,16 +1684,19 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organization_metrics/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organization_metrics\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1568,6 +1708,8 @@ const listSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "Filter by the EXACT company name — this is an equality, not a search. There is no substring or fuzzy match on this API.", type: "string", required: false },
   { key: "vatId", option: "--vat-id <vat-id>", name: "vat_id", description: "Look a company up by its VAT id — the check an integration runs before founding a duplicate.", type: "string", required: false },
   { key: "branche", option: "--branche <branche>", name: "branche", description: "Filter by exact industry. Free text a merchant typed, matched exactly and case-sensitively — 'Maschinenbau' does not find 'maschinenbau', and there is no substring search to fall back on.", type: "string", required: false },
+  { key: "customerGroup", option: "--customer-group <customer-group>", name: "customer_group", description: "Filter by customer group, a code of the tenant's customer groups (GET /customers/customer-groups).", type: "string", required: false },
+  { key: "legalForm", option: "--legal-form <legal-form>", name: "legal_form", description: "Filter to rows whose `legal_form` is exactly this value. The company's legal form: a code of the tenant's legal forms (GET /customers/legal-forms, or the vocabulary `legal-forms`), or null. Seeded with nothing. A registration may pick one, and the company's own people may change it. A code the list does not hold is a 400; a retired one is a 409 `value_inactive` unless the company already carries it.", type: "string", required: false },
   { key: "customerNumber", option: "--customer-number <customer-number>", name: "customer_number", description: "Look a company up by its ERP number — the lookup an ERP integration and a service desk both start from. Exact match; the real numbers come from the merchant, so the example here resolves nowhere.", type: "string", required: false },
   { key: "claimedCustomerNumber", option: "--claimed-customer-number <claimed-customer-number>", name: "claimed_customer_number", description: "Filter to rows whose `claimed_customer_number` is exactly this value. The customer number the buyer SAID they already have when they registered and founded this company — a claim for the merchant to check, never a link. Written where the market's `registration_customer_number_target` is `claimed` (the default), and where it is `customer_number` but another company already holds the number. It is not `customer_number`: it is not unique, not a sign-in identifier and not what an ERP joins on, so a registration naming a number that exists neither learns so nor lands on that customer. Once the merchant has checked it, they set `customer_number` themselves. Null when the buyer named none, and for every company not founded by a registration.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Filter by status — access, not pipeline.", type: "string", required: false, enum: ["active","blocked"] },
@@ -1620,6 +1762,8 @@ customersOrganizations
   .option(`--name <name>`, `Filter by the EXACT company name — this is an equality, not a search. There is no substring or fuzzy match on this API.`)
   .option(`--vat-id <vat-id>`, `Look a company up by its VAT id — the check an integration runs before founding a duplicate.`)
   .option(`--branche <branche>`, `Filter by exact industry. Free text a merchant typed, matched exactly and case-sensitively — 'Maschinenbau' does not find 'maschinenbau', and there is no substring search to fall back on.`)
+  .option(`--customer-group <customer-group>`, `Filter by customer group, a code of the tenant's customer groups (GET /customers/customer-groups).`)
+  .option(`--legal-form <legal-form>`, `Filter to rows whose \`legal_form\` is exactly this value. The company's legal form: a code of the tenant's legal forms (GET /customers/legal-forms, or the vocabulary \`legal-forms\`), or null. Seeded with nothing. A registration may pick one, and the company's own people may change it. A code the list does not hold is a 400; a retired one is a 409 \`value_inactive\` unless the company already carries it.`)
   .option(`--customer-number <customer-number>`, `Look a company up by its ERP number — the lookup an ERP integration and a service desk both start from. Exact match; the real numbers come from the merchant, so the example here resolves nowhere.`)
   .option(`--claimed-customer-number <claimed-customer-number>`, `Filter to rows whose \`claimed_customer_number\` is exactly this value. The customer number the buyer SAID they already have when they registered and founded this company — a claim for the merchant to check, never a link. Written where the market's \`registration_customer_number_target\` is \`claimed\` (the default), and where it is \`customer_number\` but another company already holds the number. It is not \`customer_number\`: it is not unique, not a sign-in identifier and not what an ERP joins on, so a registration naming a number that exists neither learns so nor lands on that customer. Once the merchant has checked it, they set \`customer_number\` themselves. Null when the buyer named none, and for every company not founded by a registration.`)
   .option(`--status <status>`, `Filter by status — access, not pipeline.`)
@@ -1630,10 +1774,10 @@ customersOrganizations
   .option(`--lifecycle-stage <lifecycle-stage>`, `Filter by pipeline stage. One of the tenant's own stages (GET /customers/lifecycle-stages); a fresh install starts with lead, prospect, customer, churned.`)
   .option(`--payment-terms <payment-terms>`, `Filter to rows whose \`payment_terms\` is exactly this value. When this company has to pay — one of the tenant's own terms (GET /customers/payment-terms, seeded with prepayment, direct_debit, net_7/14/30/60/90). Null means nothing was agreed and the order flow falls back to the market's \`default_payment_terms\`. This is a commercial term, not a payment method: HOW they pay is the payments app's business.`)
   .option(`--credit-limit-mode <credit-limit-mode>`, `Filter to rows whose \`credit_limit_mode\` is exactly this value. Whether this company buys on credit, and how far: 'unset' (nobody decided — whoever checks credit applies its own fallback), 'limited' (open receivables up to \`credit_limit\`) or 'unlimited' (no ceiling, by decision). The mode is the decision; the amount exists only for 'limited'.`)
-  .option(`--credit-limit <credit-limit>`, `Filter to rows whose \`credit_limit\` is exactly this value. Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when \`credit_limit_mode\` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling.`, parseInteger)
-  .option(`--balance <balance>`, `Filter to rows whose \`balance\` is exactly this value. What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as \`source_synced_at\` says and the tenant's \`credit_check_max_age_hours\` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance.`, parseInteger)
-  .option(`--balance-due <balance-due>`, `Filter to rows whose \`balance_due\` is exactly this value. How much of \`balance\` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer.`, parseInteger)
-  .option(`--credit-available <credit-available>`, `Filter to rows whose \`credit_available\` is exactly this value. What the company may still buy on credit: \`credit_limit\` minus \`balance\`. Generated by the database, never written. Null where no limit is set.`, parseInteger)
+  .option(`--credit-limit <credit-limit>`, `Filter to rows whose \`credit_limit\` is exactly this value. Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when \`credit_limit_mode\` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling.`, parseNumber)
+  .option(`--balance <balance>`, `Filter to rows whose \`balance\` is exactly this value. What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as \`source_synced_at\` says and the tenant's \`credit_check_max_age_hours\` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance.`, parseNumber)
+  .option(`--balance-due <balance-due>`, `Filter to rows whose \`balance_due\` is exactly this value. How much of \`balance\` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer.`, parseNumber)
+  .option(`--credit-available <credit-available>`, `Filter to rows whose \`credit_available\` is exactly this value. What the company may still buy on credit: \`credit_limit\` minus \`balance\`. Generated by the database, never written. Null where no limit is set.`, parseNumber)
   .option(`--credit-utilisation <credit-utilisation>`, `Filter to rows whose \`credit_utilisation\` is exactly this value. How much of the credit limit the open balance uses, in whole percent. Generated by the database, never written. Null where no limit is set.`, parseInteger)
   .option(`--price-list <price-list>`, `Filter to rows whose \`price_list\` is exactly this value. Code of the price list this company buys on — plain text pointing into the prices app. ADR-0055 forbids the cross-app foreign key, so nothing here checks it: a code that names no list simply prices nothing. \`standard\` is the list the prices app seeds on install.`)
   .option(`--shipping-advice <shipping-advice>`, `Filter by whether a part delivery is accepted. \`complete\` is the set of companies whose orders may not be split, which is what a warehouse wanting to know its constrained customers asks for.`)
@@ -1651,7 +1795,7 @@ customersOrganizations
   .option(`--parent-organization-id <parent-organization-id>`, `Filter to rows whose \`parent_organization_id\` is exactly this value. The head office of a group, when this company is one of its subsidiaries. A reference inside this app; deleting the head office sets it null.`)
   .option(`--city <city>`, `Filter to rows whose \`city\` is exactly this value. The city the company is listed under: its default billing address's, else any default address's, else its first address's. Derived and never written. Null without an address.`)
   .option(`--account-manager-name <account-manager-name>`, `Filter to rows whose \`account_manager_name\` is exactly this value. The name of the company's responsible sales rep, as the sales-reps app has it. A copy, refreshed when POST …/set-account-manager names one and by POST /customers/derived/refresh; null while nobody is responsible or the copy was never made.`)
-  .option(`--revenue-365d <revenue-365d>`, `Filter to rows whose \`revenue_365d\` is exactly this value. Revenue of the last 365 days, copied from the metrics projection so the company list can show it. Never written; as fresh as the projection.`, parseInteger)
+  .option(`--revenue-365d <revenue-365d>`, `Filter to rows whose \`revenue_365d\` is exactly this value. Revenue of the last 365 days, copied from the metrics projection so the company list can show it. Never written; as fresh as the projection.`, parseNumber)
   .option(`--last-order-at <last-order-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the company last ordered, copied from the metrics projection. Never written; null when it never ordered.`)
   .option(`--external-team-id <external-team-id>`, `Find the organization behind a platform team id. The reverse of the mirror, and the way an auth-side id becomes a customer record.`)
   .option(`--external-id <external-id>`, `Filter to rows whose \`external_id\` is exactly this value. The key this company has in the system that OWNS it — the ERP's own key for the customer, not the number a human quotes (that is \`customer_number\`). Often a GUID; it is stored verbatim, whatever shape the source uses. Unique per tenant where set, so an import upserts on it instead of matching on a name. Null for a company the shop itself created.`)
@@ -1677,170 +1821,179 @@ customersOrganizations
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, name, vatId, branche, customerNumber, claimedCustomerNumber, status, blockReason, blockNote, blockedAt, blockedBy, lifecycleStage, paymentTerms, creditLimitMode, creditLimit, balance, balanceDue, creditAvailable, creditUtilisation, priceList, shippingAdvice, locationCode, deliveryBlock, deliveryBlockReason, deliveryBlockedAt, deliveryBlockedBy, primaryContactId, parentOrganizationId, city, accountManagerName, revenue365d, lastOrderAt, externalTeamId, externalId, sourceSyncedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, createdAt, updatedAt, trashed, limit, offset, order, filter } = await promptForMissing(
+        const { id, name, vatId, branche, customerGroup, legalForm, customerNumber, claimedCustomerNumber, status, blockReason, blockNote, blockedAt, blockedBy, lifecycleStage, paymentTerms, creditLimitMode, creditLimit, balance, balanceDue, creditAvailable, creditUtilisation, priceList, shippingAdvice, locationCode, deliveryBlock, deliveryBlockReason, deliveryBlockedAt, deliveryBlockedBy, primaryContactId, parentOrganizationId, city, accountManagerName, revenue365d, lastOrderAt, externalTeamId, externalId, sourceSyncedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, createdAt, updatedAt, trashed, limit, offset, order, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/customers\/organizations";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (vatId !== undefined) {
-          _payload[`vat_id`] = vatId;
+          appendQuery(_query, "vat_id", vatId, "form", true, false);
         }
         if (branche !== undefined) {
-          _payload[`branche`] = branche;
+          appendQuery(_query, "branche", branche, "form", true, false);
+        }
+        if (customerGroup !== undefined) {
+          appendQuery(_query, "customer_group", customerGroup, "form", true, false);
+        }
+        if (legalForm !== undefined) {
+          appendQuery(_query, "legal_form", legalForm, "form", true, false);
         }
         if (customerNumber !== undefined) {
-          _payload[`customer_number`] = customerNumber;
+          appendQuery(_query, "customer_number", customerNumber, "form", true, false);
         }
         if (claimedCustomerNumber !== undefined) {
-          _payload[`claimed_customer_number`] = claimedCustomerNumber;
+          appendQuery(_query, "claimed_customer_number", claimedCustomerNumber, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (blockReason !== undefined) {
-          _payload[`block_reason`] = blockReason;
+          appendQuery(_query, "block_reason", blockReason, "form", true, false);
         }
         if (blockNote !== undefined) {
-          _payload[`block_note`] = blockNote;
+          appendQuery(_query, "block_note", blockNote, "form", true, false);
         }
         if (blockedAt !== undefined) {
-          _payload[`blocked_at`] = blockedAt;
+          appendQuery(_query, "blocked_at", blockedAt, "form", true, false);
         }
         if (blockedBy !== undefined) {
-          _payload[`blocked_by`] = blockedBy;
+          appendQuery(_query, "blocked_by", blockedBy, "form", true, false);
         }
         if (lifecycleStage !== undefined) {
-          _payload[`lifecycle_stage`] = lifecycleStage;
+          appendQuery(_query, "lifecycle_stage", lifecycleStage, "form", true, false);
         }
         if (paymentTerms !== undefined) {
-          _payload[`payment_terms`] = paymentTerms;
+          appendQuery(_query, "payment_terms", paymentTerms, "form", true, false);
         }
         if (creditLimitMode !== undefined) {
-          _payload[`credit_limit_mode`] = creditLimitMode;
+          appendQuery(_query, "credit_limit_mode", creditLimitMode, "form", true, false);
         }
         if (creditLimit !== undefined) {
-          _payload[`credit_limit`] = creditLimit;
+          appendQuery(_query, "credit_limit", creditLimit, "form", true, false);
         }
         if (balance !== undefined) {
-          _payload[`balance`] = balance;
+          appendQuery(_query, "balance", balance, "form", true, false);
         }
         if (balanceDue !== undefined) {
-          _payload[`balance_due`] = balanceDue;
+          appendQuery(_query, "balance_due", balanceDue, "form", true, false);
         }
         if (creditAvailable !== undefined) {
-          _payload[`credit_available`] = creditAvailable;
+          appendQuery(_query, "credit_available", creditAvailable, "form", true, false);
         }
         if (creditUtilisation !== undefined) {
-          _payload[`credit_utilisation`] = creditUtilisation;
+          appendQuery(_query, "credit_utilisation", creditUtilisation, "form", true, false);
         }
         if (priceList !== undefined) {
-          _payload[`price_list`] = priceList;
+          appendQuery(_query, "price_list", priceList, "form", true, false);
         }
         if (shippingAdvice !== undefined) {
-          _payload[`shipping_advice`] = shippingAdvice;
+          appendQuery(_query, "shipping_advice", shippingAdvice, "form", true, false);
         }
         if (locationCode !== undefined) {
-          _payload[`location_code`] = locationCode;
+          appendQuery(_query, "location_code", locationCode, "form", true, false);
         }
         if (deliveryBlock !== undefined) {
-          _payload[`delivery_block`] = deliveryBlock;
+          appendQuery(_query, "delivery_block", deliveryBlock, "form", true, false);
         }
         if (deliveryBlockReason !== undefined) {
-          _payload[`delivery_block_reason`] = deliveryBlockReason;
+          appendQuery(_query, "delivery_block_reason", deliveryBlockReason, "form", true, false);
         }
         if (deliveryBlockedAt !== undefined) {
-          _payload[`delivery_blocked_at`] = deliveryBlockedAt;
+          appendQuery(_query, "delivery_blocked_at", deliveryBlockedAt, "form", true, false);
         }
         if (deliveryBlockedBy !== undefined) {
-          _payload[`delivery_blocked_by`] = deliveryBlockedBy;
+          appendQuery(_query, "delivery_blocked_by", deliveryBlockedBy, "form", true, false);
         }
         if (primaryContactId !== undefined) {
-          _payload[`primary_contact_id`] = primaryContactId;
+          appendQuery(_query, "primary_contact_id", primaryContactId, "form", true, false);
         }
         if (parentOrganizationId !== undefined) {
-          _payload[`parent_organization_id`] = parentOrganizationId;
+          appendQuery(_query, "parent_organization_id", parentOrganizationId, "form", true, false);
         }
         if (city !== undefined) {
-          _payload[`city`] = city;
+          appendQuery(_query, "city", city, "form", true, false);
         }
         if (accountManagerName !== undefined) {
-          _payload[`account_manager_name`] = accountManagerName;
+          appendQuery(_query, "account_manager_name", accountManagerName, "form", true, false);
         }
         if (revenue365d !== undefined) {
-          _payload[`revenue_365d`] = revenue365d;
+          appendQuery(_query, "revenue_365d", revenue365d, "form", true, false);
         }
         if (lastOrderAt !== undefined) {
-          _payload[`last_order_at`] = lastOrderAt;
+          appendQuery(_query, "last_order_at", lastOrderAt, "form", true, false);
         }
         if (externalTeamId !== undefined) {
-          _payload[`external_team_id`] = externalTeamId;
+          appendQuery(_query, "external_team_id", externalTeamId, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          appendQuery(_query, "deleted_at", deletedAt, "form", true, false);
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          appendQuery(_query, "deleted_by", deletedBy, "form", true, false);
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          appendQuery(_query, "deleted_by_id", deletedById, "form", true, false);
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          appendQuery(_query, "trash_batch", trashBatch, "form", true, false);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          appendQuery(_query, "purge_at", purgeAt, "form", true, false);
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1849,7 +2002,7 @@ customersOrganizations
 registerPromptSpecs(customersOrganizations.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "Legal or trading name of the COMPANY — never a person. Mirrored to the platform team, so a rename here is a rename in storefront auth too.", type: "string", required: true },
-  { key: "allowedPaymentMethods", option: "--allowed-payment-methods [allowed-payment-methods...]", name: "allowed_payment_methods", description: "The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's `erp_leading_groups` holds `payment_methods`, only an import or an integration may change it (403 `field_erp_owned` for anybody else). Duplicates are removed. A string is read as codes separated by commas (`\"novalnet,invoice\"`), so an import column can set it. An entry that is not a string, or is blank, is a 400 `invalid_payment_methods`; `[]` and null both mean every method and read back as null.", type: "array", required: false },
+  { key: "allowedPaymentMethods", option: "--allowed-payment-methods <allowed-payment-methods>", name: "allowed_payment_methods", description: "The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's `erp_leading_groups` holds `payment_methods`, only an import or an integration may change it (403 `field_erp_owned` for anybody else). Duplicates are removed. A string is read as codes separated by commas (`\"novalnet,invoice\"`), so an import column can set it. An entry that is not a string, or is blank, is a 400 `invalid_payment_methods`; `[]` and null both mean every method and read back as null.", type: "object", required: false },
   { key: "balance", option: "--balance <balance>", name: "balance", description: "What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as `source_synced_at` says and the tenant's `credit_check_max_age_hours` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance. Written by whatever imports the accounting figures. Send `source_synced_at` with it — a balance whose age nobody knows cannot be used for a credit decision at all.", type: "number", required: false },
   { key: "balanceDue", option: "--balance-due <balance-due>", name: "balance_due", description: "How much of `balance` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer. Written by the same import, and null rather than 0 where the source reported nothing.", type: "number", required: false },
   { key: "branche", option: "--branche <branche>", name: "branche", description: "Industry / line of business, in the merchant's own words. Free text: no NACE code, no WZ number, no list to pick from — whatever somebody typed on the company. Segment rules read it, and both `?branche=` and an `eq` condition match it EXACTLY and case-sensitively, so 'Maschinenbau' and 'maschinenbau' are two different industries. Indexed, so it stays cheap to filter on.", type: "string", required: false },
@@ -1857,8 +2010,10 @@ const createSpecs: PromptSpec[] = [
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "When this company record was created in this app. Not when the customer relationship began — an ERP import creates decade-old customers today. Accepted on create only from a call naming no acting contact — an operator, an import, an ERP carrying a record over with its original date. A buyer sending it, or any update changing it, is a 400 `server_owned_field`.", type: "string", required: false },
   { key: "creditLimit", option: "--credit-limit <credit-limit>", name: "credit_limit", description: "Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when `credit_limit_mode` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling. Required with `credit_limit_mode` 'limited' and refused with any other mode (400 `limited_mode_requires_limit` / `limit_requires_limited_mode`).", type: "number", required: false },
   { key: "creditLimitMode", option: "--credit-limit-mode <credit-limit-mode>", name: "credit_limit_mode", description: "Whether this company buys on credit, and how far: 'unset' (nobody decided — whoever checks credit applies its own fallback), 'limited' (open receivables up to `credit_limit`) or 'unlimited' (no ceiling, by decision). The mode is the decision; the amount exists only for 'limited'. A create naming neither this nor `credit_limit` inherits the market's `default_credit_limit_mode` (and, for 'limited', `default_credit_limit`). Leaving 'limited' without sending `credit_limit` clears the amount.", type: "string", required: false, enum: ["unset","limited","unlimited"] },
+  { key: "customerGroup", option: "--customer-group <customer-group>", name: "customer_group", description: "What kind of business the company is, as the merchant sorts its customers: a code of the tenant's customer groups (GET /customers/customer-groups, or the vocabulary `customer-groups`), or null. Seeded with nothing, so null until the merchant fills the list. A registration may pick one; after that only the merchant moves a company to another group — a buyer's edit of it is a 403 `field_merchant_owned`. A code the list does not hold is a 400; a retired one is a 409 `value_inactive` unless the company already carries it.", type: "string", required: false },
   { key: "customerNumber", option: "--customer-number <customer-number>", name: "customer_number", description: "The number this company carries in the merchant's own ERP — the key an ERP integration joins on, and what a service desk asks for on the phone. Free text with NO enforced format (a letter prefix and a running number is the common shape, but plain digits are just as valid), unique per tenant while it is set, and one of the fields duplicate detection can be pointed at. The real values come out of the merchant's ERP; nothing published here can name one that exists. A second company with the same number is a 409.", type: "string", required: false },
   { key: "deliveryBlock", option: "--delivery-block <delivery-block>", name: "delivery_block", description: "True stops SHIPMENTS to this company while leaving login and ordering alone — the \"they may order, we are just not sending anything until this is settled\" state. Separate from `status` on purpose: blocking the login to stop a delivery locks out the people who could settle it. Default false.", type: "boolean", required: false },
+  { key: "legalForm", option: "--legal-form <legal-form>", name: "legal_form", description: "The company's legal form: a code of the tenant's legal forms (GET /customers/legal-forms, or the vocabulary `legal-forms`), or null. Seeded with nothing. A registration may pick one, and the company's own people may change it. A code the list does not hold is a 400; a retired one is a 409 `value_inactive` unless the company already carries it.", type: "string", required: false },
   { key: "lifecycleStage", option: "--lifecycle-stage <lifecycle-stage>", name: "lifecycle_stage", description: "Where the company stands in the SALES PIPELINE, and a deliberately separate axis from `status`: a prospect that may log in and a customer that may not are both ordinary states, and one column cannot say that. One of the tenant's own stages (GET /customers/lifecycle-stages) — a fresh install starts with lead, prospect, customer, churned, and the merchant may add their own. Nothing moves it automatically; a stage changes when a person or an integration says so. A create without it gets the stage flagged as default; a value the tenant does not keep is a 400.", type: "string", required: false },
   { key: "locationCode", option: "--location-code <location-code>", name: "location_code", description: "Code of the warehouse this company's availability is computed against — plain text naming `locations.code` in the inventories app. A CODE and not a foreign key: ADR-0055 forbids the cross-app one, and nothing here checks it, so a code that names no location simply computes availability against the default. It belongs on the customer rather than in inventories because inventories models what is IN a warehouse and not which customer buys out of which — a company served from the northern depot is a fact about the company. Null means no warehouse was agreed. Not validated against the inventories app — ADR-0055 forbids the cross-app read, so a code that names no location is stored and computes availability against the default.", type: "string", required: false },
   { key: "paymentTerms", option: "--payment-terms <payment-terms>", name: "payment_terms", description: "When this company has to pay — one of the tenant's own terms (GET /customers/payment-terms, seeded with prepayment, direct_debit, net_7/14/30/60/90). Null means nothing was agreed and the order flow falls back to the market's `default_payment_terms`. This is a commercial term, not a payment method: HOW they pay is the payments app's business. A create without it inherits the market's `default_payment_terms`; a value the tenant does not keep is a 400.", type: "string", required: false },
@@ -1867,19 +2022,21 @@ const createSpecs: PromptSpec[] = [
   { key: "shippingAdvice", option: "--shipping-advice <shipping-advice>", name: "shipping_advice", description: "Whether this company accepts a PART delivery: 'partial' ships what is available and lets the rest follow, 'complete' holds the whole order until every line can go at once. It decides whether a basket may offer a part quantity in the first place, so a checkout that ignores it promises a delivery date the warehouse cannot keep. Null means nothing was agreed and the store's own default applies. Only these two values — it is an ERP's own delivery flag, and there is no third way to ship an order. Null leaves it unagreed.", type: "string", required: false, enum: ["complete","partial"] },
   { key: "status", option: "--status <status>", name: "status", description: "ACCESS, not pipeline: 'blocked' stops this company's people from logging in and is where a rejected registration parks the company it founded. 'active' is the default. For how far along a company is, read `lifecycle_stage` — reading this one for that is how a won deal gets locked out. Default 'active'.", type: "string", required: false, enum: ["active","blocked"] },
   { key: "vatId", option: "--vat-id <vat-id>", name: "vat_id", description: "VAT identification number (USt-IdNr. in Germany) — the closest thing a B2B buyer has to a legal identity. Validated against the EU VIES service when the tenant's `organization_vat_id_required` setting is on, and stored verbatim otherwise, including for buyers outside the EU.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`create`)
-  .description(`An organization is a buying COMPANY — the unit a contract, a credit limit, a price list and a payment term belong to, and the unit an order is placed on behalf of. It is not a household and not a person: the people are \`contacts\`, and a company with no contacts yet is a perfectly normal row. Every organization is mirrored into platform auth as a team, so a name written here is the name storefront authentication shows. Registers a company as a customer. It is mirrored into platform auth as a team in the same call, so a failure of the identity service fails the create rather than leaving half a company behind. \`payment_terms\` and \`lifecycle_stage\` name values from this tenant's own sets, and a newly founded company inherits the tenant's \`default_payment_terms\` / \`default_credit_limit\` where the merchant set them. \`name\` is the only field a create cannot omit; everything else is optional or defaulted by the database. Two rows of this tenant may not share \`customer_number\` (while customer_number IS NOT NULL), \`external_team_id\` (while external_team_id IS NOT NULL) or \`external_id\` (while external_id IS NOT NULL).`)
+  .description(`An organization is a buying COMPANY — the unit a contract, a credit limit, a price list and a payment term belong to, and the unit an order is placed on behalf of. It is not a household and not a person: the people are \`contacts\`, and a company with no contacts yet is a perfectly normal row. Every organization is mirrored into platform auth as a team, so a name written here is the name storefront authentication shows. Registers a company as a customer. It is mirrored into platform auth as a team in the same call, so a failure of the identity service fails the create rather than leaving half a company behind. \`payment_terms\` and \`lifecycle_stage\` name values from this tenant's own sets, and a newly founded company inherits the tenant's \`default_payment_terms\` / \`default_credit_limit\` where the merchant set them. \`name\` is the only field a create cannot omit; everything else is optional or defaulted by the database. Two rows of this tenant may not share \`customer_number\` (while customer_number IS NOT NULL), \`external_team_id\` (while external_team_id IS NOT NULL) or \`external_id\` (while external_id IS NOT NULL). A SALES USER needs \`revenexx.customers.organizations.create\` and may send only \`name\`, \`legal_form\`, \`customer_group\`, \`vat_id\`, \`branche\` and \`lifecycle_stage\`. The company gets the tenant's commercial defaults as any other, and is assigned to the sales user as primary in the sales-reps app, with \`account_manager_name\` set; the answer adds \`account_manager_code\`, and leaves out the credit fields without \`revenexx.customers.credit.read\`. Where the assignment cannot be made nothing is created.`)
   .option(`--name <name>`, `Legal or trading name of the COMPANY — never a person. Mirrored to the platform team, so a rename here is a rename in storefront auth too.`)
-  .option(`--allowed-payment-methods [allowed-payment-methods...]`, `The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's \`erp_leading_groups\` holds \`payment_methods\`, only an import or an integration may change it (403 \`field_erp_owned\` for anybody else). Duplicates are removed. A string is read as codes separated by commas (\`"novalnet,invoice"\`), so an import column can set it. An entry that is not a string, or is blank, is a 400 \`invalid_payment_methods\`; \`[]\` and null both mean every method and read back as null.`)
-  .option(`--balance <balance>`, `What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as \`source_synced_at\` says and the tenant's \`credit_check_max_age_hours\` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance. Written by whatever imports the accounting figures. Send \`source_synced_at\` with it — a balance whose age nobody knows cannot be used for a credit decision at all.`, parseInteger)
-  .option(`--balance-due <balance-due>`, `How much of \`balance\` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer. Written by the same import, and null rather than 0 where the source reported nothing.`, parseInteger)
+  .option(`--allowed-payment-methods <allowed-payment-methods>`, `The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's \`erp_leading_groups\` holds \`payment_methods\`, only an import or an integration may change it (403 \`field_erp_owned\` for anybody else). Duplicates are removed. A string is read as codes separated by commas (\`"novalnet,invoice"\`), so an import column can set it. An entry that is not a string, or is blank, is a 400 \`invalid_payment_methods\`; \`[]\` and null both mean every method and read back as null.`)
+  .option(`--balance <balance>`, `What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as \`source_synced_at\` says and the tenant's \`credit_check_max_age_hours\` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance. Written by whatever imports the accounting figures. Send \`source_synced_at\` with it — a balance whose age nobody knows cannot be used for a credit decision at all.`, parseNumber)
+  .option(`--balance-due <balance-due>`, `How much of \`balance\` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer. Written by the same import, and null rather than 0 where the source reported nothing.`, parseNumber)
   .option(`--branche <branche>`, `Industry / line of business, in the merchant's own words. Free text: no NACE code, no WZ number, no list to pick from — whatever somebody typed on the company. Segment rules read it, and both \`?branche=\` and an \`eq\` condition match it EXACTLY and case-sensitively, so 'Maschinenbau' and 'maschinenbau' are two different industries. Indexed, so it stays cheap to filter on.`)
   .option(`--claimed-customer-number <claimed-customer-number>`, `The customer number the buyer SAID they already have when they registered and founded this company — a claim for the merchant to check, never a link. Written where the market's \`registration_customer_number_target\` is \`claimed\` (the default), and where it is \`customer_number\` but another company already holds the number. It is not \`customer_number\`: it is not unique, not a sign-in identifier and not what an ERP joins on, so a registration naming a number that exists neither learns so nor lands on that customer. Once the merchant has checked it, they set \`customer_number\` themselves. Null when the buyer named none, and for every company not founded by a registration.`)
   .option(`--created-at <created-at>`, `When this company record was created in this app. Not when the customer relationship began — an ERP import creates decade-old customers today. Accepted on create only from a call naming no acting contact — an operator, an import, an ERP carrying a record over with its original date. A buyer sending it, or any update changing it, is a 400 \`server_owned_field\`.`)
-  .option(`--credit-limit <credit-limit>`, `Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when \`credit_limit_mode\` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling. Required with \`credit_limit_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseInteger)
+  .option(`--credit-limit <credit-limit>`, `Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when \`credit_limit_mode\` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling. Required with \`credit_limit_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseNumber)
   .option(`--credit-limit-mode <credit-limit-mode>`, `Whether this company buys on credit, and how far: 'unset' (nobody decided — whoever checks credit applies its own fallback), 'limited' (open receivables up to \`credit_limit\`) or 'unlimited' (no ceiling, by decision). The mode is the decision; the amount exists only for 'limited'. A create naming neither this nor \`credit_limit\` inherits the market's \`default_credit_limit_mode\` (and, for 'limited', \`default_credit_limit\`). Leaving 'limited' without sending \`credit_limit\` clears the amount.`)
+  .option(`--customer-group <customer-group>`, `What kind of business the company is, as the merchant sorts its customers: a code of the tenant's customer groups (GET /customers/customer-groups, or the vocabulary \`customer-groups\`), or null. Seeded with nothing, so null until the merchant fills the list. A registration may pick one; after that only the merchant moves a company to another group — a buyer's edit of it is a 403 \`field_merchant_owned\`. A code the list does not hold is a 400; a retired one is a 409 \`value_inactive\` unless the company already carries it.`)
   .option(`--customer-number <customer-number>`, `The number this company carries in the merchant's own ERP — the key an ERP integration joins on, and what a service desk asks for on the phone. Free text with NO enforced format (a letter prefix and a running number is the common shape, but plain digits are just as valid), unique per tenant while it is set, and one of the fields duplicate detection can be pointed at. The real values come out of the merchant's ERP; nothing published here can name one that exists. A second company with the same number is a 409.`)
   .option(
     `--delivery-block [value]`,
@@ -1887,6 +2044,7 @@ customersOrganizations
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--legal-form <legal-form>`, `The company's legal form: a code of the tenant's legal forms (GET /customers/legal-forms, or the vocabulary \`legal-forms\`), or null. Seeded with nothing. A registration may pick one, and the company's own people may change it. A code the list does not hold is a 400; a retired one is a 409 \`value_inactive\` unless the company already carries it.`)
   .option(`--lifecycle-stage <lifecycle-stage>`, `Where the company stands in the SALES PIPELINE, and a deliberately separate axis from \`status\`: a prospect that may log in and a customer that may not are both ordinary states, and one column cannot say that. One of the tenant's own stages (GET /customers/lifecycle-stages) — a fresh install starts with lead, prospect, customer, churned, and the merchant may add their own. Nothing moves it automatically; a stage changes when a person or an integration says so. A create without it gets the stage flagged as default; a value the tenant does not keep is a 400.`)
   .option(`--location-code <location-code>`, `Code of the warehouse this company's availability is computed against — plain text naming \`locations.code\` in the inventories app. A CODE and not a foreign key: ADR-0055 forbids the cross-app one, and nothing here checks it, so a code that names no location simply computes availability against the default. It belongs on the customer rather than in inventories because inventories models what is IN a warehouse and not which customer buys out of which — a company served from the northern depot is a fact about the company. Null means no warehouse was agreed. Not validated against the inventories app — ADR-0055 forbids the cross-app read, so a code that names no location is stored and computes availability against the default.`)
   .option(`--payment-terms <payment-terms>`, `When this company has to pay — one of the tenant's own terms (GET /customers/payment-terms, seeded with prepayment, direct_debit, net_7/14/30/60/90). Null means nothing was agreed and the order flow falls back to the market's \`default_payment_terms\`. This is a commercial term, not a payment method: HOW they pay is the payments app's business. A create without it inherits the market's \`default_payment_terms\`; a value the tenant does not keep is a 400.`)
@@ -1895,16 +2053,22 @@ customersOrganizations
   .option(`--shipping-advice <shipping-advice>`, `Whether this company accepts a PART delivery: 'partial' ships what is available and lets the rest follow, 'complete' holds the whole order until every line can go at once. It decides whether a basket may offer a part quantity in the first place, so a checkout that ignores it promises a delivery date the warehouse cannot keep. Null means nothing was agreed and the store's own default applies. Only these two values — it is an ERP's own delivery flag, and there is no third way to ship an order. Null leaves it unagreed.`)
   .option(`--status <status>`, `ACCESS, not pipeline: 'blocked' stops this company's people from logging in and is where a rejected registration parks the company it founded. 'active' is the default. For how far along a company is, read \`lifecycle_stage\` — reading this one for that is how a won deal gets locked out. Default 'active'.`)
   .option(`--vat-id <vat-id>`, `VAT identification number (USt-IdNr. in Germany) — the closest thing a B2B buyer has to a legal identity. Validated against the EU VIES service when the tenant's \`organization_vat_id_required\` setting is on, and stored verbatim otherwise, including for buyers outside the EU.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, allowedPaymentMethods, balance, balanceDue, branche, claimedCustomerNumber, createdAt, creditLimit, creditLimitMode, customerNumber, deliveryBlock, lifecycleStage, locationCode, paymentTerms, priceList, settings, shippingAdvice, status, vatId } = await promptForMissing(
+        const { name, allowedPaymentMethods, balance, balanceDue, branche, claimedCustomerNumber, createdAt, creditLimit, creditLimitMode, customerGroup, customerNumber, deliveryBlock, legalForm, lifecycleStage, locationCode, paymentTerms, priceList, settings, shippingAdvice, status, vatId, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations`;
+        const _apiPath = "\/customers\/organizations";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1914,70 +2078,82 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (allowedPaymentMethods !== undefined) {
-          _payload[`allowed_payment_methods`] = allowedPaymentMethods;
+          _payload["allowed_payment_methods"] = resolveLooseParam(allowedPaymentMethods);
         }
         if (balance !== undefined) {
-          _payload[`balance`] = balance;
+          _payload["balance"] = balance;
         }
         if (balanceDue !== undefined) {
-          _payload[`balance_due`] = balanceDue;
+          _payload["balance_due"] = balanceDue;
         }
         if (branche !== undefined) {
-          _payload[`branche`] = branche;
+          _payload["branche"] = branche;
         }
         if (claimedCustomerNumber !== undefined) {
-          _payload[`claimed_customer_number`] = claimedCustomerNumber;
+          _payload["claimed_customer_number"] = claimedCustomerNumber;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (creditLimit !== undefined) {
-          _payload[`credit_limit`] = creditLimit;
+          _payload["credit_limit"] = creditLimit;
         }
         if (creditLimitMode !== undefined) {
-          _payload[`credit_limit_mode`] = creditLimitMode;
+          _payload["credit_limit_mode"] = creditLimitMode;
+        }
+        if (customerGroup !== undefined) {
+          _payload["customer_group"] = customerGroup;
         }
         if (customerNumber !== undefined) {
-          _payload[`customer_number`] = customerNumber;
+          _payload["customer_number"] = customerNumber;
         }
         if (deliveryBlock !== undefined) {
-          _payload[`delivery_block`] = deliveryBlock;
+          _payload["delivery_block"] = deliveryBlock;
+        }
+        if (legalForm !== undefined) {
+          _payload["legal_form"] = legalForm;
         }
         if (lifecycleStage !== undefined) {
-          _payload[`lifecycle_stage`] = lifecycleStage;
+          _payload["lifecycle_stage"] = lifecycleStage;
         }
         if (locationCode !== undefined) {
-          _payload[`location_code`] = locationCode;
+          _payload["location_code"] = locationCode;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (paymentTerms !== undefined) {
-          _payload[`payment_terms`] = paymentTerms;
+          _payload["payment_terms"] = paymentTerms;
         }
         if (priceList !== undefined) {
-          _payload[`price_list`] = priceList;
+          _payload["price_list"] = priceList;
         }
         if (settings !== undefined) {
-          _payload[`settings`] = resolveBodyParam(settings);
+          _payload["settings"] = resolveBodyParam(settings);
         }
         if (shippingAdvice !== undefined) {
-          _payload[`shipping_advice`] = shippingAdvice;
+          _payload["shipping_advice"] = shippingAdvice;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (vatId !== undefined) {
-          _payload[`vat_id`] = vatId;
+          _payload["vat_id"] = vatId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1989,6 +2165,8 @@ const onboardSpecs: PromptSpec[] = [
   { key: "accountManager", option: "--account-manager <account-manager>", name: "account_manager", description: "The responsible sales rep's code.", type: "string", required: false },
   { key: "billingCity", option: "--billing-city <billing-city>", name: "billing_city", description: "Billing address: city.", type: "string", required: false },
   { key: "billingCountry", option: "--billing-country <billing-country>", name: "billing_country", description: "Billing address: ISO 3166-1 alpha-2, DE when absent.", type: "string", required: false },
+  { key: "billingEmail", option: "--billing-email <billing-email>", name: "billing_email", description: "The company's email, kept on the billing address. Needs the billing address.", type: "string", required: false },
+  { key: "billingPhone", option: "--billing-phone <billing-phone>", name: "billing_phone", description: "The company's phone, kept on the billing address. Needs the billing address.", type: "string", required: false },
   { key: "billingStreet", option: "--billing-street <billing-street>", name: "billing_street", description: "Billing address: street and number.", type: "string", required: false },
   { key: "billingZip", option: "--billing-zip <billing-zip>", name: "billing_zip", description: "Billing address: postal code.", type: "string", required: false },
   { key: "branche", option: "--branche <branche>", name: "branche", description: "The industry.", type: "string", required: false },
@@ -1996,22 +2174,35 @@ const onboardSpecs: PromptSpec[] = [
   { key: "contactFirstName", option: "--contact-first-name <contact-first-name>", name: "contact_first_name", description: "Main contact: first name.", type: "string", required: false },
   { key: "contactJobTitle", option: "--contact-job-title <contact-job-title>", name: "contact_job_title", description: "Main contact: job title.", type: "string", required: false },
   { key: "contactLastName", option: "--contact-last-name <contact-last-name>", name: "contact_last_name", description: "Main contact: last name.", type: "string", required: false },
+  { key: "contactLeadSource", option: "--contact-lead-source <contact-lead-source>", name: "contact_lead_source", description: "Main contact: where the lead came from, one of the lead sources.", type: "string", required: false },
+  { key: "contactLifecycleStage", option: "--contact-lifecycle-stage <contact-lifecycle-stage>", name: "contact_lifecycle_stage", description: "Main contact: the person's own stage, a code of the contact lifecycle stages (`lead` for a lead).", type: "string", required: false },
   { key: "contactPhone", option: "--contact-phone <contact-phone>", name: "contact_phone", description: "Main contact: phone.", type: "string", required: false },
   { key: "contactRole", option: "--contact-role <contact-role>", name: "contact_role", description: "Main contact: role key; the tenant's default when absent.", type: "string", required: false },
+  { key: "contactSalutation", option: "--contact-salutation <contact-salutation>", name: "contact_salutation", description: "Main contact: salutation.", type: "string", required: false },
+  { key: "customerGroup", option: "--customer-group <customer-group>", name: "customer_group", description: "A customer group code (GET /customers/customer-groups), or nothing.", type: "string", required: false },
   { key: "customerNumber", option: "--customer-number <customer-number>", name: "customer_number", description: "The number the customer quotes.", type: "string", required: false },
+  { key: "legalForm", option: "--legal-form <legal-form>", name: "legal_form", description: "A legal form code (GET /customers/legal-forms), or nothing.", type: "string", required: false },
   { key: "lifecycleStage", option: "--lifecycle-stage <lifecycle-stage>", name: "lifecycle_stage", description: "A lifecycle stage code; the tenant's default when absent.", type: "string", required: false },
+  { key: "note", option: "--note <note>", name: "note", description: "A note, filed on the new customer's timeline.", type: "string", required: false },
   { key: "paymentTerms", option: "--payment-terms <payment-terms>", name: "payment_terms", description: "A payment terms code; the tenant's default when absent.", type: "string", required: false },
   { key: "sendInvite", option: "--send-invite <send-invite>", name: "send_invite", description: "Whether the main contact is invited to the shop now. Only `true` invites; absent is false, as in the Cockpit wizard.", type: "boolean", required: false },
+  { key: "shippingCity", option: "--shipping-city <shipping-city>", name: "shipping_city", description: "Delivery address: city.", type: "string", required: false },
+  { key: "shippingCountry", option: "--shipping-country <shipping-country>", name: "shipping_country", description: "Delivery address: ISO 3166-1 alpha-2, DE when absent.", type: "string", required: false },
+  { key: "shippingStreet", option: "--shipping-street <shipping-street>", name: "shipping_street", description: "Delivery address: street and number. Street, postal code and city all three or none (`\"code\": \"shipping_incomplete\"`).", type: "string", required: false },
+  { key: "shippingZip", option: "--shipping-zip <shipping-zip>", name: "shipping_zip", description: "Delivery address: postal code.", type: "string", required: false },
   { key: "url", option: "--url <url>", name: "url", description: "Where the invitation points, as `POST /customers/contacts/{contact_id}/invite` takes it: checked against the tenant's `link_origins`, the first link origin when absent. Only with `send_invite: true`.", type: "string", required: false },
   { key: "vatId", option: "--vat-id <vat-id>", name: "vat_id", description: "The VAT ID.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`onboard`)
-  .description(`Found a business customer the way a merchant thinks of it: the company, its billing address, its main contact — invited to the shop when \`send_invite\` is true — and its responsible sales rep, in one call. The company and the person go through the same checks their plain creates run; a failure after the company exists takes everything this call founded back out. The sales rep is best effort: an unknown code or an unreachable sales-reps app founds the customer without one.`)
+  .description(`Found a business customer the way a merchant thinks of it: the company, its billing address, its main contact — invited to the shop when \`send_invite\` is true — and its responsible sales rep, in one call. The company and the person go through the same checks their plain creates run; a failure after the company exists takes everything this call founded back out. The sales rep is best effort: an unknown code or an unreachable sales-reps app founds the customer without one. A SALES USER needs \`revenexx.customers.organizations.create\`, and \`revenexx.customers.contacts.manage\` when a main contact is sent. They may send the company fields of the plain create, the billing and delivery address, the main contact (no username) and a note: payment terms, price list, credit, the customer number, the account manager, the invitation and every other field are refused. The sales user becomes the primary rep of the company — not best effort: where that cannot be made nothing is founded. A main contact at a stage short of \`customer\` is owned by the sales user. The answer adds \`account_manager_code\`, and leaves out the credit fields without \`revenexx.customers.credit.read\`.`)
   .option(`--name <name>`, `The company name.`)
   .option(`--account-manager <account-manager>`, `The responsible sales rep's code.`)
   .option(`--billing-city <billing-city>`, `Billing address: city.`)
   .option(`--billing-country <billing-country>`, `Billing address: ISO 3166-1 alpha-2, DE when absent.`)
+  .option(`--billing-email <billing-email>`, `The company's email, kept on the billing address. Needs the billing address.`)
+  .option(`--billing-phone <billing-phone>`, `The company's phone, kept on the billing address. Needs the billing address.`)
   .option(`--billing-street <billing-street>`, `Billing address: street and number.`)
   .option(`--billing-zip <billing-zip>`, `Billing address: postal code.`)
   .option(`--branche <branche>`, `The industry.`)
@@ -2019,10 +2210,16 @@ customersOrganizations
   .option(`--contact-first-name <contact-first-name>`, `Main contact: first name.`)
   .option(`--contact-job-title <contact-job-title>`, `Main contact: job title.`)
   .option(`--contact-last-name <contact-last-name>`, `Main contact: last name.`)
+  .option(`--contact-lead-source <contact-lead-source>`, `Main contact: where the lead came from, one of the lead sources.`)
+  .option(`--contact-lifecycle-stage <contact-lifecycle-stage>`, `Main contact: the person's own stage, a code of the contact lifecycle stages (\`lead\` for a lead).`)
   .option(`--contact-phone <contact-phone>`, `Main contact: phone.`)
   .option(`--contact-role <contact-role>`, `Main contact: role key; the tenant's default when absent.`)
+  .option(`--contact-salutation <contact-salutation>`, `Main contact: salutation.`)
+  .option(`--customer-group <customer-group>`, `A customer group code (GET /customers/customer-groups), or nothing.`)
   .option(`--customer-number <customer-number>`, `The number the customer quotes.`)
+  .option(`--legal-form <legal-form>`, `A legal form code (GET /customers/legal-forms), or nothing.`)
   .option(`--lifecycle-stage <lifecycle-stage>`, `A lifecycle stage code; the tenant's default when absent.`)
+  .option(`--note <note>`, `A note, filed on the new customer's timeline.`)
   .option(`--payment-terms <payment-terms>`, `A payment terms code; the tenant's default when absent.`)
   .option(
     `--send-invite [value]`,
@@ -2030,18 +2227,28 @@ customersOrganizations
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--shipping-city <shipping-city>`, `Delivery address: city.`)
+  .option(`--shipping-country <shipping-country>`, `Delivery address: ISO 3166-1 alpha-2, DE when absent.`)
+  .option(`--shipping-street <shipping-street>`, `Delivery address: street and number. Street, postal code and city all three or none (\`"code": "shipping_incomplete"\`).`)
+  .option(`--shipping-zip <shipping-zip>`, `Delivery address: postal code.`)
   .option(`--url <url>`, `Where the invitation points, as \`POST /customers/contacts/{contact_id}/invite\` takes it: checked against the tenant's \`link_origins\`, the first link origin when absent. Only with \`send_invite: true\`.`)
   .option(`--vat-id <vat-id>`, `The VAT ID.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, accountManager, billingCity, billingCountry, billingStreet, billingZip, branche, contactEmail, contactFirstName, contactJobTitle, contactLastName, contactPhone, contactRole, customerNumber, lifecycleStage, paymentTerms, sendInvite, url, vatId } = await promptForMissing(
+        const { name, accountManager, billingCity, billingCountry, billingEmail, billingPhone, billingStreet, billingZip, branche, contactEmail, contactFirstName, contactJobTitle, contactLastName, contactLeadSource, contactLifecycleStage, contactPhone, contactRole, contactSalutation, customerGroup, customerNumber, legalForm, lifecycleStage, note, paymentTerms, sendInvite, shippingCity, shippingCountry, shippingStreet, shippingZip, url, vatId, idempotencyKey } = await promptForMissing(
           _options,
           onboardSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/onboard`;
+        const _apiPath = "\/customers\/organizations\/onboard";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2051,125 +2258,199 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (accountManager !== undefined) {
-          _payload[`account_manager`] = accountManager;
+          _payload["account_manager"] = accountManager;
         }
         if (billingCity !== undefined) {
-          _payload[`billing_city`] = billingCity;
+          _payload["billing_city"] = billingCity;
         }
         if (billingCountry !== undefined) {
-          _payload[`billing_country`] = billingCountry;
+          _payload["billing_country"] = billingCountry;
+        }
+        if (billingEmail !== undefined) {
+          _payload["billing_email"] = billingEmail;
+        }
+        if (billingPhone !== undefined) {
+          _payload["billing_phone"] = billingPhone;
         }
         if (billingStreet !== undefined) {
-          _payload[`billing_street`] = billingStreet;
+          _payload["billing_street"] = billingStreet;
         }
         if (billingZip !== undefined) {
-          _payload[`billing_zip`] = billingZip;
+          _payload["billing_zip"] = billingZip;
         }
         if (branche !== undefined) {
-          _payload[`branche`] = branche;
+          _payload["branche"] = branche;
         }
         if (contactEmail !== undefined) {
-          _payload[`contact_email`] = contactEmail;
+          _payload["contact_email"] = contactEmail;
         }
         if (contactFirstName !== undefined) {
-          _payload[`contact_first_name`] = contactFirstName;
+          _payload["contact_first_name"] = contactFirstName;
         }
         if (contactJobTitle !== undefined) {
-          _payload[`contact_job_title`] = contactJobTitle;
+          _payload["contact_job_title"] = contactJobTitle;
         }
         if (contactLastName !== undefined) {
-          _payload[`contact_last_name`] = contactLastName;
+          _payload["contact_last_name"] = contactLastName;
+        }
+        if (contactLeadSource !== undefined) {
+          _payload["contact_lead_source"] = contactLeadSource;
+        }
+        if (contactLifecycleStage !== undefined) {
+          _payload["contact_lifecycle_stage"] = contactLifecycleStage;
         }
         if (contactPhone !== undefined) {
-          _payload[`contact_phone`] = contactPhone;
+          _payload["contact_phone"] = contactPhone;
         }
         if (contactRole !== undefined) {
-          _payload[`contact_role`] = contactRole;
+          _payload["contact_role"] = contactRole;
+        }
+        if (contactSalutation !== undefined) {
+          _payload["contact_salutation"] = contactSalutation;
+        }
+        if (customerGroup !== undefined) {
+          _payload["customer_group"] = customerGroup;
         }
         if (customerNumber !== undefined) {
-          _payload[`customer_number`] = customerNumber;
+          _payload["customer_number"] = customerNumber;
+        }
+        if (legalForm !== undefined) {
+          _payload["legal_form"] = legalForm;
         }
         if (lifecycleStage !== undefined) {
-          _payload[`lifecycle_stage`] = lifecycleStage;
+          _payload["lifecycle_stage"] = lifecycleStage;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
+        }
+        if (note !== undefined) {
+          _payload["note"] = note;
         }
         if (paymentTerms !== undefined) {
-          _payload[`payment_terms`] = paymentTerms;
+          _payload["payment_terms"] = paymentTerms;
         }
         if (sendInvite !== undefined) {
-          _payload[`send_invite`] = sendInvite;
+          _payload["send_invite"] = sendInvite;
+        }
+        if (shippingCity !== undefined) {
+          _payload["shipping_city"] = shippingCity;
+        }
+        if (shippingCountry !== undefined) {
+          _payload["shipping_country"] = shippingCountry;
+        }
+        if (shippingStreet !== undefined) {
+          _payload["shipping_street"] = shippingStreet;
+        }
+        if (shippingZip !== undefined) {
+          _payload["shipping_zip"] = shippingZip;
         }
         if (url !== undefined) {
-          _payload[`url`] = url;
+          _payload["url"] = url;
         }
         if (vatId !== undefined) {
-          _payload[`vat_id`] = vatId;
+          _payload["vat_id"] = vatId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(customersOrganizations.commands.at(-1)!, onboardSpecs, { method: "post" });
+const trashEmptySpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 customersOrganizations
   .command(`trash-empty`)
   .description(`Deletes every organization in the trash for good, oldest first and at most fifty per call, each checked on its own exactly like a second DELETE. A organization something still blocks stays in the trash and is listed with the reason; the rest go. POST again while \`more\` is true. An administrator's right, never a buyer's.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          trashEmptySpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/trash/empty`;
+        const _apiPath = "\/customers\/organizations\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(customersOrganizations.commands.at(-1)!, trashEmptySpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The organization to delete.", type: "string", required: true, resource: { listPath: "/customers/organizations", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`delete`)
   .description(`An organization is a buying COMPANY — the unit a contract, a credit limit, a price list and a payment term belong to, and the unit an order is placed on behalf of. It is not a household and not a person: the people are \`contacts\`, and a company with no contacts yet is a perfectly normal row. Every organization is mirrored into platform auth as a team, so a name written here is the name storefront authentication shows. The first DELETE moves the organization to the trash: it keeps everything that points at it, leaves every list, and can no longer sign in or be signed in for. An organization takes its live contacts along as one group: their logins are switched off and their sessions ended, nothing is deleted. A second DELETE on a organization already in the trash deletes it for good, with its platform team and the logins of the contacts that went with it — refused while another app still holds an open order, quote, purchase request or approval, an enabled punchout account, a punchout account naming the person as its fallback contact, a customer price list, an active cost centre or a personal voucher. An app that does not answer blocks too. The daily purge runs the same delete once the tenant's trash retention has run out.`)
   .option(`--id <id>`, `The organization to delete.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`customers-organizations delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2192,16 +2473,19 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2210,15 +2494,17 @@ customersOrganizations
 registerPromptSpecs(customersOrganizations.commands.at(-1)!, getSpecs, { method: "get" });
 const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The organization to update.", type: "string", required: true, resource: { listPath: "/customers/organizations", hasLimit: true } },
-  { key: "allowedPaymentMethods", option: "--allowed-payment-methods [allowed-payment-methods...]", name: "allowed_payment_methods", description: "The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's `erp_leading_groups` holds `payment_methods`, only an import or an integration may change it (403 `field_erp_owned` for anybody else). Duplicates are removed. A string is read as codes separated by commas (`\"novalnet,invoice\"`), so an import column can set it. An entry that is not a string, or is blank, is a 400 `invalid_payment_methods`; `[]` and null both mean every method and read back as null.", type: "array", required: false },
+  { key: "allowedPaymentMethods", option: "--allowed-payment-methods <allowed-payment-methods>", name: "allowed_payment_methods", description: "The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's `erp_leading_groups` holds `payment_methods`, only an import or an integration may change it (403 `field_erp_owned` for anybody else). Duplicates are removed. A string is read as codes separated by commas (`\"novalnet,invoice\"`), so an import column can set it. An entry that is not a string, or is blank, is a 400 `invalid_payment_methods`; `[]` and null both mean every method and read back as null.", type: "object", required: false },
   { key: "balance", option: "--balance <balance>", name: "balance", description: "What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as `source_synced_at` says and the tenant's `credit_check_max_age_hours` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance. Written by whatever imports the accounting figures. Send `source_synced_at` with it — a balance whose age nobody knows cannot be used for a credit decision at all.", type: "number", required: false },
   { key: "balanceDue", option: "--balance-due <balance-due>", name: "balance_due", description: "How much of `balance` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer. Written by the same import, and null rather than 0 where the source reported nothing.", type: "number", required: false },
   { key: "branche", option: "--branche <branche>", name: "branche", description: "Industry / line of business, in the merchant's own words. Free text: no NACE code, no WZ number, no list to pick from — whatever somebody typed on the company. Segment rules read it, and both `?branche=` and an `eq` condition match it EXACTLY and case-sensitively, so 'Maschinenbau' and 'maschinenbau' are two different industries. Indexed, so it stays cheap to filter on.", type: "string", required: false },
   { key: "claimedCustomerNumber", option: "--claimed-customer-number <claimed-customer-number>", name: "claimed_customer_number", description: "The customer number the buyer SAID they already have when they registered and founded this company — a claim for the merchant to check, never a link. Written where the market's `registration_customer_number_target` is `claimed` (the default), and where it is `customer_number` but another company already holds the number. It is not `customer_number`: it is not unique, not a sign-in identifier and not what an ERP joins on, so a registration naming a number that exists neither learns so nor lands on that customer. Once the merchant has checked it, they set `customer_number` themselves. Null when the buyer named none, and for every company not founded by a registration.", type: "string", required: false },
   { key: "creditLimit", option: "--credit-limit <credit-limit>", name: "credit_limit", description: "Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when `credit_limit_mode` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling. Required with `credit_limit_mode` 'limited' and refused with any other mode (400 `limited_mode_requires_limit` / `limit_requires_limited_mode`).", type: "number", required: false },
   { key: "creditLimitMode", option: "--credit-limit-mode <credit-limit-mode>", name: "credit_limit_mode", description: "Whether this company buys on credit, and how far: 'unset' (nobody decided — whoever checks credit applies its own fallback), 'limited' (open receivables up to `credit_limit`) or 'unlimited' (no ceiling, by decision). The mode is the decision; the amount exists only for 'limited'. A create naming neither this nor `credit_limit` inherits the market's `default_credit_limit_mode` (and, for 'limited', `default_credit_limit`). Leaving 'limited' without sending `credit_limit` clears the amount.", type: "string", required: false, enum: ["unset","limited","unlimited"] },
+  { key: "customerGroup", option: "--customer-group <customer-group>", name: "customer_group", description: "What kind of business the company is, as the merchant sorts its customers: a code of the tenant's customer groups (GET /customers/customer-groups, or the vocabulary `customer-groups`), or null. Seeded with nothing, so null until the merchant fills the list. A registration may pick one; after that only the merchant moves a company to another group — a buyer's edit of it is a 403 `field_merchant_owned`. A code the list does not hold is a 400; a retired one is a 409 `value_inactive` unless the company already carries it.", type: "string", required: false },
   { key: "customerNumber", option: "--customer-number <customer-number>", name: "customer_number", description: "The number this company carries in the merchant's own ERP — the key an ERP integration joins on, and what a service desk asks for on the phone. Free text with NO enforced format (a letter prefix and a running number is the common shape, but plain digits are just as valid), unique per tenant while it is set, and one of the fields duplicate detection can be pointed at. The real values come out of the merchant's ERP; nothing published here can name one that exists. A second company with the same number is a 409.", type: "string", required: false },
   { key: "deliveryBlock", option: "--delivery-block <delivery-block>", name: "delivery_block", description: "True stops SHIPMENTS to this company while leaving login and ordering alone — the \"they may order, we are just not sending anything until this is settled\" state. Separate from `status` on purpose: blocking the login to stop a delivery locks out the people who could settle it. Default false.", type: "boolean", required: false },
+  { key: "legalForm", option: "--legal-form <legal-form>", name: "legal_form", description: "The company's legal form: a code of the tenant's legal forms (GET /customers/legal-forms, or the vocabulary `legal-forms`), or null. Seeded with nothing. A registration may pick one, and the company's own people may change it. A code the list does not hold is a 400; a retired one is a 409 `value_inactive` unless the company already carries it.", type: "string", required: false },
   { key: "lifecycleStage", option: "--lifecycle-stage <lifecycle-stage>", name: "lifecycle_stage", description: "Where the company stands in the SALES PIPELINE, and a deliberately separate axis from `status`: a prospect that may log in and a customer that may not are both ordinary states, and one column cannot say that. One of the tenant's own stages (GET /customers/lifecycle-stages) — a fresh install starts with lead, prospect, customer, churned, and the merchant may add their own. Nothing moves it automatically; a stage changes when a person or an integration says so. A create without it gets the stage flagged as default; a value the tenant does not keep is a 400.", type: "string", required: false },
   { key: "locationCode", option: "--location-code <location-code>", name: "location_code", description: "Code of the warehouse this company's availability is computed against — plain text naming `locations.code` in the inventories app. A CODE and not a foreign key: ADR-0055 forbids the cross-app one, and nothing here checks it, so a code that names no location simply computes availability against the default. It belongs on the customer rather than in inventories because inventories models what is IN a warehouse and not which customer buys out of which — a company served from the northern depot is a fact about the company. Null means no warehouse was agreed. Not validated against the inventories app — ADR-0055 forbids the cross-app read, so a code that names no location is stored and computes availability against the default.", type: "string", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "Legal or trading name of the COMPANY — never a person. Mirrored to the platform team, so a rename here is a rename in storefront auth too.", type: "string", required: false },
@@ -2228,18 +2514,20 @@ const updateSpecs: PromptSpec[] = [
   { key: "shippingAdvice", option: "--shipping-advice <shipping-advice>", name: "shipping_advice", description: "Whether this company accepts a PART delivery: 'partial' ships what is available and lets the rest follow, 'complete' holds the whole order until every line can go at once. It decides whether a basket may offer a part quantity in the first place, so a checkout that ignores it promises a delivery date the warehouse cannot keep. Null means nothing was agreed and the store's own default applies. Only these two values — it is an ERP's own delivery flag, and there is no third way to ship an order. Null leaves it unagreed.", type: "string", required: false, enum: ["complete","partial"] },
   { key: "status", option: "--status <status>", name: "status", description: "ACCESS, not pipeline: 'blocked' stops this company's people from logging in and is where a rejected registration parks the company it founded. 'active' is the default. For how far along a company is, read `lifecycle_stage` — reading this one for that is how a won deal gets locked out. Default 'active'.", type: "string", required: false, enum: ["active","blocked"] },
   { key: "vatId", option: "--vat-id <vat-id>", name: "vat_id", description: "VAT identification number (USt-IdNr. in Germany) — the closest thing a B2B buyer has to a legal identity. Validated against the EU VIES service when the tenant's `organization_vat_id_required` setting is on, and stored verbatim otherwise, including for buyers outside the EU.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`update`)
   .description(`An organization is a buying COMPANY — the unit a contract, a credit limit, a price list and a payment term belong to, and the unit an order is placed on behalf of. It is not a household and not a person: the people are \`contacts\`, and a company with no contacts yet is a perfectly normal row. Every organization is mirrored into platform auth as a team, so a name written here is the name storefront authentication shows. A partial update — send only what changes. \`external_team_id\` is mirror-managed and ignored if sent. Blocking a company here is what stops it trading; moving it through the pipeline is \`lifecycle_stage\`, and the two are independent. Two rows of this tenant may not share \`customer_number\` (while customer_number IS NOT NULL), \`external_team_id\` (while external_team_id IS NOT NULL) or \`external_id\` (while external_id IS NOT NULL).`)
   .option(`--id <id>`, `The organization to update.`)
-  .option(`--allowed-payment-methods [allowed-payment-methods...]`, `The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's \`erp_leading_groups\` holds \`payment_methods\`, only an import or an integration may change it (403 \`field_erp_owned\` for anybody else). Duplicates are removed. A string is read as codes separated by commas (\`"novalnet,invoice"\`), so an import column can set it. An entry that is not a string, or is blank, is a 400 \`invalid_payment_methods\`; \`[]\` and null both mean every method and read back as null.`)
-  .option(`--balance <balance>`, `What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as \`source_synced_at\` says and the tenant's \`credit_check_max_age_hours\` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance. Written by whatever imports the accounting figures. Send \`source_synced_at\` with it — a balance whose age nobody knows cannot be used for a credit decision at all.`, parseInteger)
-  .option(`--balance-due <balance-due>`, `How much of \`balance\` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer. Written by the same import, and null rather than 0 where the source reported nothing.`, parseInteger)
+  .option(`--allowed-payment-methods <allowed-payment-methods>`, `The payment methods this company may use, as the payments app's method codes (GET /payments/methods), in the order the merchant set them, each once. Null means EVERY method the shop offers — an empty list is stored as null, because 'no method at all' is not a state a company can be in. The codes are stored as given: whether one names a method the tenant offers, and what it means, is the payments app's to decide at checkout. Merchant-owned: a buyer cannot change it. Where the tenant's \`erp_leading_groups\` holds \`payment_methods\`, only an import or an integration may change it (403 \`field_erp_owned\` for anybody else). Duplicates are removed. A string is read as codes separated by commas (\`"novalnet,invoice"\`), so an import column can set it. An entry that is not a string, or is blank, is a 400 \`invalid_payment_methods\`; \`[]\` and null both mean every method and read back as null.`)
+  .option(`--balance <balance>`, `What this company owes right now, in the market's currency, as its accounting system last reported it — the figure a credit limit is compared against, and the reason the limit could check nothing on its own. A COPY, never a live read: this app asks no accounting system anything, so the number is exactly as old as \`source_synced_at\` says and the tenant's \`credit_check_max_age_hours\` setting says how old is too old. Null means no source has ever reported one, which is NOT a balance of zero — reading it as nothing owed is the mistake this column exists to prevent. A negative figure is a credit balance. Written by whatever imports the accounting figures. Send \`source_synced_at\` with it — a balance whose age nobody knows cannot be used for a credit decision at all.`, parseNumber)
+  .option(`--balance-due <balance-due>`, `How much of \`balance\` is already OVERDUE, in the same currency and from the same report. The difference between warning a customer and blocking one: a company at its limit with nothing overdue is buying normally, and one below its limit with an unpaid invoice from March is not. Null means no source has reported it; zero means nothing is overdue, and the two are not the same answer. Written by the same import, and null rather than 0 where the source reported nothing.`, parseNumber)
   .option(`--branche <branche>`, `Industry / line of business, in the merchant's own words. Free text: no NACE code, no WZ number, no list to pick from — whatever somebody typed on the company. Segment rules read it, and both \`?branche=\` and an \`eq\` condition match it EXACTLY and case-sensitively, so 'Maschinenbau' and 'maschinenbau' are two different industries. Indexed, so it stays cheap to filter on.`)
   .option(`--claimed-customer-number <claimed-customer-number>`, `The customer number the buyer SAID they already have when they registered and founded this company — a claim for the merchant to check, never a link. Written where the market's \`registration_customer_number_target\` is \`claimed\` (the default), and where it is \`customer_number\` but another company already holds the number. It is not \`customer_number\`: it is not unique, not a sign-in identifier and not what an ERP joins on, so a registration naming a number that exists neither learns so nor lands on that customer. Once the merchant has checked it, they set \`customer_number\` themselves. Null when the buyer named none, and for every company not founded by a registration.`)
-  .option(`--credit-limit <credit-limit>`, `Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when \`credit_limit_mode\` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling. Required with \`credit_limit_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseInteger)
+  .option(`--credit-limit <credit-limit>`, `Ceiling on open receivables in the market's currency, and one of the inputs that decide whether an order is accepted at all. Set exactly when \`credit_limit_mode\` is 'limited', and then above 0; null otherwise — read the mode, never the null, to know whether there is a ceiling. Required with \`credit_limit_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseNumber)
   .option(`--credit-limit-mode <credit-limit-mode>`, `Whether this company buys on credit, and how far: 'unset' (nobody decided — whoever checks credit applies its own fallback), 'limited' (open receivables up to \`credit_limit\`) or 'unlimited' (no ceiling, by decision). The mode is the decision; the amount exists only for 'limited'. A create naming neither this nor \`credit_limit\` inherits the market's \`default_credit_limit_mode\` (and, for 'limited', \`default_credit_limit\`). Leaving 'limited' without sending \`credit_limit\` clears the amount.`)
+  .option(`--customer-group <customer-group>`, `What kind of business the company is, as the merchant sorts its customers: a code of the tenant's customer groups (GET /customers/customer-groups, or the vocabulary \`customer-groups\`), or null. Seeded with nothing, so null until the merchant fills the list. A registration may pick one; after that only the merchant moves a company to another group — a buyer's edit of it is a 403 \`field_merchant_owned\`. A code the list does not hold is a 400; a retired one is a 409 \`value_inactive\` unless the company already carries it.`)
   .option(`--customer-number <customer-number>`, `The number this company carries in the merchant's own ERP — the key an ERP integration joins on, and what a service desk asks for on the phone. Free text with NO enforced format (a letter prefix and a running number is the common shape, but plain digits are just as valid), unique per tenant while it is set, and one of the fields duplicate detection can be pointed at. The real values come out of the merchant's ERP; nothing published here can name one that exists. A second company with the same number is a 409.`)
   .option(
     `--delivery-block [value]`,
@@ -2247,6 +2535,7 @@ customersOrganizations
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--legal-form <legal-form>`, `The company's legal form: a code of the tenant's legal forms (GET /customers/legal-forms, or the vocabulary \`legal-forms\`), or null. Seeded with nothing. A registration may pick one, and the company's own people may change it. A code the list does not hold is a 400; a retired one is a 409 \`value_inactive\` unless the company already carries it.`)
   .option(`--lifecycle-stage <lifecycle-stage>`, `Where the company stands in the SALES PIPELINE, and a deliberately separate axis from \`status\`: a prospect that may log in and a customer that may not are both ordinary states, and one column cannot say that. One of the tenant's own stages (GET /customers/lifecycle-stages) — a fresh install starts with lead, prospect, customer, churned, and the merchant may add their own. Nothing moves it automatically; a stage changes when a person or an integration says so. A create without it gets the stage flagged as default; a value the tenant does not keep is a 400.`)
   .option(`--location-code <location-code>`, `Code of the warehouse this company's availability is computed against — plain text naming \`locations.code\` in the inventories app. A CODE and not a foreign key: ADR-0055 forbids the cross-app one, and nothing here checks it, so a code that names no location simply computes availability against the default. It belongs on the customer rather than in inventories because inventories models what is IN a warehouse and not which customer buys out of which — a company served from the northern depot is a fact about the company. Null means no warehouse was agreed. Not validated against the inventories app — ADR-0055 forbids the cross-app read, so a code that names no location is stored and computes availability against the default.`)
   .option(`--name <name>`, `Legal or trading name of the COMPANY — never a person. Mirrored to the platform team, so a rename here is a rename in storefront auth too.`)
@@ -2256,16 +2545,22 @@ customersOrganizations
   .option(`--shipping-advice <shipping-advice>`, `Whether this company accepts a PART delivery: 'partial' ships what is available and lets the rest follow, 'complete' holds the whole order until every line can go at once. It decides whether a basket may offer a part quantity in the first place, so a checkout that ignores it promises a delivery date the warehouse cannot keep. Null means nothing was agreed and the store's own default applies. Only these two values — it is an ERP's own delivery flag, and there is no third way to ship an order. Null leaves it unagreed.`)
   .option(`--status <status>`, `ACCESS, not pipeline: 'blocked' stops this company's people from logging in and is where a rejected registration parks the company it founded. 'active' is the default. For how far along a company is, read \`lifecycle_stage\` — reading this one for that is how a won deal gets locked out. Default 'active'.`)
   .option(`--vat-id <vat-id>`, `VAT identification number (USt-IdNr. in Germany) — the closest thing a B2B buyer has to a legal identity. Validated against the EU VIES service when the tenant's \`organization_vat_id_required\` setting is on, and stored verbatim otherwise, including for buyers outside the EU.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, allowedPaymentMethods, balance, balanceDue, branche, claimedCustomerNumber, creditLimit, creditLimitMode, customerNumber, deliveryBlock, lifecycleStage, locationCode, name, paymentTerms, priceList, settings, shippingAdvice, status, vatId } = await promptForMissing(
+        const { id, allowedPaymentMethods, balance, balanceDue, branche, claimedCustomerNumber, creditLimit, creditLimitMode, customerGroup, customerNumber, deliveryBlock, legalForm, lifecycleStage, locationCode, name, paymentTerms, priceList, settings, shippingAdvice, status, vatId, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2275,67 +2570,79 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (allowedPaymentMethods !== undefined) {
-          _payload[`allowed_payment_methods`] = allowedPaymentMethods;
+          _payload["allowed_payment_methods"] = resolveLooseParam(allowedPaymentMethods);
         }
         if (balance !== undefined) {
-          _payload[`balance`] = balance;
+          _payload["balance"] = balance;
         }
         if (balanceDue !== undefined) {
-          _payload[`balance_due`] = balanceDue;
+          _payload["balance_due"] = balanceDue;
         }
         if (branche !== undefined) {
-          _payload[`branche`] = branche;
+          _payload["branche"] = branche;
         }
         if (claimedCustomerNumber !== undefined) {
-          _payload[`claimed_customer_number`] = claimedCustomerNumber;
+          _payload["claimed_customer_number"] = claimedCustomerNumber;
         }
         if (creditLimit !== undefined) {
-          _payload[`credit_limit`] = creditLimit;
+          _payload["credit_limit"] = creditLimit;
         }
         if (creditLimitMode !== undefined) {
-          _payload[`credit_limit_mode`] = creditLimitMode;
+          _payload["credit_limit_mode"] = creditLimitMode;
+        }
+        if (customerGroup !== undefined) {
+          _payload["customer_group"] = customerGroup;
         }
         if (customerNumber !== undefined) {
-          _payload[`customer_number`] = customerNumber;
+          _payload["customer_number"] = customerNumber;
         }
         if (deliveryBlock !== undefined) {
-          _payload[`delivery_block`] = deliveryBlock;
+          _payload["delivery_block"] = deliveryBlock;
+        }
+        if (legalForm !== undefined) {
+          _payload["legal_form"] = legalForm;
         }
         if (lifecycleStage !== undefined) {
-          _payload[`lifecycle_stage`] = lifecycleStage;
+          _payload["lifecycle_stage"] = lifecycleStage;
         }
         if (locationCode !== undefined) {
-          _payload[`location_code`] = locationCode;
+          _payload["location_code"] = locationCode;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (paymentTerms !== undefined) {
-          _payload[`payment_terms`] = paymentTerms;
+          _payload["payment_terms"] = paymentTerms;
         }
         if (priceList !== undefined) {
-          _payload[`price_list`] = priceList;
+          _payload["price_list"] = priceList;
         }
         if (settings !== undefined) {
-          _payload[`settings`] = resolveBodyParam(settings);
+          _payload["settings"] = resolveBodyParam(settings);
         }
         if (shippingAdvice !== undefined) {
-          _payload[`shipping_advice`] = shippingAdvice;
+          _payload["shipping_advice"] = shippingAdvice;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (vatId !== undefined) {
-          _payload[`vat_id`] = vatId;
+          _payload["vat_id"] = vatId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2348,6 +2655,7 @@ const blockSpecs: PromptSpec[] = [
   { key: "actor", option: "--actor <actor>", name: "actor", description: "Who set the block, as the record should name them.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Which block. 'order' (the default) stops ordering, 'delivery' stops shipping.", type: "string", required: false, enum: ["order","delivery"] },
   { key: "note", option: "--note <note>", name: "note", description: "What happened, in the merchant's own words. Stored on the timeline entry.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`block`)
@@ -2357,16 +2665,22 @@ customersOrganizations
   .option(`--actor <actor>`, `Who set the block, as the record should name them.`)
   .option(`--kind <kind>`, `Which block. 'order' (the default) stops ordering, 'delivery' stops shipping.`)
   .option(`--note <note>`, `What happened, in the merchant's own words. Stored on the timeline entry.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason, actor, kind, note } = await promptForMissing(
+        const { id, reason, actor, kind, note, idempotencyKey } = await promptForMissing(
           _options,
           blockSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/block`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/block".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2376,25 +2690,31 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2417,16 +2737,19 @@ customersOrganizations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/care`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/care".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2439,25 +2762,32 @@ const changeCreditSpecs: PromptSpec[] = [
   { key: "creditLimit", option: "--credit-limit <credit-limit>", name: "credit_limit", description: "The new limit, for the limited mode.", type: "number", required: false },
   { key: "creditLimitMode", option: "--credit-limit-mode <credit-limit-mode>", name: "credit_limit_mode", description: "The new credit mode.", type: "string", required: false, enum: ["unset","limited","unlimited"] },
   { key: "note", option: "--note <note>", name: "note", description: "What happened, in the merchant's own words. Stored on the timeline entry.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`change-credit`)
   .description(`The credit a company buys on is changed with a reason, so its timeline says what it was, what it is and why. The same rules as an edit apply: a limited mode needs an amount, any other mode clears it.`)
   .option(`--id <id>`, `The organization.`)
   .option(`--reason <reason>`, `Why the credit changes. Stored as its words in the tenant's default language.`)
-  .option(`--credit-limit <credit-limit>`, `The new limit, for the limited mode.`, parseInteger)
+  .option(`--credit-limit <credit-limit>`, `The new limit, for the limited mode.`, parseNumber)
   .option(`--credit-limit-mode <credit-limit-mode>`, `The new credit mode.`)
   .option(`--note <note>`, `What happened, in the merchant's own words. Stored on the timeline entry.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason, creditLimit, creditLimitMode, note } = await promptForMissing(
+        const { id, reason, creditLimit, creditLimitMode, note, idempotencyKey } = await promptForMissing(
           _options,
           changeCreditSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/change-credit`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/change-credit".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2467,25 +2797,31 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (creditLimit !== undefined) {
-          _payload[`credit_limit`] = creditLimit;
+          _payload["credit_limit"] = creditLimit;
         }
         if (creditLimitMode !== undefined) {
-          _payload[`credit_limit_mode`] = creditLimitMode;
+          _payload["credit_limit_mode"] = creditLimitMode;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2494,30 +2830,42 @@ customersOrganizations
 registerPromptSpecs(customersOrganizations.commands.at(-1)!, changeCreditSpecs, { method: "post" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The organization to restore.", type: "string", required: true, resource: { listPath: "/customers/organizations", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`restore`)
   .description(`Brings an organization back from the trash together with the contacts that went with it — the ones that carry its \`trash_batch\`. A contact trashed on its own before stays in the trash. Their logins are switched back on unless the record itself says no (blocked, or an undecided registration). Needs the same right as the delete.`)
   .option(`--id <id>`, `The organization to restore.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2527,22 +2875,29 @@ registerPromptSpecs(customersOrganizations.commands.at(-1)!, restoreSpecs, { met
 const setAccountManagerSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The organization.", type: "string", required: true, resource: { listPath: "/customers/organizations", hasLimit: true } },
   { key: "repCode", option: "--rep-code <rep-code>", name: "rep_code", description: "The rep's code in the sales-reps app.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`set-account-manager`)
   .description(`Who is responsible for a customer lives in the sales-reps app, so this call asks it: the coverage of the rep and the company is recorded when there is none, and the rep is made the responsible one there. The rep's name is copied to \`account_manager_name\` for the company list, and the change lands on the company's timeline.`)
   .option(`--id <id>`, `The organization.`)
   .option(`--rep-code <rep-code>`, `The rep's code in the sales-reps app.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, repCode } = await promptForMissing(
+        const { id, repCode, idempotencyKey } = await promptForMissing(
           _options,
           setAccountManagerSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/set-account-manager`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/set-account-manager".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2552,16 +2907,22 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (repCode !== undefined) {
-          _payload[`rep_code`] = repCode;
+          _payload["rep_code"] = repCode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2571,22 +2932,29 @@ registerPromptSpecs(customersOrganizations.commands.at(-1)!, setAccountManagerSp
 const setPrimaryContactSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The organization.", type: "string", required: true, resource: { listPath: "/customers/organizations", hasLimit: true } },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person of this company who becomes the main contact.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`set-primary-contact`)
   .description(`Mark one person of the company as its main contact — the recipient of documents and invitations — and release whoever held it, in one call. \`primary_contact_id\` follows. Naming the main contact again changes nothing.`)
   .option(`--id <id>`, `The organization.`)
   .option(`--contact-id <contact-id>`, `The person of this company who becomes the main contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, contactId } = await promptForMissing(
+        const { id, contactId, idempotencyKey } = await promptForMissing(
           _options,
           setPrimaryContactSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/set-primary-contact`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/set-primary-contact".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2596,16 +2964,22 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2615,22 +2989,29 @@ registerPromptSpecs(customersOrganizations.commands.at(-1)!, setPrimaryContactSp
 const unblockDeliverySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The organization.", type: "string", required: true, resource: { listPath: "/customers/organizations", hasLimit: true } },
   { key: "note", option: "--note <note>", name: "note", description: "Why the block is lifted.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`unblock-delivery`)
   .description(`Lift the delivery block of a company, with a note saying why. The reason, the note, when and who are cleared from the record and the lifting lands on the company's timeline.`)
   .option(`--id <id>`, `The organization.`)
   .option(`--note <note>`, `Why the block is lifted.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, note } = await promptForMissing(
+        const { id, note, idempotencyKey } = await promptForMissing(
           _options,
           unblockDeliverySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/unblock-delivery`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/unblock-delivery".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2640,16 +3021,22 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2659,22 +3046,29 @@ registerPromptSpecs(customersOrganizations.commands.at(-1)!, unblockDeliverySpec
 const unblockOrderSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The organization.", type: "string", required: true, resource: { listPath: "/customers/organizations", hasLimit: true } },
   { key: "note", option: "--note <note>", name: "note", description: "Why the block is lifted.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersOrganizations
   .command(`unblock-order`)
   .description(`Lift the order block of a company, with a note saying why. The reason, the note, when and who are cleared from the record and the lifting lands on the company's timeline.`)
   .option(`--id <id>`, `The organization.`)
   .option(`--note <note>`, `Why the block is lifted.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, note } = await promptForMissing(
+        const { id, note, idempotencyKey } = await promptForMissing(
           _options,
           unblockOrderSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{id}/unblock-order`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/organizations\/{id}\/unblock-order".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2684,16 +3078,22 @@ customersOrganizations
           Object.assign(_payload, body as RequestParams);
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

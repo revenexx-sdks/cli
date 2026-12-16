@@ -28,6 +28,23 @@ revenexx auth logout \
     --refresh-token rvxr_q8Xh2v0Lk9wY3dZ7rT1mB5nC4pF6sJ8eA0uG2iK4oM6
 ```
 
+## list-sales-user-connections
+
+List a sales user's connected assistants
+
+```bash
+revenexx auth list-sales-user-connections
+```
+
+## end-sales-user-connection
+
+End one of a sales user's connected assistants
+
+```bash
+revenexx auth end-sales-user-connection \
+    --id Zt3m0Qx9hV2kL8pRa1cB4w
+```
+
 ## get-session
 
 Read the signed-in person

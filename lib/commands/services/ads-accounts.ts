@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const adsAccounts = new Command("ads-accounts")
+export const adsAccounts = commandGroup("ads-accounts")
   .description(
     commandDescriptions["adsAccounts"] ??
       `Ad accounts on Meta, Google Ads and LinkedIn, each backed by an Integration Studio connection. Platform and account id are fixed once added.`,
@@ -84,77 +89,80 @@ adsAccounts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/accounts";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          appendQuery(_query, "platform", platform, "form", true, false);
         }
         if (externalAccountId !== undefined) {
-          _payload[`external_account_id`] = externalAccountId;
+          appendQuery(_query, "external_account_id", externalAccountId, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (connectionRef !== undefined) {
-          _payload[`connection_ref`] = connectionRef;
+          appendQuery(_query, "connection_ref", connectionRef, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (lastError !== undefined) {
-          _payload[`last_error`] = lastError;
+          appendQuery(_query, "last_error", lastError, "form", true, false);
         }
         if (clicksTotal !== undefined) {
-          _payload[`clicks_total`] = clicksTotal;
+          appendQuery(_query, "clicks_total", clicksTotal, "form", true, false);
         }
         if (conversionsTotal !== undefined) {
-          _payload[`conversions_total`] = conversionsTotal;
+          appendQuery(_query, "conversions_total", conversionsTotal, "form", true, false);
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          appendQuery(_query, "deleted_by", deletedBy, "form", true, false);
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          appendQuery(_query, "deleted_by_id", deletedById, "form", true, false);
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          appendQuery(_query, "trash_batch", trashBatch, "form", true, false);
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -170,13 +178,14 @@ const createSpecs: PromptSpec[] = [
   { key: "conversionValueTotal", option: "--conversion-value-total <conversion-value-total>", name: "conversion_value_total", description: "The value of those conversions in the account's currency. Recounted with spend_total.", type: "number", required: false },
   { key: "conversionsTotal", option: "--conversions-total <conversions-total>", name: "conversions_total", description: "Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.", type: "integer", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Three-letter currency code, e.g. EUR.", type: "string", required: false },
-  { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this record, keyed by system name. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.", type: "any", required: false },
+  { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this record, keyed by system name. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.", type: "object", required: false },
   { key: "figuresAt", option: "--figures-at <figures-at>", name: "figures_at", description: "When the totals were last recounted.", type: "string", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "roas", option: "--roas <roas>", name: "roas", description: "conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.", type: "number", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "any", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "spendTotal", option: "--spend-total <spend-total>", name: "spend_total", description: "All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsAccounts
   .command(`create`)
@@ -186,26 +195,32 @@ adsAccounts
   .option(`--platform <platform>`, `\`meta\`, \`google_ads\` or \`linkedin\`.`)
   .option(`--clicks-total <clicks-total>`, `All clicks the spend imports reported. Recounted with spend_total.`, parseInteger)
   .option(`--connection-ref <connection-ref>`, `The Integration Studio connection that holds the platform login. Without one the account is not connected.`)
-  .option(`--conversion-value-total <conversion-value-total>`, `The value of those conversions in the account's currency. Recounted with spend_total.`, parseInteger)
+  .option(`--conversion-value-total <conversion-value-total>`, `The value of those conversions in the account's currency. Recounted with spend_total.`, parseNumber)
   .option(`--conversions-total <conversions-total>`, `Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.`, parseInteger)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this record, keyed by system name. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.`)
   .option(`--figures-at <figures-at>`, `When the totals were last recounted.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
-  .option(`--roas <roas>`, `conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.`, parseInteger)
+  .option(`--roas <roas>`, `conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.`, parseNumber)
   .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
-  .option(`--spend-total <spend-total>`, `All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.`, parseInteger)
+  .option(`--spend-total <spend-total>`, `All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { externalAccountId, name, platform, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalRefs, figuresAt, metadata, roas, sourceData, sourceSyncedAt, spendTotal } = await promptForMissing(
+        const { externalAccountId, name, platform, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalRefs, figuresAt, metadata, roas, sourceData, sourceSyncedAt, spendTotal, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts`;
+        const _apiPath = "\/ads\/accounts";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -215,135 +230,193 @@ adsAccounts
           Object.assign(_payload, body as RequestParams);
         }
         if (clicksTotal !== undefined) {
-          _payload[`clicks_total`] = clicksTotal;
+          _payload["clicks_total"] = clicksTotal;
         }
         if (connectionRef !== undefined) {
-          _payload[`connection_ref`] = connectionRef;
+          _payload["connection_ref"] = connectionRef;
         }
         if (conversionValueTotal !== undefined) {
-          _payload[`conversion_value_total`] = conversionValueTotal;
+          _payload["conversion_value_total"] = conversionValueTotal;
         }
         if (conversionsTotal !== undefined) {
-          _payload[`conversions_total`] = conversionsTotal;
+          _payload["conversions_total"] = conversionsTotal;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalAccountId !== undefined) {
-          _payload[`external_account_id`] = externalAccountId;
+          _payload["external_account_id"] = externalAccountId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (figuresAt !== undefined) {
-          _payload[`figures_at`] = figuresAt;
+          _payload["figures_at"] = figuresAt;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          _payload["platform"] = platform;
         }
         if (roas !== undefined) {
-          _payload[`roas`] = roas;
+          _payload["roas"] = roas;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = sourceData;
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (spendTotal !== undefined) {
-          _payload[`spend_total`] = spendTotal;
+          _payload["spend_total"] = spendTotal;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(adsAccounts.commands.at(-1)!, createSpecs, { method: "post" });
+const emptyTrashSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 adsAccounts
   .command(`empty-trash`)
   .description(`Every ad account in the trash is deleted for good on its own terms. One that something still blocks stays in the trash and is named with its reason, so a partial success says exactly what remained. Not for a storefront contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          emptyTrashSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/trash/empty`;
+        const _apiPath = "\/ads\/accounts\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(adsAccounts.commands.at(-1)!, emptyTrashSpecs, { method: "post" });
+const purgeSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 adsAccounts
   .command(`purge`)
   .description(`What the nightly purge does, callable by hand: every ad account in the trash for longer than the tenant trash retention (90 days unless the tenant set another) is deleted for good through the same rules as a second delete. A blocked one stays and carries its reason. When the retention cannot be read, nothing is deleted. Also the cron schedule.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          purgeSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/trash/purge`;
+        const _apiPath = "\/ads\/accounts\/trash\/purge";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(adsAccounts.commands.at(-1)!, purgeSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsAccounts
   .command(`delete`)
   .description(`The first DELETE moves the ad account into the trash: it stays, with everything hanging off it, and counts nowhere until it is restored. Only an account that never booked spend or sent a conversion goes into the trash; one that did is refused (\`trash_blocked\`, blocker \`has_history\`) — disconnect it instead. Its audience syncs, conversion rules and campaign links stay untouched and do nothing while it is in the trash; they are deleted with it for good. A DELETE on a ad account already in the trash deletes it for good — refused while something still needs it, and not for a storefront contact.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`ads-accounts delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/accounts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -366,16 +439,19 @@ adsAccounts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/accounts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -390,15 +466,16 @@ const updateSpecs: PromptSpec[] = [
   { key: "conversionsTotal", option: "--conversions-total <conversions-total>", name: "conversions_total", description: "Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.", type: "integer", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Three-letter currency code, e.g. EUR.", type: "string", required: false },
   { key: "externalAccountId", option: "--external-account-id <external-account-id>", name: "external_account_id", description: "The account id on the platform (ad account, customer id, LinkedIn account).", type: "string", required: false },
-  { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this record, keyed by system name. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.", type: "any", required: false },
+  { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this record, keyed by system name. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.", type: "object", required: false },
   { key: "figuresAt", option: "--figures-at <figures-at>", name: "figures_at", description: "When the totals were last recounted.", type: "string", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the merchant calls the account.", type: "string", required: false },
   { key: "platform", option: "--platform <platform>", name: "platform", description: "`meta`, `google_ads` or `linkedin`.", type: "string", required: false, enum: ["meta","google_ads","linkedin"] },
   { key: "roas", option: "--roas <roas>", name: "roas", description: "conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.", type: "number", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "any", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "spendTotal", option: "--spend-total <spend-total>", name: "spend_total", description: "All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsAccounts
   .command(`update`)
@@ -406,7 +483,7 @@ adsAccounts
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--clicks-total <clicks-total>`, `All clicks the spend imports reported. Recounted with spend_total.`, parseInteger)
   .option(`--connection-ref <connection-ref>`, `The Integration Studio connection that holds the platform login. Without one the account is not connected.`)
-  .option(`--conversion-value-total <conversion-value-total>`, `The value of those conversions in the account's currency. Recounted with spend_total.`, parseInteger)
+  .option(`--conversion-value-total <conversion-value-total>`, `The value of those conversions in the account's currency. Recounted with spend_total.`, parseNumber)
   .option(`--conversions-total <conversions-total>`, `Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.`, parseInteger)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
   .option(`--external-account-id <external-account-id>`, `The account id on the platform (ad account, customer id, LinkedIn account).`)
@@ -415,20 +492,26 @@ adsAccounts
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--name <name>`, `What the merchant calls the account.`)
   .option(`--platform <platform>`, `\`meta\`, \`google_ads\` or \`linkedin\`.`)
-  .option(`--roas <roas>`, `conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.`, parseInteger)
+  .option(`--roas <roas>`, `conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.`, parseNumber)
   .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
-  .option(`--spend-total <spend-total>`, `All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.`, parseInteger)
+  .option(`--spend-total <spend-total>`, `All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalAccountId, externalRefs, figuresAt, metadata, name, platform, roas, sourceData, sourceSyncedAt, spendTotal } = await promptForMissing(
+        const { id, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalAccountId, externalRefs, figuresAt, metadata, name, platform, roas, sourceData, sourceSyncedAt, spendTotal, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/accounts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -438,58 +521,64 @@ adsAccounts
           Object.assign(_payload, body as RequestParams);
         }
         if (clicksTotal !== undefined) {
-          _payload[`clicks_total`] = clicksTotal;
+          _payload["clicks_total"] = clicksTotal;
         }
         if (connectionRef !== undefined) {
-          _payload[`connection_ref`] = connectionRef;
+          _payload["connection_ref"] = connectionRef;
         }
         if (conversionValueTotal !== undefined) {
-          _payload[`conversion_value_total`] = conversionValueTotal;
+          _payload["conversion_value_total"] = conversionValueTotal;
         }
         if (conversionsTotal !== undefined) {
-          _payload[`conversions_total`] = conversionsTotal;
+          _payload["conversions_total"] = conversionsTotal;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalAccountId !== undefined) {
-          _payload[`external_account_id`] = externalAccountId;
+          _payload["external_account_id"] = externalAccountId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (figuresAt !== undefined) {
-          _payload[`figures_at`] = figuresAt;
+          _payload["figures_at"] = figuresAt;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          _payload["platform"] = platform;
         }
         if (roas !== undefined) {
-          _payload[`roas`] = roas;
+          _payload["roas"] = roas;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = sourceData;
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (spendTotal !== undefined) {
-          _payload[`spend_total`] = spendTotal;
+          _payload["spend_total"] = spendTotal;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -498,30 +587,42 @@ adsAccounts
 registerPromptSpecs(adsAccounts.commands.at(-1)!, updateSpecs, { method: "put" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsAccounts
   .command(`restore`)
   .description(`Clears the trash marks on the ad account. Its parts were never touched, so they come back with it, in the state it was in. The same right as deleting.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/accounts\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -532,6 +633,7 @@ const statusSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
   { key: "status", option: "--status <status>", name: "status", type: "string", required: true, enum: ["connected","error","disconnected"] },
   { key: "error", option: "--error <error>", name: "error", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsAccounts
   .command(`status`)
@@ -539,16 +641,22 @@ adsAccounts
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--status <status>`, ``)
   .option(`--error <error>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, status, error } = await promptForMissing(
+        const { id, status, error, idempotencyKey } = await promptForMissing(
           _options,
           statusSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/{id}/status`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/accounts\/{id}\/status".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -558,19 +666,25 @@ adsAccounts
           Object.assign(_payload, body as RequestParams);
         }
         if (error !== undefined) {
-          _payload[`error`] = error;
+          _payload["error"] = error;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

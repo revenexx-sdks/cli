@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -9,6 +12,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const avatars = new Command("avatars")
+export const avatars = commandGroup("avatars")
   .description(
     commandDescriptions["avatars"] ??
       `Generated images: initials, QR codes, country flags, browser and credit-card icons. Every operation answers image bytes, not JSON.`,
@@ -50,27 +54,31 @@ When one dimension is specified and the other is 0, the image is scaled with pre
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/avatars/browsers/{code}`.replace(`{code}`, code);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/avatars\/browsers\/{code}".replace("{code}", encodeURIComponent(simpleValue(code, false, false)));
+        const _query: QueryPair[] = [];
         if (width !== undefined) {
-          _payload[`width`] = width;
+          appendQuery(_query, "width", width, "form", true, false);
         }
         if (height !== undefined) {
-          _payload[`height`] = height;
+          appendQuery(_query, "height", height, "form", true, false);
         }
         if (quality !== undefined) {
-          _payload[`quality`] = quality;
+          appendQuery(_query, "quality", quality, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/png",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -99,27 +107,31 @@ When one dimension is specified and the other is 0, the image is scaled with pre
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/avatars/credit-cards/{code}`.replace(`{code}`, code);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/avatars\/credit-cards\/{code}".replace("{code}", encodeURIComponent(simpleValue(code, false, false)));
+        const _query: QueryPair[] = [];
         if (width !== undefined) {
-          _payload[`width`] = width;
+          appendQuery(_query, "width", width, "form", true, false);
         }
         if (height !== undefined) {
-          _payload[`height`] = height;
+          appendQuery(_query, "height", height, "form", true, false);
         }
         if (quality !== undefined) {
-          _payload[`quality`] = quality;
+          appendQuery(_query, "quality", quality, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/png",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -148,27 +160,31 @@ When one dimension is specified and the other is 0, the image is scaled with pre
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/avatars/flags/{code}`.replace(`{code}`, code);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/avatars\/flags\/{code}".replace("{code}", encodeURIComponent(simpleValue(code, false, false)));
+        const _query: QueryPair[] = [];
         if (width !== undefined) {
-          _payload[`width`] = width;
+          appendQuery(_query, "width", width, "form", true, false);
         }
         if (height !== undefined) {
-          _payload[`height`] = height;
+          appendQuery(_query, "height", height, "form", true, false);
         }
         if (quality !== undefined) {
-          _payload[`quality`] = quality;
+          appendQuery(_query, "quality", quality, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/png",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -197,27 +213,31 @@ This endpoint does not follow HTTP redirects.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/avatars/image`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/avatars\/image";
+        const _query: QueryPair[] = [];
         if (url !== undefined) {
-          _payload[`url`] = url;
+          appendQuery(_query, "url", url, "form", true, false);
         }
         if (width !== undefined) {
-          _payload[`width`] = width;
+          appendQuery(_query, "width", width, "form", true, false);
         }
         if (height !== undefined) {
-          _payload[`height`] = height;
+          appendQuery(_query, "height", height, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/*",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -248,30 +268,34 @@ When one dimension is specified and the other is 0, the image is scaled with pre
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/avatars/initials`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/avatars\/initials";
+        const _query: QueryPair[] = [];
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (width !== undefined) {
-          _payload[`width`] = width;
+          appendQuery(_query, "width", width, "form", true, false);
         }
         if (height !== undefined) {
-          _payload[`height`] = height;
+          appendQuery(_query, "height", height, "form", true, false);
         }
         if (background !== undefined) {
-          _payload[`background`] = background;
+          appendQuery(_query, "background", background, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/png",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -303,30 +327,34 @@ avatars
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/avatars/qr`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/avatars\/qr";
+        const _query: QueryPair[] = [];
         if (text !== undefined) {
-          _payload[`text`] = text;
+          appendQuery(_query, "text", text, "form", true, false);
         }
         if (size !== undefined) {
-          _payload[`size`] = size;
+          appendQuery(_query, "size", size, "form", true, false);
         }
         if (margin !== undefined) {
-          _payload[`margin`] = margin;
+          appendQuery(_query, "margin", margin, "form", true, false);
         }
         if (download !== undefined) {
-          _payload[`download`] = download;
+          appendQuery(_query, "download", download, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/png",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -364,7 +392,7 @@ When width and height are specified, the image is resized accordingly. If both d
   .option(`--headers <headers>`, `HTTP headers to send with the browser request. Defaults to empty.`)
   .option(`--viewport-width <viewport-width>`, `Browser viewport width. Pass an integer between 1 to 1920. Defaults to 1280.`, parseInteger)
   .option(`--viewport-height <viewport-height>`, `Browser viewport height. Pass an integer between 1 to 1080. Defaults to 720.`, parseInteger)
-  .option(`--scale <scale>`, `Browser scale factor. Pass a number between 0.1 to 3. Defaults to 1.`, parseInteger)
+  .option(`--scale <scale>`, `Browser scale factor. Pass a number between 0.1 to 3. Defaults to 1.`, parseNumber)
   .option(`--theme <theme>`, `Browser theme. Pass "light" or "dark". Defaults to "light".`)
   .option(`--user-agent <user-agent>`, `Custom user agent string. Defaults to browser default.`)
   .option(
@@ -375,9 +403,9 @@ When width and height are specified, the image is resized accordingly. If both d
   )
   .option(`--locale <locale>`, `Browser locale (e.g., "en-US", "fr-FR"). Defaults to browser default.`)
   .option(`--timezone <timezone>`, `IANA timezone identifier, canonically cased (e.g. \`America/New_York\`, \`Europe/London\`). Defaults to the browser default. Only two-segment identifiers are accepted: \`UTC\` and the three-segment ids such as \`America/Argentina/Buenos_Aires\` are refused with 404.`)
-  .option(`--latitude <latitude>`, `Geolocation latitude. Pass a number between -90 to 90. Defaults to 0.`, parseInteger)
-  .option(`--longitude <longitude>`, `Geolocation longitude. Pass a number between -180 to 180. Defaults to 0.`, parseInteger)
-  .option(`--accuracy <accuracy>`, `Geolocation accuracy in meters. Pass a number between 0 to 100000. Defaults to 0.`, parseInteger)
+  .option(`--latitude <latitude>`, `Geolocation latitude. Pass a number between -90 to 90. Defaults to 0.`, parseNumber)
+  .option(`--longitude <longitude>`, `Geolocation longitude. Pass a number between -180 to 180. Defaults to 0.`, parseNumber)
+  .option(`--accuracy <accuracy>`, `Geolocation accuracy in meters. Pass a number between 0 to 100000. Defaults to 0.`, parseNumber)
   .option(
     `--touch [value]`,
     `Enable touch support. Pass 0 for no touch, or 1 for touch enabled. Defaults to 0.`,
@@ -399,78 +427,82 @@ When width and height are specified, the image is resized accordingly. If both d
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/avatars/screenshots`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/avatars\/screenshots";
+        const _query: QueryPair[] = [];
         if (url !== undefined) {
-          _payload[`url`] = url;
+          appendQuery(_query, "url", url, "form", true, false);
         }
         if (headers !== undefined) {
-          _payload[`headers`] = resolveBodyParam(headers);
+          appendQuery(_query, "headers", resolveBodyParam(headers), "form", true, false);
         }
         if (viewportWidth !== undefined) {
-          _payload[`viewportWidth`] = viewportWidth;
+          appendQuery(_query, "viewportWidth", viewportWidth, "form", true, false);
         }
         if (viewportHeight !== undefined) {
-          _payload[`viewportHeight`] = viewportHeight;
+          appendQuery(_query, "viewportHeight", viewportHeight, "form", true, false);
         }
         if (scale !== undefined) {
-          _payload[`scale`] = scale;
+          appendQuery(_query, "scale", scale, "form", true, false);
         }
         if (theme !== undefined) {
-          _payload[`theme`] = theme;
+          appendQuery(_query, "theme", theme, "form", true, false);
         }
         if (userAgent !== undefined) {
-          _payload[`userAgent`] = userAgent;
+          appendQuery(_query, "userAgent", userAgent, "form", true, false);
         }
         if (fullpage !== undefined) {
-          _payload[`fullpage`] = fullpage;
+          appendQuery(_query, "fullpage", fullpage, "form", true, false);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
         if (timezone !== undefined) {
-          _payload[`timezone`] = timezone;
+          appendQuery(_query, "timezone", timezone, "form", true, false);
         }
         if (latitude !== undefined) {
-          _payload[`latitude`] = latitude;
+          appendQuery(_query, "latitude", latitude, "form", true, false);
         }
         if (longitude !== undefined) {
-          _payload[`longitude`] = longitude;
+          appendQuery(_query, "longitude", longitude, "form", true, false);
         }
         if (accuracy !== undefined) {
-          _payload[`accuracy`] = accuracy;
+          appendQuery(_query, "accuracy", accuracy, "form", true, false);
         }
         if (touch !== undefined) {
-          _payload[`touch`] = touch;
+          appendQuery(_query, "touch", touch, "form", true, false);
         }
         if (permissions !== undefined) {
-          _payload[`permissions`] = permissions;
+          appendQuery(_query, "permissions", permissions, "form", true, false);
         }
         if (sleep !== undefined) {
-          _payload[`sleep`] = sleep;
+          appendQuery(_query, "sleep", sleep, "form", true, false);
         }
         if (width !== undefined) {
-          _payload[`width`] = width;
+          appendQuery(_query, "width", width, "form", true, false);
         }
         if (height !== undefined) {
-          _payload[`height`] = height;
+          appendQuery(_query, "height", height, "form", true, false);
         }
         if (quality !== undefined) {
-          _payload[`quality`] = quality;
+          appendQuery(_query, "quality", quality, "form", true, false);
         }
         if (outputFormat !== undefined) {
-          _payload[`output`] = outputFormat;
+          appendQuery(_query, "output", outputFormat, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/png",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );

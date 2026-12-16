@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const products = new Command("products")
+export const products = commandGroup("products")
   .description(
     commandDescriptions["products"] ??
       `The catalog itself — the product rows a merchant works on, and everything keyed by a product: the grid a person scans, the display name a product resolves to (which is an attribute, not a column), the completeness measured against its family, and the associations that point one product at another. Start here for anything about A PRODUCT; the shape a product has is in Data model, and the categories it is filed into are in Categories.`,
@@ -144,137 +148,140 @@ Records in the trash are left out: \`trashed=only\` reads the trash itself, \`tr
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          appendQuery(_query, "sku", sku, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          appendQuery(_query, "parent_id", parentId, "form", true, false);
         }
         if (familyId !== undefined) {
-          _payload[`family_id`] = familyId;
+          appendQuery(_query, "family_id", familyId, "form", true, false);
         }
         if (familyVariantId !== undefined) {
-          _payload[`family_variant_id`] = familyVariantId;
+          appendQuery(_query, "family_variant_id", familyVariantId, "form", true, false);
         }
         if (manufacturerId !== undefined) {
-          _payload[`manufacturer_id`] = manufacturerId;
+          appendQuery(_query, "manufacturer_id", manufacturerId, "form", true, false);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          appendQuery(_query, "enabled", enabled, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (statusChangedAt !== undefined) {
-          _payload[`status_changed_at`] = statusChangedAt;
+          appendQuery(_query, "status_changed_at", statusChangedAt, "form", true, false);
         }
         if (channelRelease !== undefined) {
-          _payload[`channel_release`] = channelRelease;
+          appendQuery(_query, "channel_release", channelRelease, "form", true, false);
         }
         if (channels !== undefined) {
-          _payload[`channels`] = channels;
+          appendQuery(_query, "channels", channels, "form", true, false);
         }
         if (taxClass !== undefined) {
-          _payload[`tax_class`] = taxClass;
+          appendQuery(_query, "tax_class", taxClass, "form", true, false);
         }
         if (baseValues !== undefined) {
-          _payload[`base_values`] = baseValues;
+          appendQuery(_query, "base_values", baseValues, "form", true, false);
         }
         if (attributeValues !== undefined) {
-          _payload[`attribute_values`] = attributeValues;
+          appendQuery(_query, "attribute_values", attributeValues, "form", true, false);
         }
         if (label !== undefined) {
-          _payload[`label`] = label;
+          appendQuery(_query, "label", label, "form", true, false);
         }
         if (quantifiedAssociations !== undefined) {
-          _payload[`quantified_associations`] = quantifiedAssociations;
+          appendQuery(_query, "quantified_associations", quantifiedAssociations, "form", true, false);
         }
         if (completeness !== undefined) {
-          _payload[`completeness`] = completeness;
+          appendQuery(_query, "completeness", completeness, "form", true, false);
         }
         if (manufacturerGpsrComplete !== undefined) {
-          _payload[`manufacturer_gpsr_complete`] = manufacturerGpsrComplete;
+          appendQuery(_query, "manufacturer_gpsr_complete", manufacturerGpsrComplete, "form", true, false);
         }
         if (thumbnail !== undefined) {
-          _payload[`thumbnail`] = thumbnail;
+          appendQuery(_query, "thumbnail", thumbnail, "form", true, false);
         }
         if (classificationPending !== undefined) {
-          _payload[`classification_pending`] = classificationPending;
+          appendQuery(_query, "classification_pending", classificationPending, "form", true, false);
         }
         if (highlightAttributes !== undefined) {
-          _payload[`highlight_attributes`] = highlightAttributes;
+          appendQuery(_query, "highlight_attributes", highlightAttributes, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          appendQuery(_query, "external_refs", externalRefs, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = sourceData;
+          appendQuery(_query, "source_data", sourceData, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          appendQuery(_query, "deleted_at", deletedAt, "form", true, false);
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          appendQuery(_query, "deleted_by", deletedBy, "form", true, false);
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          appendQuery(_query, "deleted_by_id", deletedById, "form", true, false);
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          appendQuery(_query, "trash_batch", trashBatch, "form", true, false);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          appendQuery(_query, "purge_at", purgeAt, "form", true, false);
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -310,6 +317,7 @@ const createSpecs: PromptSpec[] = [
   { key: "status", option: "--status <status>", name: "status", description: "Where the product stands in its release — 'draft' (newly created, the default), 'in_progress' (being worked on), 'in_review' (waiting for release), 'released' (released to the channels), 'phase_out' (sold off, not reordered) or 'blocked' (must not be sold). It sits beside `enabled`, which stays what a shop reads; this app does not derive one from the other. `GET /products/vocabularies/product-status` serves the words and tones.", type: "string", required: false, enum: ["draft","in_progress","in_review","released","phase_out","blocked"] },
   { key: "taxClass", option: "--tax-class <tax-class>", name: "tax_class", description: "The tax class CODE the prices app resolves a VAT rate from — a class of the markets app, which owns the classes and their rates; `POST /products/batch` exists to hand exactly this column to it in bulk. An update that changes it must name an active class of the request's market (of any of the tenant's markets when the request names none), else 400 `unknown_tax_class`; a blank value clears it to null, and the value the product already holds is always accepted. A create stores it as sent.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`create`)
@@ -372,16 +380,22 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
   .option(`--status <status>`, `Where the product stands in its release — 'draft' (newly created, the default), 'in_progress' (being worked on), 'in_review' (waiting for release), 'released' (released to the channels), 'phase_out' (sold off, not reordered) or 'blocked' (must not be sold). It sits beside \`enabled\`, which stays what a shop reads; this app does not derive one from the other. \`GET /products/vocabularies/product-status\` serves the words and tones.`)
   .option(`--tax-class <tax-class>`, `The tax class CODE the prices app resolves a VAT rate from — a class of the markets app, which owns the classes and their rates; \`POST /products/batch\` exists to hand exactly this column to it in bulk. An update that changes it must name an active class of the request's market (of any of the tenant's markets when the request names none), else 400 \`unknown_tax_class\`; a blank value clears it to null, and the value the product already holds is always accepted. A create stores it as sent.`)
   .option(`--trash-batch <trash-batch>`, `The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sku, attributeValues, baseValues, categoryId, channelRelease, channels, copyFrom, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, highlightAttributes, kind, manufacturerId, name, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sourceData, sourceSyncedAt, status, taxClass, trashBatch } = await promptForMissing(
+        const { sku, attributeValues, baseValues, categoryId, channelRelease, channels, copyFrom, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, highlightAttributes, kind, manufacturerId, name, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sourceData, sourceSyncedAt, status, taxClass, trashBatch, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products`;
+        const _apiPath = "\/products";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -391,97 +405,103 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
           Object.assign(_payload, body as RequestParams);
         }
         if (attributeValues !== undefined) {
-          _payload[`attribute_values`] = resolveBodyParam(attributeValues);
+          _payload["attribute_values"] = resolveLooseParam(attributeValues);
         }
         if (baseValues !== undefined) {
-          _payload[`base_values`] = resolveBodyParam(baseValues);
+          _payload["base_values"] = resolveLooseParam(baseValues);
         }
         if (categoryId !== undefined) {
-          _payload[`category_id`] = categoryId;
+          _payload["category_id"] = categoryId;
         }
         if (channelRelease !== undefined) {
-          _payload[`channel_release`] = resolveBodyParam(channelRelease);
+          _payload["channel_release"] = resolveLooseParam(channelRelease);
         }
         if (channels !== undefined) {
-          _payload[`channels`] = channels;
+          _payload["channels"] = channels;
         }
         if (copyFrom !== undefined) {
-          _payload[`copy_from`] = copyFrom;
+          _payload["copy_from"] = copyFrom;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (familyId !== undefined) {
-          _payload[`family_id`] = familyId;
+          _payload["family_id"] = familyId;
         }
         if (familyVariantId !== undefined) {
-          _payload[`family_variant_id`] = familyVariantId;
+          _payload["family_variant_id"] = familyVariantId;
         }
         if (highlightAttributes !== undefined) {
-          _payload[`highlight_attributes`] = resolveBodyParam(highlightAttributes);
+          _payload["highlight_attributes"] = resolveLooseParam(highlightAttributes);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (manufacturerId !== undefined) {
-          _payload[`manufacturer_id`] = manufacturerId;
+          _payload["manufacturer_id"] = manufacturerId;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (quantifiedAssociations !== undefined) {
-          _payload[`quantified_associations`] = resolveBodyParam(quantifiedAssociations);
+          _payload["quantified_associations"] = resolveLooseParam(quantifiedAssociations);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (taxClass !== undefined) {
-          _payload[`tax_class`] = taxClass;
+          _payload["tax_class"] = taxClass;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -493,6 +513,7 @@ const batchSpecs: PromptSpec[] = [
   { key: "full", option: "--full <full>", name: "full", description: "True answers each product as its whole row (`ProductBatchRow`) instead of the four-field reference (`ProductTaxRef`). For a caller that must hand a whole product on — every column and attribute value — without a read per line.", type: "boolean", required: false, default: "false" },
   { key: "ids", option: "--ids [ids...]", name: "ids", description: "Product ids, when the caller already holds them. At most 500.", type: "array", required: false },
   { key: "skus", option: "--skus [skus...]", name: "skus", description: "Product SKUs — the identifier a foreign system carries, which is why this route exists at all. At most 500.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`batch`)
@@ -500,7 +521,9 @@ products
 
 With \`full: true\` each item is the whole row instead — what \`GET /products/{id}\` answers, every column and the complete \`attribute_values\` document, with \`label\` still the resolved name. That mode is for a caller that has to hand a product on and cannot know in advance which fields it will need: punchout's hand-back writes whatever columns and attribute codes a merchant's field mappings name, for every line of a cart, and needs them in one read. Leave it off when four fields will do; the short shape is unchanged by it.
 
-Either way it answers what it FOUND: an id or SKU that names nothing is simply absent from \`items\` rather than an error, so compare the length of what you sent with what came back if a miss matters. For a scannable list use \`GET /products/grid\`.`)
+Either way it answers what it FOUND: an id or SKU that names nothing is simply absent from \`items\` rather than an error, so compare the length of what you sent with what came back if a miss matters. For a scannable list use \`GET /products/grid\`.
+
+A SALES USER (a caller the Sales Portal or the Sales Companion asserts) reads this holding \`revenexx.products.read\`, and is refused with 403 \`missing_permission\` without it. The free-text search is the search service's (\`POST /v1/search/query\`), not a route of this app.`)
   .option(
     `--badges [value]`,
     `True adds \`badges\` — the labels each product shows, lowest priority first — to the four-field reference too. The whole row carries them anyway.`,
@@ -515,16 +538,22 @@ Either way it answers what it FOUND: an id or SKU that names nothing is simply a
   )
   .option(`--ids [ids...]`, `Product ids, when the caller already holds them. At most 500.`)
   .option(`--skus [skus...]`, `Product SKUs — the identifier a foreign system carries, which is why this route exists at all. At most 500.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { badges, full, ids, skus } = await promptForMissing(
+        const { badges, full, ids, skus, idempotencyKey } = await promptForMissing(
           _options,
           batchSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/batch`;
+        const _apiPath = "\/products\/batch";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -534,25 +563,31 @@ Either way it answers what it FOUND: an id or SKU that names nothing is simply a
           Object.assign(_payload, body as RequestParams);
         }
         if (badges !== undefined) {
-          _payload[`badges`] = badges;
+          _payload["badges"] = badges;
         }
         if (full !== undefined) {
-          _payload[`full`] = full;
+          _payload["full"] = full;
         }
         if (ids !== undefined) {
-          _payload[`ids`] = ids;
+          _payload["ids"] = ids;
         }
         if (skus !== undefined) {
-          _payload[`skus`] = skus;
+          _payload["skus"] = skus;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -566,7 +601,7 @@ const classificationSummarySpecs: PromptSpec[] = [
 products
   .command(`classification-summary`)
   .description(`One read for the classifications app's overview page. Coverage: products in total, with a classification, without one, and with a class the standard does not know (\`check_state: missing\`); per standard the products and the check states; the completeness average over every measured classification and how many fall below \`below\`; the \`top\` classes by products with their completeness. The work list: every value kept marked — free text in a choice (\`unresolved\`, with its most frequent texts), the wrong kind (\`invalid\` with its reason), a code outside the class (\`outside_class\`), not verified (\`unverified\`) — per attribute, with how many values and products and up to five product ids. Filter suggestions: for the five classes with the most products, the classification attributes of that standard whose value type can be filtered on (select, number, range, boolean) that at least half of the class's products hold with at least two distinct values (an \`invalid\` value does not count), up to eight per class, best share first, with \`is_filterable\` as it stands. Nothing is switched here: making an attribute filterable is \`PUT /products/attributes/{id}\` with \`{"is_filterable": true}\`, on a person's click (E37). Products in the trash do not count. The coverage and the completeness are counted by the data store over every classification (a completeness without a numeric ratio is not measured); the work list and the filter suggestions are drawn from the values of up to 200 live products of each of the five most-used classes, and \`scanned.truncated\` is true when that sample is smaller than the classified products.`)
-  .option(`--below <below>`, `The completeness share a classification counts as below. Default 0.8.`, parseInteger)
+  .option(`--below <below>`, `The completeness share a classification counts as below. Default 0.8.`, parseNumber)
   .option(`--top <top>`, `How many classes the breakdown lists. Default 10.`, parseInteger)
   .action(
     actionRunner(
@@ -577,22 +612,25 @@ products
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/classification-summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/classification-summary";
+        const _query: QueryPair[] = [];
         if (below !== undefined) {
-          _payload[`below`] = below;
+          appendQuery(_query, "below", below, "form", true, false);
         }
         if (top !== undefined) {
-          _payload[`top`] = top;
+          appendQuery(_query, "top", top, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -600,17 +638,18 @@ products
   );
 registerPromptSpecs(products.commands.at(-1)!, classificationSummarySpecs, { method: "get" });
 const classificationValuesResolveSpecs: PromptSpec[] = [
-  { key: "items", option: "--items [items...]", name: "items", description: "The products to resolve, at most 200.", type: "array", required: true },
+  { key: "items", option: "--items <items>", name: "items", description: "The products to resolve, at most 200.", type: "object", required: true },
   { key: "correlationId", option: "--correlation-id <correlation-id>", name: "correlation_id", description: "The import's id for this chunk (job and chunk index; the halves of a split chunk append `/1` and `/2`). What a call creates is recorded under it, and a call with the same id, or a half's id, answers those attributes and own features as created again — so a chunk asked again after a call ended without an answer still reports what the first attempt created. Optional: without it nothing is recorded.", type: "string", required: false },
   { key: "createAttributes", option: "--create-attributes <create-attributes>", name: "create_attributes", description: "Create the classification attribute of a feature that has none.", type: "boolean", required: false, default: "true" },
   { key: "createOwnFeatures", option: "--create-own-features <create-own-features>", name: "create_own_features", description: "Add a feature the class does not foresee to it as the merchant's own.", type: "boolean", required: false, default: "true" },
   { key: "language", option: "--language <language>", name: "language", description: "The language the file is written in (BMEcat's LANGUAGE): an option label matched in another language is stored as its code and counted as a hint (`other_language`). Left out, the languages of the tenant's markets. `languages` takes several.", type: "string", required: false },
   { key: "languages", option: "--languages [languages...]", name: "languages", description: "Several languages the file is written in; see `language`.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`classification-values-resolve`)
   .description(`The one resolution path a product write takes, for up to 200 products at once and WITHOUT writing a product — what a bulk import (baseline-io) calls before it writes through its own channel. Each item names its classifications and its values, by attribute code (\`attributes\`) or by the feature as the import knows it (\`features\`: \`{system, feature, value | values, unit}\`; ETIM's BMEcat id \`EF000008EU570448\` carries the unit). Answered per item: the values to store under the attribute codes, whether the product waits for the standards, each classification checked with its release and completeness, and the report. An attribute missing for a feature is created (unless \`create_attributes\` is false), and a feature the class does not foresee is added to it as the merchant's own (unless \`create_own_features\` is false). Nothing is refused for a value.`)
-  .option(`--items [items...]`, `The products to resolve, at most 200.`)
+  .option(`--items <items>`, `The products to resolve, at most 200.`)
   .option(`--correlation-id <correlation-id>`, `The import's id for this chunk (job and chunk index; the halves of a split chunk append \`/1\` and \`/2\`). What a call creates is recorded under it, and a call with the same id, or a half's id, answers those attributes and own features as created again — so a chunk asked again after a call ended without an answer still reports what the first attempt created. Optional: without it nothing is recorded.`)
   .option(
     `--create-attributes [value]`,
@@ -626,16 +665,22 @@ products
   )
   .option(`--language <language>`, `The language the file is written in (BMEcat's LANGUAGE): an option label matched in another language is stored as its code and counted as a hint (\`other_language\`). Left out, the languages of the tenant's markets. \`languages\` takes several.`)
   .option(`--languages [languages...]`, `Several languages the file is written in; see \`language\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { items, correlationId, createAttributes, createOwnFeatures, language, languages } = await promptForMissing(
+        const { items, correlationId, createAttributes, createOwnFeatures, language, languages, idempotencyKey } = await promptForMissing(
           _options,
           classificationValuesResolveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/classification-values/resolve`;
+        const _apiPath = "\/products\/classification-values\/resolve";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -645,31 +690,37 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (correlationId !== undefined) {
-          _payload[`correlation_id`] = correlationId;
+          _payload["correlation_id"] = correlationId;
         }
         if (createAttributes !== undefined) {
-          _payload[`create_attributes`] = createAttributes;
+          _payload["create_attributes"] = createAttributes;
         }
         if (createOwnFeatures !== undefined) {
-          _payload[`create_own_features`] = createOwnFeatures;
+          _payload["create_own_features"] = createOwnFeatures;
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (language !== undefined) {
-          _payload[`language`] = language;
+          _payload["language"] = language;
         }
         if (languages !== undefined) {
-          _payload[`languages`] = languages;
+          _payload["languages"] = languages;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -678,21 +729,28 @@ products
 registerPromptSpecs(products.commands.at(-1)!, classificationValuesResolveSpecs, { method: "post" });
 const classificationValuesSettleSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Where the last call stopped; leave out to start.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`classification-values-settle`)
   .description(`Resolves again every product waiting for the classification standards (\`classification_pending\`), a page at a time while the budget lasts: values stored while the standards could not be reached are resolved, classifications that could not be checked are checked. Caller-driven: send the answered \`cursor\` back until \`done\`. Changes nothing, and says so, while the classifications app is not installed (\`installed: false\`) or cannot be reached (\`standards_reachable: false\`). The nightly \`settle-classification-values\` schedule runs the same pass.`)
   .option(`--cursor <cursor>`, `Where the last call stopped; leave out to start.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor } = await promptForMissing(
+        const { cursor, idempotencyKey } = await promptForMissing(
           _options,
           classificationValuesSettleSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/classification-values/settle`;
+        const _apiPath = "\/products\/classification-values\/settle";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -702,16 +760,22 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -753,37 +817,40 @@ It filters on \`q\`, \`kind\`, \`enabled\` and \`family_id\`, and on NOTHING ELS
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/grid`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/grid";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (q !== undefined) {
-          _payload[`q`] = q;
+          appendQuery(_query, "q", q, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          appendQuery(_query, "enabled", enabled, "form", true, false);
         }
         if (familyId !== undefined) {
-          _payload[`family_id`] = familyId;
+          appendQuery(_query, "family_id", familyId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -791,10 +858,11 @@ It filters on \`q\`, \`kind\`, \`enabled\` and \`family_id\`, and on NOTHING ELS
   );
 registerPromptSpecs(products.commands.at(-1)!, gridSpecs, { method: "get" });
 const highlightsAssignSpecs: PromptSpec[] = [
-  { key: "rows", option: "--rows [rows...]", name: "rows", description: "One row per product. A SKU named twice: the later row wins.", type: "array", required: true },
+  { key: "rows", option: "--rows <rows>", name: "rows", description: "One row per product. A SKU named twice: the later row wins.", type: "object", required: true },
   { key: "clearEmpty", option: "--clear-empty <clear-empty>", name: "clear_empty", description: "True: a row naming no highlight clears the product's own list (stored as null). Default: such a row is skipped. A row whose highlights none map is always skipped.", type: "boolean", required: false, default: "false" },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True: map and report, write nothing.", type: "boolean", required: false, default: "false" },
   { key: "prefer", option: "--prefer <prefer>", name: "prefer", description: "Per label, the attribute step 4 takes when it is among the candidates: a file-wide majority from the dry runs' `tally`.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`highlights-assign`)
@@ -803,7 +871,7 @@ products
 When several attributes match a label, the first step that decides wins: 1 \`class_feature\`, a feature of the product's class (with the classifications app and a classified product); 2 \`family_order\`, the attribute the product's family lists, the one higher in its order; 3 \`classification_first\`, a classification attribute before an own one; 4 \`majority\`, the attribute \`prefer\` names for the label, else the one chosen most often for it in the rest of the call; 5 \`alphabetical\`, the first code. A label without an attribute or without a value is left out and reported; nothing aborts the call. When the classifications app cannot be read, step 1 is skipped and \`class_features\` says \`unavailable\`.
 
 \`dry_run: true\` answers the same report and writes nothing. Its \`tally\` counts, per label, the attributes chosen without steps 4 and 5: summed over a file's dry-run batches, the most chosen code per label is what \`prefer\` sends with the writing calls, so the whole file's majority decides. The field is no source-led one: a product an import leads is written too.`)
-  .option(`--rows [rows...]`, `One row per product. A SKU named twice: the later row wins.`)
+  .option(`--rows <rows>`, `One row per product. A SKU named twice: the later row wins.`)
   .option(
     `--clear-empty [value]`,
     `True: a row naming no highlight clears the product's own list (stored as null). Default: such a row is skipped. A row whose highlights none map is always skipped.`,
@@ -817,16 +885,22 @@ When several attributes match a label, the first step that decides wins: 1 \`cla
       value === undefined ? true : parseBool(value),
   )
   .option(`--prefer <prefer>`, `Per label, the attribute step 4 takes when it is among the candidates: a file-wide majority from the dry runs' \`tally\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { rows, clearEmpty, dryRun, prefer } = await promptForMissing(
+        const { rows, clearEmpty, dryRun, prefer, idempotencyKey } = await promptForMissing(
           _options,
           highlightsAssignSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/highlights/assign`;
+        const _apiPath = "\/products\/highlights\/assign";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -836,25 +910,31 @@ When several attributes match a label, the first step that decides wins: 1 \`cla
           Object.assign(_payload, body as RequestParams);
         }
         if (clearEmpty !== undefined) {
-          _payload[`clear_empty`] = clearEmpty;
+          _payload["clear_empty"] = clearEmpty;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (prefer !== undefined) {
-          _payload[`prefer`] = resolveBodyParam(prefer);
+          _payload["prefer"] = resolveBodyParam(prefer);
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          _payload["rows"] = resolveBodyParam(rows);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -865,6 +945,7 @@ const labelsSpecs: PromptSpec[] = [
   { key: "channel", option: "--channel <channel>", name: "channel", description: "A channel code (the channels app's). Its own name wins over every other scope. A code no product carries values for is not an error; such a product resolves as without a channel.", type: "string", required: false },
   { key: "ids", option: "--ids [ids...]", name: "ids", description: "Product ids to name. At most 500.", type: "array", required: false },
   { key: "skus", option: "--skus [skus...]", name: "skus", description: "Product SKUs to name. At most 500.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`labels`)
@@ -872,20 +953,28 @@ products
 
 With \`channel\`, that channel's own name wins: its channel_specific value, then its channel_locale_specific values in the label_locales order, before everything else. A product that carries no name of its own in the channel resolves as without one. Without \`channel\` the answer is unchanged.
 
-It reports WHERE the name was found, which is the half that matters: \`source: "sku"\` means the catalog holds no name for this product and the SKU is standing in for one, so show it as a missing name rather than as a name. Writes nothing, and answers only what it found.`)
+It reports WHERE the name was found, which is the half that matters: \`source: "sku"\` means the catalog holds no name for this product and the SKU is standing in for one, so show it as a missing name rather than as a name. Writes nothing, and answers only what it found.
+
+A SALES USER (a caller the Sales Portal or the Sales Companion asserts) reads this holding \`revenexx.products.read\`, and is refused with 403 \`missing_permission\` without it. The free-text search is the search service's (\`POST /v1/search/query\`), not a route of this app.`)
   .option(`--channel <channel>`, `A channel code (the channels app's). Its own name wins over every other scope. A code no product carries values for is not an error; such a product resolves as without a channel.`)
   .option(`--ids [ids...]`, `Product ids to name. At most 500.`)
   .option(`--skus [skus...]`, `Product SKUs to name. At most 500.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { channel, ids, skus } = await promptForMissing(
+        const { channel, ids, skus, idempotencyKey } = await promptForMissing(
           _options,
           labelsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/labels`;
+        const _apiPath = "\/products\/labels";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -895,22 +984,28 @@ It reports WHERE the name was found, which is the half that matters: \`source: "
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (ids !== undefined) {
-          _payload[`ids`] = ids;
+          _payload["ids"] = ids;
         }
         if (skus !== undefined) {
-          _payload[`skus`] = skus;
+          _payload["skus"] = skus;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -945,7 +1040,7 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
   .option(`--product-id <product-id>`, `Exact match on \`product_id\`. The product the relation starts at — the one whose detail page shows it.`)
   .option(`--association-type-id <association-type-id>`, `Exact match on \`association_type_id\`. Which kind of relation this is — the \`association_types\` row.`)
   .option(`--target-product-id <target-product-id>`, `Exact match on \`target_product_id\`. The product the relation points at — the accessory, the spare part, the cross-sell.`)
-  .option(`--quantity <quantity>`, `Exact match on \`quantity\`. How many of the target belong to the source — the 4 in "this bundle contains 4 casters". Only meaningful when the association type carries \`is_quantified\`; null on an ordinary cross-sell.`, parseInteger)
+  .option(`--quantity <quantity>`, `Exact match on \`quantity\`. How many of the target belong to the source — the 4 in "this bundle contains 4 casters". Only meaningful when the association type carries \`is_quantified\`; null on an ordinary cross-sell.`, parseNumber)
   .option(`--position <position>`, `Exact match on \`position\`. Order in which the targets are shown, ascending.`, parseInteger)
   .option(`--created-at <created-at>`, `Exact match on \`created_at\`. When the row was created. Server-set — it is not part of any request body.`)
   .option(`--updated-at <updated-at>`, `Exact match on \`updated_at\`. When the row was last written. Server-set — it is not part of any request body.`)
@@ -964,56 +1059,59 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_associations`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/product_associations";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (associationTypeId !== undefined) {
-          _payload[`association_type_id`] = associationTypeId;
+          appendQuery(_query, "association_type_id", associationTypeId, "form", true, false);
         }
         if (targetProductId !== undefined) {
-          _payload[`target_product_id`] = targetProductId;
+          appendQuery(_query, "target_product_id", targetProductId, "form", true, false);
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          appendQuery(_query, "quantity", quantity, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1026,6 +1124,7 @@ const productAssociationsCreateSpecs: PromptSpec[] = [
   { key: "targetProductId", option: "--target-product-id <target-product-id>", name: "target_product_id", description: "The product the relation points at — the accessory, the spare part, the cross-sell.", type: "string", required: true },
   { key: "position", option: "--position <position>", name: "position", description: "Order in which the targets are shown, ascending.", type: "integer", required: false },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "How many of the target belong to the source — the 4 in \"this bundle contains 4 casters\". Only meaningful when the association type carries `is_quantified`; null on an ordinary cross-sell.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`product-associations-create`)
@@ -1038,17 +1137,23 @@ One relation from one product to another, of a declared type: this drill's acces
   .option(`--product-id <product-id>`, `The product the relation starts at — the one whose detail page shows it.`)
   .option(`--target-product-id <target-product-id>`, `The product the relation points at — the accessory, the spare part, the cross-sell.`)
   .option(`--position <position>`, `Order in which the targets are shown, ascending.`, parseInteger)
-  .option(`--quantity <quantity>`, `How many of the target belong to the source — the 4 in "this bundle contains 4 casters". Only meaningful when the association type carries \`is_quantified\`; null on an ordinary cross-sell.`, parseInteger)
+  .option(`--quantity <quantity>`, `How many of the target belong to the source — the 4 in "this bundle contains 4 casters". Only meaningful when the association type carries \`is_quantified\`; null on an ordinary cross-sell.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { associationTypeId, productId, targetProductId, position, quantity } = await promptForMissing(
+        const { associationTypeId, productId, targetProductId, position, quantity, idempotencyKey } = await promptForMissing(
           _options,
           productAssociationsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_associations`;
+        const _apiPath = "\/products\/product_associations";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1058,28 +1163,34 @@ One relation from one product to another, of a declared type: this drill's acces
           Object.assign(_payload, body as RequestParams);
         }
         if (associationTypeId !== undefined) {
-          _payload[`association_type_id`] = associationTypeId;
+          _payload["association_type_id"] = associationTypeId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (targetProductId !== undefined) {
-          _payload[`target_product_id`] = targetProductId;
+          _payload["target_product_id"] = targetProductId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1088,6 +1199,7 @@ One relation from one product to another, of a declared type: this drill's acces
 registerPromptSpecs(products.commands.at(-1)!, productAssociationsCreateSpecs, { method: "post" });
 const productAssociationsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `product_associations` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/product_associations`. An id no product association of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/product_associations", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`product-associations-delete`)
@@ -1097,26 +1209,37 @@ Nothing in this schema references it, so nothing else changes.
 
 An id no product association of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
   .option(`--id <id>`, `The \`product_associations\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/product_associations\`. An id no product association of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           productAssociationsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`products product-associations-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_associations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/product_associations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1145,16 +1268,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_associations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/product_associations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1168,6 +1294,7 @@ const productAssociationsUpdateSpecs: PromptSpec[] = [
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product the relation starts at — the one whose detail page shows it.", type: "string", required: false },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "How many of the target belong to the source — the 4 in \"this bundle contains 4 casters\". Only meaningful when the association type carries `is_quantified`; null on an ordinary cross-sell.", type: "number", required: false },
   { key: "targetProductId", option: "--target-product-id <target-product-id>", name: "target_product_id", description: "The product the relation points at — the accessory, the spare part, the cross-sell.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`product-associations-update`)
@@ -1180,18 +1307,24 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--association-type-id <association-type-id>`, `Which kind of relation this is — the \`association_types\` row.`)
   .option(`--position <position>`, `Order in which the targets are shown, ascending.`, parseInteger)
   .option(`--product-id <product-id>`, `The product the relation starts at — the one whose detail page shows it.`)
-  .option(`--quantity <quantity>`, `How many of the target belong to the source — the 4 in "this bundle contains 4 casters". Only meaningful when the association type carries \`is_quantified\`; null on an ordinary cross-sell.`, parseInteger)
+  .option(`--quantity <quantity>`, `How many of the target belong to the source — the 4 in "this bundle contains 4 casters". Only meaningful when the association type carries \`is_quantified\`; null on an ordinary cross-sell.`, parseNumber)
   .option(`--target-product-id <target-product-id>`, `The product the relation points at — the accessory, the spare part, the cross-sell.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, associationTypeId, position, productId, quantity, targetProductId } = await promptForMissing(
+        const { id, associationTypeId, position, productId, quantity, targetProductId, idempotencyKey } = await promptForMissing(
           _options,
           productAssociationsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_associations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/product_associations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1201,28 +1334,34 @@ A body that names nothing writable is refused with 400 rather than answered as a
           Object.assign(_payload, body as RequestParams);
         }
         if (associationTypeId !== undefined) {
-          _payload[`association_type_id`] = associationTypeId;
+          _payload["association_type_id"] = associationTypeId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (targetProductId !== undefined) {
-          _payload[`target_product_id`] = targetProductId;
+          _payload["target_product_id"] = targetProductId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1284,65 +1423,68 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_classifications`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/product_classifications";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          appendQuery(_query, "system", system, "form", true, false);
         }
         if (release !== undefined) {
-          _payload[`release`] = release;
+          appendQuery(_query, "release", release, "form", true, false);
         }
         if (classCode !== undefined) {
-          _payload[`class_code`] = classCode;
+          appendQuery(_query, "class_code", classCode, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (checkState !== undefined) {
-          _payload[`check_state`] = checkState;
+          appendQuery(_query, "check_state", checkState, "form", true, false);
         }
         if (completeness !== undefined) {
-          _payload[`completeness`] = completeness;
+          appendQuery(_query, "completeness", completeness, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1356,6 +1498,7 @@ const productClassificationsCreateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Sort order of this classification among the product's classifications.", type: "integer", required: false },
   { key: "release", option: "--release <release>", name: "release", description: "The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.", type: "string", required: false },
   { key: "source", option: "--source <source>", name: "source", description: "How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). `GET /products/vocabularies/classification-sources` serves the words.", type: "string", required: false, enum: ["import","manual","derived"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`product-classifications-create`)
@@ -1370,16 +1513,22 @@ One classification of one product: a class of a standard (ETIM, ECLASS, UNSPSC, 
   .option(`--position <position>`, `Sort order of this classification among the product's classifications.`, parseInteger)
   .option(`--release <release>`, `The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.`)
   .option(`--source <source>`, `How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). \`GET /products/vocabularies/classification-sources\` serves the words.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { classCode, productId, system, position, release, source } = await promptForMissing(
+        const { classCode, productId, system, position, release, source, idempotencyKey } = await promptForMissing(
           _options,
           productClassificationsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_classifications`;
+        const _apiPath = "\/products\/product_classifications";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1389,31 +1538,37 @@ One classification of one product: a class of a standard (ETIM, ECLASS, UNSPSC, 
           Object.assign(_payload, body as RequestParams);
         }
         if (classCode !== undefined) {
-          _payload[`class_code`] = classCode;
+          _payload["class_code"] = classCode;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (release !== undefined) {
-          _payload[`release`] = release;
+          _payload["release"] = release;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          _payload["system"] = system;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1422,6 +1577,7 @@ One classification of one product: a class of a standard (ETIM, ECLASS, UNSPSC, 
 registerPromptSpecs(products.commands.at(-1)!, productClassificationsCreateSpecs, { method: "post" });
 const productClassificationsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `product_classifications` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/product_classifications`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/product_classifications", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`product-classifications-delete`)
@@ -1431,26 +1587,37 @@ Nothing in this schema references it, so nothing else changes.
 
 An id no product classification of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
   .option(`--id <id>`, `The \`product_classifications\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/product_classifications\`. An id no product classification of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           productClassificationsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`products product-classifications-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_classifications/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/product_classifications\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1479,16 +1646,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_classifications/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/product_classifications\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1503,6 +1673,7 @@ const productClassificationsUpdateSpecs: PromptSpec[] = [
   { key: "release", option: "--release <release>", name: "release", description: "The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.", type: "string", required: false },
   { key: "source", option: "--source <source>", name: "source", description: "How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). `GET /products/vocabularies/classification-sources` serves the words.", type: "string", required: false, enum: ["import","manual","derived"] },
   { key: "system", option: "--system <system>", name: "system", description: "The classification standard, by its code in capitals: `ETIM`, `ECLASS`, `UNSPSC`, `GS1_GPC`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`product-classifications-update`)
@@ -1518,16 +1689,22 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--release <release>`, `The release of the standard the class was given in. Filled with the release the tenant uses when a write leaves it out and the standards answer; empty while that could not be asked. One classification per product, standard and release.`)
   .option(`--source <source>`, `How the product came to carry it: 'import' (brought by an import), 'manual' (given by a person, the default) or 'derived' (translated from another classification by a mapping). \`GET /products/vocabularies/classification-sources\` serves the words.`)
   .option(`--system <system>`, `The classification standard, by its code in capitals: \`ETIM\`, \`ECLASS\`, \`UNSPSC\`, \`GS1_GPC\`, a revenexx standard or the tenant's own. A lower-case code is stored in capitals.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, classCode, position, productId, release, source, system } = await promptForMissing(
+        const { id, classCode, position, productId, release, source, system, idempotencyKey } = await promptForMissing(
           _options,
           productClassificationsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_classifications/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/product_classifications\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1537,31 +1714,37 @@ A body that names nothing writable is refused with 400 rather than answered as a
           Object.assign(_payload, body as RequestParams);
         }
         if (classCode !== undefined) {
-          _payload[`class_code`] = classCode;
+          _payload["class_code"] = classCode;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (release !== undefined) {
-          _payload[`release`] = release;
+          _payload["release"] = release;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          _payload["system"] = system;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1571,6 +1754,7 @@ registerPromptSpecs(products.commands.at(-1)!, productClassificationsUpdateSpecs
 const releaseMigrationSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "The `cursor` the previous call answered — a product id — to continue where it stopped. Omitted or null starts at the first product.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing. False releases the products.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`release-migration`)
@@ -1588,16 +1772,22 @@ products
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, dryRun } = await promptForMissing(
+        const { cursor, dryRun, idempotencyKey } = await promptForMissing(
           _options,
           releaseMigrationSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/release-migration`;
+        const _apiPath = "\/products\/release-migration";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1607,19 +1797,25 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1633,16 +1829,19 @@ products
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/products/setup`;
+        const _apiPath = "\/products\/setup";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1650,31 +1849,43 @@ products
   );
 const setupUnmarkSpecs: PromptSpec[] = [
   { key: "key", option: "--key <key>", name: "key", description: "The step's key in `cockpit.json#setup` — `families`, `release` or `grid`.", type: "string", required: true, resource: { listPath: "/products/setup", hasLimit: false } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`setup-unmark`)
   .description(`Removes the mark \`PUT /products/setup/{key}\` set, so the step answers what its data says again: done with \`by: 'data'\` when what it names exists, open otherwise. Removing a mark that is not there changes nothing. Answers the whole checklist as \`GET /products/setup\` does.`)
   .option(`--key <key>`, `The step's key in \`cockpit.json#setup\` — \`families\`, \`release\` or \`grid\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { key } = await promptForMissing(
+        const { key, idempotencyKey } = await promptForMissing(
           _options,
           setupUnmarkSpecs,
           _command,
         );
         await confirmDestructive(`products setup-unmark`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/setup/{key}`.replace(`{key}`, key);
+        const _apiPath = "\/products\/setup\/{key}".replace("{key}", encodeURIComponent(simpleValue(key, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1683,30 +1894,42 @@ products
 registerPromptSpecs(products.commands.at(-1)!, setupUnmarkSpecs, { method: "delete", destructive: true });
 const setupMarkSpecs: PromptSpec[] = [
   { key: "key", option: "--key <key>", name: "key", description: "The step's key in `cockpit.json#setup` — `families`, `release` or `grid`.", type: "string", required: true, resource: { listPath: "/products/setup", hasLimit: false } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`setup-mark`)
   .description(`Marks one step of the setup checklist done by hand, for a step that is settled outside this app or that a merchant decides to skip. The step then answers done with \`by: 'hand'\` whatever its data says, until the mark is removed. Marking a marked step again changes nothing. Answers the whole checklist as \`GET /products/setup\` does.`)
   .option(`--key <key>`, `The step's key in \`cockpit.json#setup\` — \`families\`, \`release\` or \`grid\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { key } = await promptForMissing(
+        const { key, idempotencyKey } = await promptForMissing(
           _options,
           setupMarkSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/setup/{key}`.replace(`{key}`, key);
+        const _apiPath = "\/products\/setup\/{key}".replace("{key}", encodeURIComponent(simpleValue(key, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1729,16 +1952,19 @@ products
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/tax-classes/{code}/usage`.replace(`{code}`, code);
+        const _apiPath = "\/products\/tax-classes\/{code}\/usage".replace("{code}", encodeURIComponent(simpleValue(code, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1808,80 +2034,83 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/text_mappings`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/text_mappings";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          appendQuery(_query, "system", system, "form", true, false);
         }
         if (feature !== undefined) {
-          _payload[`feature`] = feature;
+          appendQuery(_query, "feature", feature, "form", true, false);
         }
         if (attributeCode !== undefined) {
-          _payload[`attribute_code`] = attributeCode;
+          appendQuery(_query, "attribute_code", attributeCode, "form", true, false);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
         if (text !== undefined) {
-          _payload[`text`] = text;
+          appendQuery(_query, "text", text, "form", true, false);
         }
         if (textKey !== undefined) {
-          _payload[`text_key`] = textKey;
+          appendQuery(_query, "text_key", textKey, "form", true, false);
         }
         if (valueCode !== undefined) {
-          _payload[`value_code`] = valueCode;
+          appendQuery(_query, "value_code", valueCode, "form", true, false);
         }
         if (featureLabel !== undefined) {
-          _payload[`feature_label`] = featureLabel;
+          appendQuery(_query, "feature_label", featureLabel, "form", true, false);
         }
         if (valueLabel !== undefined) {
-          _payload[`value_label`] = valueLabel;
+          appendQuery(_query, "value_label", valueLabel, "form", true, false);
         }
         if (applyState !== undefined) {
-          _payload[`apply_state`] = applyState;
+          appendQuery(_query, "apply_state", applyState, "form", true, false);
         }
         if (applyCursor !== undefined) {
-          _payload[`apply_cursor`] = applyCursor;
+          appendQuery(_query, "apply_cursor", applyCursor, "form", true, false);
         }
         if (appliedProducts !== undefined) {
-          _payload[`applied_products`] = appliedProducts;
+          appendQuery(_query, "applied_products", appliedProducts, "form", true, false);
         }
         if (appliedAt !== undefined) {
-          _payload[`applied_at`] = appliedAt;
+          appendQuery(_query, "applied_at", appliedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1894,6 +2123,7 @@ const textMappingsCreateSpecs: PromptSpec[] = [
   { key: "text", option: "--text <text>", name: "text", description: "The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.", type: "string", required: true },
   { key: "valueCode", option: "--value-code <value-code>", name: "value_code", description: "The value of the standard the text means. Checked against the standard on every write; a new code is applied again.", type: "string", required: true },
   { key: "locale", option: "--locale <locale>", name: "locale", description: "The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`text-mappings-create`)
@@ -1907,16 +2137,22 @@ A free text mapped to a value of a classification standard, once, for every prod
   .option(`--text <text>`, `The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.`)
   .option(`--value-code <value-code>`, `The value of the standard the text means. Checked against the standard on every write; a new code is applied again.`)
   .option(`--locale <locale>`, `The language the text is in, as a language key; empty for every language. In a language's values the mapping of that language wins over the one for every language.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { feature, system, text, valueCode, locale } = await promptForMissing(
+        const { feature, system, text, valueCode, locale, idempotencyKey } = await promptForMissing(
           _options,
           textMappingsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/text_mappings`;
+        const _apiPath = "\/products\/text_mappings";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1926,28 +2162,34 @@ A free text mapped to a value of a classification standard, once, for every prod
           Object.assign(_payload, body as RequestParams);
         }
         if (feature !== undefined) {
-          _payload[`feature`] = feature;
+          _payload["feature"] = feature;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          _payload["system"] = system;
         }
         if (text !== undefined) {
-          _payload[`text`] = text;
+          _payload["text"] = text;
         }
         if (valueCode !== undefined) {
-          _payload[`value_code`] = valueCode;
+          _payload["value_code"] = valueCode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1956,6 +2198,7 @@ A free text mapped to a value of a classification standard, once, for every prod
 registerPromptSpecs(products.commands.at(-1)!, textMappingsCreateSpecs, { method: "post" });
 const textMappingsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `text_mappings` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/text_mappings`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/text_mappings", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`text-mappings-delete`)
@@ -1965,26 +2208,37 @@ Nothing in this schema references it, so nothing else changes.
 
 An id no text mapping of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
   .option(`--id <id>`, `The \`text_mappings\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/text_mappings\`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           textMappingsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`products text-mappings-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/text_mappings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/text_mappings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2013,16 +2267,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/text_mappings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/text_mappings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2036,6 +2293,7 @@ const textMappingsUpdateSpecs: PromptSpec[] = [
   { key: "system", option: "--system <system>", name: "system", description: "The standard of the feature, by its code in capitals.", type: "string", required: false },
   { key: "text", option: "--text <text>", name: "text", description: "The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.", type: "string", required: false },
   { key: "valueCode", option: "--value-code <value-code>", name: "value_code", description: "The value of the standard the text means. Checked against the standard on every write; a new code is applied again.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`text-mappings-update`)
@@ -2050,16 +2308,22 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--system <system>`, `The standard of the feature, by its code in capitals.`)
   .option(`--text <text>`, `The free text as it was entered. Compared normalised: blanks collapsed, case ignored. Does not change.`)
   .option(`--value-code <value-code>`, `The value of the standard the text means. Checked against the standard on every write; a new code is applied again.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, feature, locale, system, text, valueCode } = await promptForMissing(
+        const { id, feature, locale, system, text, valueCode, idempotencyKey } = await promptForMissing(
           _options,
           textMappingsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/text_mappings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/text_mappings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2069,28 +2333,34 @@ A body that names nothing writable is refused with 400 rather than answered as a
           Object.assign(_payload, body as RequestParams);
         }
         if (feature !== undefined) {
-          _payload[`feature`] = feature;
+          _payload["feature"] = feature;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          _payload["system"] = system;
         }
         if (text !== undefined) {
-          _payload[`text`] = text;
+          _payload["text"] = text;
         }
         if (valueCode !== undefined) {
-          _payload[`value_code`] = valueCode;
+          _payload["value_code"] = valueCode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2100,6 +2370,7 @@ registerPromptSpecs(products.commands.at(-1)!, textMappingsUpdateSpecs, { method
 const textMappingsApplySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `text_mappings` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/text_mappings`. An id no text mapping of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/text_mappings", hasLimit: true } },
   { key: "restart", option: "--restart <restart>", name: "restart", description: "Start from the first product again.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`text-mappings-apply`)
@@ -2111,16 +2382,22 @@ products
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, restart } = await promptForMissing(
+        const { id, restart, idempotencyKey } = await promptForMissing(
           _options,
           textMappingsApplySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/text_mappings/{id}/apply`.replace(`{id}`, id);
+        const _apiPath = "\/products\/text_mappings\/{id}\/apply".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2130,16 +2407,22 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (restart !== undefined) {
-          _payload[`restart`] = restart;
+          _payload["restart"] = restart;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2149,6 +2432,7 @@ registerPromptSpecs(products.commands.at(-1)!, textMappingsApplySpecs, { method:
 const thumbnailsRefreshSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "The `cursor` the previous call answered — a product id — to continue where it stopped. Omitted or null starts at the first product.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing. False stores the thumbnails.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`thumbnails-refresh`)
@@ -2164,16 +2448,22 @@ products
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, dryRun } = await promptForMissing(
+        const { cursor, dryRun, idempotencyKey } = await promptForMissing(
           _options,
           thumbnailsRefreshSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/thumbnails/refresh`;
+        const _apiPath = "\/products\/thumbnails\/refresh";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2183,47 +2473,73 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, thumbnailsRefreshSpecs, { method: "post" });
+const emptyTrashSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 products
   .command(`empty-trash`)
   .description(`Deletes the products in the trash for good, oldest first, up to 200 per call, each through the same checks as a second \`DELETE\`. One that is held is reported with its reason and the rest go on; \`more\` says another call has work left. Refused with 403 for a storefront contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          emptyTrashSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/products/trash/empty`;
+        const _apiPath = "\/products\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(products.commands.at(-1)!, emptyTrashSpecs, { method: "post" });
 const vocabulariesListSpecs: PromptSpec[] = [
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
@@ -2247,23 +2563,26 @@ The set is a fixed property of this app rather than tenant data, so it is the sa
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/vocabularies`;
+        const _apiPath = "\/products\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2286,16 +2605,19 @@ products
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/products\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2304,6 +2626,7 @@ products
 registerPromptSpecs(products.commands.at(-1)!, vocabulariesGetSpecs, { method: "get" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`delete`)
@@ -2315,26 +2638,37 @@ The second call deletes it for good, with the rows of its group, and only then d
 
 An id no product of this tenant carries answers 404.`)
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`products delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2350,7 +2684,9 @@ products
 
 The catalog itself. A product row carries only what every product has — SKU, kind, family, enabled, tax class — and everything the tenant modelled lives in the \`attribute_values\` jsonb document, keyed by attribute CODE inside one of four scope buckets (common, per locale, per channel, per channel and locale). \`label\` is a generated column, maintained by the database so a grid of twenty thousand rows can sort and filter on a name with no join. \`kind\` says where the row sits in the variant hierarchy: a \`model\` carries what its variants share and is never sold itself.
 
-An id no product of this tenant carries answers 404, and so does one belonging to another tenant: row-level security makes that row invisible rather than forbidden. A malformed id answers 400 before the route is reached. Nothing is resolved for you here — for the display name, the family code and the grid attributes already unpacked, use \`GET /products/grid\` or \`POST /products/labels\`.`)
+An id no product of this tenant carries answers 404, and so does one belonging to another tenant: row-level security makes that row invisible rather than forbidden. A malformed id answers 400 before the route is reached. Nothing is resolved for you here — for the display name, the family code and the grid attributes already unpacked, use \`GET /products/grid\` or \`POST /products/labels\`.
+
+A SALES USER (a caller the Sales Portal or the Sales Companion asserts) reads this holding \`revenexx.products.read\`, and is refused with 403 \`missing_permission\` without it. The free-text search is the search service's (\`POST /v1/search/query\`), not a route of this app.`)
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .action(
     actionRunner(
@@ -2361,16 +2697,19 @@ An id no product of this tenant carries answers 404, and so does one belonging t
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2404,6 +2743,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "status", option: "--status <status>", name: "status", description: "Where the product stands in its release — 'draft' (newly created, the default), 'in_progress' (being worked on), 'in_review' (waiting for release), 'released' (released to the channels), 'phase_out' (sold off, not reordered) or 'blocked' (must not be sold). It sits beside `enabled`, which stays what a shop reads; this app does not derive one from the other. `GET /products/vocabularies/product-status` serves the words and tones.", type: "string", required: false, enum: ["draft","in_progress","in_review","released","phase_out","blocked"] },
   { key: "taxClass", option: "--tax-class <tax-class>", name: "tax_class", description: "The tax class CODE the prices app resolves a VAT rate from — a class of the markets app, which owns the classes and their rates; `POST /products/batch` exists to hand exactly this column to it in bulk. An update that changes it must name an active class of the request's market (of any of the tenant's markets when the request names none), else 400 `unknown_tax_class`; a blank value clears it to null, and the value the product already holds is always accepted. A create stores it as sent.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`update`)
@@ -2464,16 +2804,22 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
   .option(`--status <status>`, `Where the product stands in its release — 'draft' (newly created, the default), 'in_progress' (being worked on), 'in_review' (waiting for release), 'released' (released to the channels), 'phase_out' (sold off, not reordered) or 'blocked' (must not be sold). It sits beside \`enabled\`, which stays what a shop reads; this app does not derive one from the other. \`GET /products/vocabularies/product-status\` serves the words and tones.`)
   .option(`--tax-class <tax-class>`, `The tax class CODE the prices app resolves a VAT rate from — a class of the markets app, which owns the classes and their rates; \`POST /products/batch\` exists to hand exactly this column to it in bulk. An update that changes it must name an active class of the request's market (of any of the tenant's markets when the request names none), else 400 \`unknown_tax_class\`; a blank value clears it to null, and the value the product already holds is always accepted. A create stores it as sent.`)
   .option(`--trash-batch <trash-batch>`, `The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, attributeValues, baseValues, channelRelease, channels, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, highlightAttributes, kind, manufacturerId, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sku, sourceData, sourceSyncedAt, status, taxClass, trashBatch } = await promptForMissing(
+        const { id, attributeValues, baseValues, channelRelease, channels, deletedAt, deletedBy, deletedById, enabled, externalId, externalRefs, familyId, familyVariantId, highlightAttributes, kind, manufacturerId, parentId, purgeAt, purgeBlockedReason, quantifiedAssociations, sku, sourceData, sourceSyncedAt, status, taxClass, trashBatch, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2483,88 +2829,94 @@ It exists because a PIM import (Akeneo, BMEcat) carries these in one blob keyed 
           Object.assign(_payload, body as RequestParams);
         }
         if (attributeValues !== undefined) {
-          _payload[`attribute_values`] = resolveBodyParam(attributeValues);
+          _payload["attribute_values"] = resolveLooseParam(attributeValues);
         }
         if (baseValues !== undefined) {
-          _payload[`base_values`] = resolveBodyParam(baseValues);
+          _payload["base_values"] = resolveLooseParam(baseValues);
         }
         if (channelRelease !== undefined) {
-          _payload[`channel_release`] = resolveBodyParam(channelRelease);
+          _payload["channel_release"] = resolveLooseParam(channelRelease);
         }
         if (channels !== undefined) {
-          _payload[`channels`] = channels;
+          _payload["channels"] = channels;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (familyId !== undefined) {
-          _payload[`family_id`] = familyId;
+          _payload["family_id"] = familyId;
         }
         if (familyVariantId !== undefined) {
-          _payload[`family_variant_id`] = familyVariantId;
+          _payload["family_variant_id"] = familyVariantId;
         }
         if (highlightAttributes !== undefined) {
-          _payload[`highlight_attributes`] = resolveBodyParam(highlightAttributes);
+          _payload["highlight_attributes"] = resolveLooseParam(highlightAttributes);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (manufacturerId !== undefined) {
-          _payload[`manufacturer_id`] = manufacturerId;
+          _payload["manufacturer_id"] = manufacturerId;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (quantifiedAssociations !== undefined) {
-          _payload[`quantified_associations`] = resolveBodyParam(quantifiedAssociations);
+          _payload["quantified_associations"] = resolveLooseParam(quantifiedAssociations);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (taxClass !== undefined) {
-          _payload[`tax_class`] = taxClass;
+          _payload["tax_class"] = taxClass;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2574,8 +2926,9 @@ registerPromptSpecs(products.commands.at(-1)!, updateSpecs, { method: "put" });
 const attributeSetSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "attribute", option: "--attribute <attribute>", name: "attribute", description: "The code of a product attribute.", type: "string", required: true },
-  { key: "value", option: "--value <value>", name: "value", description: "The value, in the shape the attribute stores. Null clears it.", type: "any", required: true },
+  { key: "value", option: "--value <value>", name: "value", description: "The value, in the shape the attribute stores. Null clears it.", type: "object", required: true },
   { key: "locale", option: "--locale <locale>", name: "locale", description: "A language key the tenant writes, or 'all' (the default) for the common bucket.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`attribute-set`)
@@ -2584,16 +2937,22 @@ products
   .option(`--attribute <attribute>`, `The code of a product attribute.`)
   .option(`--value <value>`, `The value, in the shape the attribute stores. Null clears it.`)
   .option(`--locale <locale>`, `A language key the tenant writes, or 'all' (the default) for the common bucket.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, attribute, value, locale } = await promptForMissing(
+        const { id, attribute, value, locale, idempotencyKey } = await promptForMissing(
           _options,
           attributeSetSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/attribute-value`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/attribute-value".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2603,22 +2962,28 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (attribute !== undefined) {
-          _payload[`attribute`] = attribute;
+          _payload["attribute"] = attribute;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = resolveLooseParam(value);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2629,6 +2994,7 @@ const channelsAssignSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "channels", option: "--channels [channels...]", name: "channels", description: "The channel codes to add, remove or set.", type: "array", required: true },
   { key: "mode", option: "--mode <mode>", name: "mode", description: "'add' (the default) keeps what the product has and adds these, 'remove' takes these out, 'replace' sets exactly these.", type: "string", required: false, enum: ["add","remove","replace"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`channels-assign`)
@@ -2636,16 +3002,22 @@ products
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .option(`--channels [channels...]`, `The channel codes to add, remove or set.`)
   .option(`--mode <mode>`, `'add' (the default) keeps what the product has and adds these, 'remove' takes these out, 'replace' sets exactly these.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, channels, mode } = await promptForMissing(
+        const { id, channels, mode, idempotencyKey } = await promptForMissing(
           _options,
           channelsAssignSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/channels`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/channels".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2655,19 +3027,25 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (channels !== undefined) {
-          _payload[`channels`] = channels;
+          _payload["channels"] = channels;
         }
         if (mode !== undefined) {
-          _payload[`mode`] = mode;
+          _payload["mode"] = mode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2679,6 +3057,7 @@ const classificationChangeSpecs: PromptSpec[] = [
   { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "The class to give the product.", type: "string", required: true },
   { key: "system", option: "--system <system>", name: "system", description: "The standard.", type: "string", required: true },
   { key: "release", option: "--release <release>", name: "release", description: "The release; empty or absent for the one in use.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`classification-change`)
@@ -2687,16 +3066,22 @@ products
   .option(`--class-code <class-code>`, `The class to give the product.`)
   .option(`--system <system>`, `The standard.`)
   .option(`--release <release>`, `The release; empty or absent for the one in use.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, classCode, system, release } = await promptForMissing(
+        const { id, classCode, system, release, idempotencyKey } = await promptForMissing(
           _options,
           classificationChangeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/classification`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/classification".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2706,22 +3091,28 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (classCode !== undefined) {
-          _payload[`class_code`] = classCode;
+          _payload["class_code"] = classCode;
         }
         if (release !== undefined) {
-          _payload[`release`] = release;
+          _payload["release"] = release;
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          _payload["system"] = system;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2746,19 +3137,22 @@ products
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/classification-form`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/{id}\/classification-form".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (system !== undefined) {
-          _payload[`system`] = system;
+          appendQuery(_query, "system", system, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2787,25 +3181,28 @@ products
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/classification-suggestions`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/{id}\/classification-suggestions".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (system !== undefined) {
-          _payload[`system`] = system;
+          appendQuery(_query, "system", system, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (lang !== undefined) {
-          _payload[`lang`] = lang;
+          appendQuery(_query, "lang", lang, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2817,9 +3214,10 @@ const classificationValuesWriteSpecs: PromptSpec[] = [
   { key: "system", option: "--system <system>", name: "system", description: "The standard.", type: "string", required: true },
   { key: "classCode", option: "--class-code <class-code>", name: "class_code", description: "Ignored: a bulk dialog sends the class it narrowed its pickers to.", type: "string", required: false },
   { key: "feature", option: "--feature <feature>", name: "feature", description: "Instead of `values`, one feature — the shape a bulk dialog sends.", type: "string", required: false },
-  { key: "value", option: "--value <value>", name: "value", description: "With `feature`: the value as typed. Empty or null clears.", type: "any", required: false },
+  { key: "value", option: "--value <value>", name: "value", description: "With `feature`: the value as typed. Empty or null clears.", type: "object", required: false },
   { key: "valueCode", option: "--value-code <value-code>", name: "value_code", description: "With `feature`: a value picked from the standard. Wins over `value`.", type: "string", required: false },
   { key: "values", option: "--values <values>", name: "values", description: "Feature code to value, at most 200. A value as any write takes it (a code, an option text, `\"35 mm\"`, `[10, 40]`, `true`); null clears.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`classification-values-write`)
@@ -2831,16 +3229,22 @@ products
   .option(`--value <value>`, `With \`feature\`: the value as typed. Empty or null clears.`)
   .option(`--value-code <value-code>`, `With \`feature\`: a value picked from the standard. Wins over \`value\`.`)
   .option(`--values <values>`, `Feature code to value, at most 200. A value as any write takes it (a code, an option text, \`"35 mm"\`, \`[10, 40]\`, \`true\`); null clears.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, system, classCode, feature, value, valueCode, values } = await promptForMissing(
+        const { id, system, classCode, feature, value, valueCode, values, idempotencyKey } = await promptForMissing(
           _options,
           classificationValuesWriteSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/classification-values`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/classification-values".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2850,31 +3254,37 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (classCode !== undefined) {
-          _payload[`class_code`] = classCode;
+          _payload["class_code"] = classCode;
         }
         if (feature !== undefined) {
-          _payload[`feature`] = feature;
+          _payload["feature"] = feature;
         }
         if (system !== undefined) {
-          _payload[`system`] = system;
+          _payload["system"] = system;
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = resolveLooseParam(value);
         }
         if (valueCode !== undefined) {
-          _payload[`value_code`] = valueCode;
+          _payload["value_code"] = valueCode;
         }
         if (values !== undefined) {
-          _payload[`values`] = resolveBodyParam(values);
+          _payload["values"] = resolveBodyParam(values);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2884,39 +3294,52 @@ registerPromptSpecs(products.commands.at(-1)!, classificationValuesWriteSpecs, {
 const completenessSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`completeness`)
   .description(`How much of what its family REQUIRES does this product actually carry — the number a merchandiser works down. products.completeness is jsonb that nothing had ever written. This computes it from family_attributes (is_required) against the product's own scoped attribute_values and stores the result. A product with no family answers 400 rather than an invented 0 % — it has nothing to be measured against.`)
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           completenessSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/completeness`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/completeness".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2927,6 +3350,7 @@ const copySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The copy's own SKU.", type: "string", required: true },
   { key: "parts", option: "--parts [parts...]", name: "parts", description: "What comes along besides the product itself.", type: "array", required: false, enum: ["attributes","variants","images","categories"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`copy`)
@@ -2934,16 +3358,22 @@ products
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .option(`--sku <sku>`, `The copy's own SKU.`)
   .option(`--parts [parts...]`, `What comes along besides the product itself.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, sku, parts } = await promptForMissing(
+        const { id, sku, parts, idempotencyKey } = await promptForMissing(
           _options,
           copySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/copy`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/copy".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2953,19 +3383,25 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (parts !== undefined) {
-          _payload[`parts`] = parts;
+          _payload["parts"] = parts;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2976,6 +3412,7 @@ const familyAssignSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "familyCode", option: "--family-code <family-code>", name: "family_code", description: "Alternative to family_id — a `families.code` this tenant holds, from `GET /products/families`. No example: a code is tenant data, and any value published here names a family somebody does not have.", type: "string", required: false },
   { key: "familyId", option: "--family-id <family-id>", name: "family_id", description: "The family to assign.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`family-assign`)
@@ -2983,16 +3420,22 @@ products
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .option(`--family-code <family-code>`, `Alternative to family_id — a \`families.code\` this tenant holds, from \`GET /products/families\`. No example: a code is tenant data, and any value published here names a family somebody does not have.`)
   .option(`--family-id <family-id>`, `The family to assign.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, familyCode, familyId } = await promptForMissing(
+        const { id, familyCode, familyId, idempotencyKey } = await promptForMissing(
           _options,
           familyAssignSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/family`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/family".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -3002,19 +3445,25 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (familyCode !== undefined) {
-          _payload[`family_code`] = familyCode;
+          _payload["family_code"] = familyCode;
         }
         if (familyId !== undefined) {
-          _payload[`family_id`] = familyId;
+          _payload["family_id"] = familyId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3037,16 +3486,19 @@ products
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/highlight-options`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/highlight-options".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3056,22 +3508,29 @@ registerPromptSpecs(products.commands.at(-1)!, highlightOptionsSpecs, { method: 
 const manufacturerAssignSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "manufacturerId", option: "--manufacturer-id <manufacturer-id>", name: "manufacturer_id", description: "The manufacturer to link.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`manufacturer-assign`)
   .description(`Links one product to a manufacturer record and copies the manufacturer's GPSR state onto the product (\`manufacturer_gpsr_complete\`) — what a bulk „Hersteller setzen“ calls once per product. A plain \`PUT /products/{id}\` with \`manufacturer_id\` does the same; this route exists so a bulk action has a body of one field and an answer that names the manufacturer. It does not create a manufacturer.`)
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .option(`--manufacturer-id <manufacturer-id>`, `The manufacturer to link.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, manufacturerId } = await promptForMissing(
+        const { id, manufacturerId, idempotencyKey } = await promptForMissing(
           _options,
           manufacturerAssignSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/manufacturer`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/manufacturer".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -3081,16 +3540,22 @@ products
           Object.assign(_payload, body as RequestParams);
         }
         if (manufacturerId !== undefined) {
-          _payload[`manufacturer_id`] = manufacturerId;
+          _payload["manufacturer_id"] = manufacturerId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3099,6 +3564,7 @@ products
 registerPromptSpecs(products.commands.at(-1)!, manufacturerAssignSpecs, { method: "post" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 products
   .command(`restore`)
@@ -3106,25 +3572,36 @@ products
 
 Restoring needs the same right as deleting.`)
   .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/products\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const salesRepsSignIn = new Command("sales-reps-sign-in")
+export const salesRepsSignIn = commandGroup("sales-reps-sign-in")
   .description(
     commandDescriptions["salesRepsSignIn"] ??
       `How a rep signs in, and how they get a login at all. A rep is a PLATFORM USER of this tenant, signing in with their real e-mail address — and when that address already belongs to a shop buyer of the same tenant, the invitation LINKS that login instead of creating a second one, so one person has one password. Which of the two they act as is decided by the surface: every route here asks for an ACTIVE rep linked to the login and answers a login with none exactly as it answers a wrong password. The caller is the rep portal's server, holding the tenant API key: it keeps the session, asks \`me\` on every request, and is the only party that ever sees the session secret, which leaves this app in one field (\`session.secret\`) on the answers that open a session. The requests that mail a link or a code answer \`{ "accepted": true }\` whoever the address belongs to — no user id, no expiry — and the ids travel only inside the mailed link. The second factor is an e-mail code, switched on per tenant (off by default), and its challenge needs the session secret the password sign-in answered. Creating or importing a rep mails nobody: the invitation is an explicit call, and a mail that did not go out is a 502.`,
@@ -35,16 +40,19 @@ salesRepsSignIn
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/approvals`;
+        const _apiPath = "\/sales-reps\/auth\/approvals";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -55,6 +63,7 @@ const authApprovalsAnswerSpecs: PromptSpec[] = [
   { key: "decision", option: "--decision <decision>", name: "decision", description: "What the rep decided.", type: "string", required: true, enum: ["approve","deny"] },
   { key: "code", option: "--code <code>", name: "code", description: "With `approve`: the authenticator's current code.", type: "string", required: false },
   { key: "number", option: "--number <number>", name: "number", description: "With `approve`: the number the rep tapped.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-approvals-answer`)
@@ -64,16 +73,22 @@ salesRepsSignIn
   .option(`--decision <decision>`, `What the rep decided.`)
   .option(`--code <code>`, `With \`approve\`: the authenticator's current code.`)
   .option(`--number <number>`, `With \`approve\`: the number the rep tapped.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, decision, code, number } = await promptForMissing(
+        const { id, decision, code, number, idempotencyKey } = await promptForMissing(
           _options,
           authApprovalsAnswerSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/approvals/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/auth\/approvals\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -83,22 +98,27 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (decision !== undefined) {
-          _payload[`decision`] = decision;
+          _payload["decision"] = decision;
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          _payload["number"] = number;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -107,22 +127,29 @@ salesRepsSignIn
 registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authApprovalsAnswerSpecs, { method: "post" });
 const authEnrolSpecs: PromptSpec[] = [
   { key: "enrolment", option: "--enrolment <enrolment>", name: "enrolment", description: "`rx_enrol` from the QR code. Single use.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-enrol`)
   .description(`A sign-in route for the client \`authenticator\` only (the gateway refuses it to every other client): the phone that scanned the setup QR code redeems \`rx_enrol\` and is signed in as the rep, for the approval routes and its push device. Valid ten minutes, once. The session it opens has no maximum age here (the gateway ends it after 90 days without use) and ends when the authenticator is removed.`)
   .alias("sales-reps-auth-enrol")
   .option(`--enrolment <enrolment>`, `\`rx_enrol\` from the QR code. Single use.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { enrolment } = await promptForMissing(
+        const { enrolment, idempotencyKey } = await promptForMissing(
           _options,
           authEnrolSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/enrol`;
+        const _apiPath = "\/sales-reps\/auth\/enrol";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -132,16 +159,22 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (enrolment !== undefined) {
-          _payload[`enrolment`] = enrolment;
+          _payload["enrolment"] = enrolment;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -152,6 +185,7 @@ const authInvitationAcceptSpecs: PromptSpec[] = [
   { key: "secret", option: "--secret <secret>", name: "secret", description: "`secret` from the invitation link's query. Single use.", type: "string", required: true, secret: true },
   { key: "userId", option: "--user-id <user-id>", name: "user_id", description: "`userId` from the invitation link's query.", type: "string", required: true },
   { key: "password", option: "--password <password>", name: "password", description: "The new password, 8 to 256 characters. For a login the rep shares with a shop buyer of this tenant it is the one password of both. Required while password sign-in is offered, refused while it is not.", type: "string", required: false, secret: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-invitation-accept`)
@@ -160,16 +194,22 @@ salesRepsSignIn
   .option(`--secret <secret>`, `\`secret\` from the invitation link's query. Single use.`)
   .option(`--user-id <user-id>`, `\`userId\` from the invitation link's query.`)
   .option(`--password <password>`, `The new password, 8 to 256 characters. For a login the rep shares with a shop buyer of this tenant it is the one password of both. Required while password sign-in is offered, refused while it is not.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { secret, userId, password } = await promptForMissing(
+        const { secret, userId, password, idempotencyKey } = await promptForMissing(
           _options,
           authInvitationAcceptSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/invitation`;
+        const _apiPath = "\/sales-reps\/auth\/invitation";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -179,22 +219,28 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (password !== undefined) {
-          _payload[`password`] = password;
+          _payload["password"] = password;
         }
         if (secret !== undefined) {
-          _payload[`secret`] = secret;
+          _payload["secret"] = secret;
         }
         if (userId !== undefined) {
-          _payload[`user_id`] = userId;
+          _payload["user_id"] = userId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -204,6 +250,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authInvitationAcceptSpecs,
 const authLoginSpecs: PromptSpec[] = [
   { key: "email", option: "--email <email>", name: "email", description: "The address the rep signs in with. Compared as the identity service holds it: trimmed and in lower case.", type: "string", required: true },
   { key: "password", option: "--password <password>", name: "password", description: "The rep's password.", type: "string", required: true, secret: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-login`)
@@ -211,16 +258,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-login")
   .option(`--email <email>`, `The address the rep signs in with. Compared as the identity service holds it: trimmed and in lower case.`)
   .option(`--password <password>`, `The rep's password.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { email, password } = await promptForMissing(
+        const { email, password, idempotencyKey } = await promptForMissing(
           _options,
           authLoginSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/login`;
+        const _apiPath = "\/sales-reps\/auth\/login";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -230,19 +283,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (password !== undefined) {
-          _payload[`password`] = password;
+          _payload["password"] = password;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -252,6 +311,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authLoginSpecs, { method: 
 const authLogoutSpecs: PromptSpec[] = [
   { key: "sessionId", option: "--session-id <session-id>", name: "session_id", description: "The session id, as the sign-in answered it.", type: "string", required: true },
   { key: "userId", option: "--user-id <user-id>", name: "user_id", description: "The platform user of the session, as the sign-in answered it.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-logout`)
@@ -259,16 +319,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-logout")
   .option(`--session-id <session-id>`, `The session id, as the sign-in answered it.`)
   .option(`--user-id <user-id>`, `The platform user of the session, as the sign-in answered it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sessionId, userId } = await promptForMissing(
+        const { sessionId, userId, idempotencyKey } = await promptForMissing(
           _options,
           authLogoutSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/logout`;
+        const _apiPath = "\/sales-reps\/auth\/logout";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -278,19 +344,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (sessionId !== undefined) {
-          _payload[`session_id`] = sessionId;
+          _payload["session_id"] = sessionId;
         }
         if (userId !== undefined) {
-          _payload[`user_id`] = userId;
+          _payload["user_id"] = userId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -300,6 +372,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authLogoutSpecs, { method:
 const authMagicLinkRequestSpecs: PromptSpec[] = [
   { key: "email", option: "--email <email>", name: "email", description: "The address to send the link to. Compared as the identity service holds it: trimmed and in lower case.", type: "string", required: true },
   { key: "url", option: "--url <url>", name: "url", description: "Where the mailed link points: a page of the rep portal, which receives `userId`, `secret` and `expire` on its query. It has to sit on one of the tenant's allowed link origins (this app's settings); left out, the first of them is used.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-magic-link-request`)
@@ -307,16 +380,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-magic-link-request")
   .option(`--email <email>`, `The address to send the link to. Compared as the identity service holds it: trimmed and in lower case.`)
   .option(`--url <url>`, `Where the mailed link points: a page of the rep portal, which receives \`userId\`, \`secret\` and \`expire\` on its query. It has to sit on one of the tenant's allowed link origins (this app's settings); left out, the first of them is used.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { email, url } = await promptForMissing(
+        const { email, url, idempotencyKey } = await promptForMissing(
           _options,
           authMagicLinkRequestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/magic-link`;
+        const _apiPath = "\/sales-reps\/auth\/magic-link";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -326,19 +405,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (url !== undefined) {
-          _payload[`url`] = url;
+          _payload["url"] = url;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -348,6 +433,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMagicLinkRequestSpecs,
 const authMagicLinkConfirmSpecs: PromptSpec[] = [
   { key: "secret", option: "--secret <secret>", name: "secret", description: "`secret` from the sign-in link's query. Single use.", type: "string", required: true, secret: true },
   { key: "userId", option: "--user-id <user-id>", name: "user_id", description: "`userId` from the sign-in link's query.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-magic-link-confirm`)
@@ -355,16 +441,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-magic-link-confirm")
   .option(`--secret <secret>`, `\`secret\` from the sign-in link's query. Single use.`)
   .option(`--user-id <user-id>`, `\`userId\` from the sign-in link's query.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { secret, userId } = await promptForMissing(
+        const { secret, userId, idempotencyKey } = await promptForMissing(
           _options,
           authMagicLinkConfirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/magic-link`;
+        const _apiPath = "\/sales-reps\/auth\/magic-link";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -374,19 +466,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (secret !== undefined) {
-          _payload[`secret`] = secret;
+          _payload["secret"] = secret;
         }
         if (userId !== undefined) {
-          _payload[`user_id`] = userId;
+          _payload["user_id"] = userId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -396,6 +494,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMagicLinkConfirmSpecs,
 const authMeSpecs: PromptSpec[] = [
   { key: "sessionId", option: "--session-id <session-id>", name: "session_id", description: "The session id, as the sign-in answered it.", type: "string", required: true },
   { key: "userId", option: "--user-id <user-id>", name: "user_id", description: "The platform user of the session, as the sign-in answered it.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-me`)
@@ -403,16 +502,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-me")
   .option(`--session-id <session-id>`, `The session id, as the sign-in answered it.`)
   .option(`--user-id <user-id>`, `The platform user of the session, as the sign-in answered it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sessionId, userId } = await promptForMissing(
+        const { sessionId, userId, idempotencyKey } = await promptForMissing(
           _options,
           authMeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/me`;
+        const _apiPath = "\/sales-reps\/auth\/me";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -422,19 +527,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (sessionId !== undefined) {
-          _payload[`session_id`] = sessionId;
+          _payload["session_id"] = sessionId;
         }
         if (userId !== undefined) {
-          _payload[`user_id`] = userId;
+          _payload["user_id"] = userId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -445,6 +556,7 @@ const authMfaApprovalRequestSpecs: PromptSpec[] = [
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends `mfa_token` instead, and the gateway puts the secret in.", type: "string", required: true, secret: true },
   { key: "ip", option: "--ip <ip>", name: "ip", description: "The visitor's address, for the phone and the mail. Read only from the rep portal's server (an API key caller); for any other caller the address is the gateway's `X-Revenexx-Client-Ip`.", type: "string", required: false },
   { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "The visitor's user agent, for the phone to show what is signing in. Read only from the rep portal's server (an API key caller); ignored from any other caller.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-mfa-approval-request`)
@@ -453,16 +565,22 @@ salesRepsSignIn
   .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends \`mfa_token\` instead, and the gateway puts the secret in.`)
   .option(`--ip <ip>`, `The visitor's address, for the phone and the mail. Read only from the rep portal's server (an API key caller); for any other caller the address is the gateway's \`X-Revenexx-Client-Ip\`.`)
   .option(`--user-agent <user-agent>`, `The visitor's user agent, for the phone to show what is signing in. Read only from the rep portal's server (an API key caller); ignored from any other caller.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sessionSecret, ip, userAgent } = await promptForMissing(
+        const { sessionSecret, ip, userAgent, idempotencyKey } = await promptForMissing(
           _options,
           authMfaApprovalRequestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/mfa/approval`;
+        const _apiPath = "\/sales-reps\/auth\/mfa\/approval";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -472,22 +590,28 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (ip !== undefined) {
-          _payload[`ip`] = ip;
+          _payload["ip"] = ip;
         }
         if (sessionSecret !== undefined) {
-          _payload[`session_secret`] = sessionSecret;
+          _payload["session_secret"] = sessionSecret;
         }
         if (userAgent !== undefined) {
-          _payload[`user_agent`] = userAgent;
+          _payload["user_agent"] = userAgent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -497,6 +621,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaApprovalRequestSpec
 const authMfaApprovalConfirmSpecs: PromptSpec[] = [
   { key: "requestId", option: "--request-id <request-id>", name: "request_id", description: "From POST.", type: "string", required: true },
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends `mfa_token` instead, and the gateway puts the secret in.", type: "string", required: true, secret: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-mfa-approval-confirm`)
@@ -504,16 +629,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-mfa-approval-confirm")
   .option(`--request-id <request-id>`, `From POST.`)
   .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer, the proof of the half-finished sign-in. A public client sends \`mfa_token\` instead, and the gateway puts the secret in.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { requestId, sessionSecret } = await promptForMissing(
+        const { requestId, sessionSecret, idempotencyKey } = await promptForMissing(
           _options,
           authMfaApprovalConfirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/mfa/approval`;
+        const _apiPath = "\/sales-reps\/auth\/mfa\/approval";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -523,19 +654,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (requestId !== undefined) {
-          _payload[`request_id`] = requestId;
+          _payload["request_id"] = requestId;
         }
         if (sessionSecret !== undefined) {
-          _payload[`session_secret`] = sessionSecret;
+          _payload["session_secret"] = sessionSecret;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -545,6 +682,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaApprovalConfirmSpec
 const authMfaAuthenticatorDeleteSpecs: PromptSpec[] = [
   { key: "challengeId", option: "--challenge-id <challenge-id>", name: "challenge_id", description: "The challenge of the mailed code, from the 202 answer.", type: "string", required: false },
   { key: "code", option: "--code <code>", name: "code", description: "Fresh proof, for a confirmed authenticator: the code it shows now, or, with `challenge_id`, the code just mailed. Without it a code is mailed and the answer is 202.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-mfa-authenticator-delete`)
@@ -552,17 +690,23 @@ salesRepsSignIn
   .alias("sales-reps-auth-mfa-authenticator-delete")
   .option(`--challenge-id <challenge-id>`, `The challenge of the mailed code, from the 202 answer.`)
   .option(`--code <code>`, `Fresh proof, for a confirmed authenticator: the code it shows now, or, with \`challenge_id\`, the code just mailed. Without it a code is mailed and the answer is 202.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { challengeId, code } = await promptForMissing(
+        const { challengeId, code, idempotencyKey } = await promptForMissing(
           _options,
           authMfaAuthenticatorDeleteSpecs,
           _command,
         );
         await confirmDestructive(`sales-reps-sign-in auth-mfa-authenticator-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/mfa/authenticator`;
+        const _apiPath = "\/sales-reps\/auth\/mfa\/authenticator";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -572,19 +716,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (challengeId !== undefined) {
-          _payload[`challenge_id`] = challengeId;
+          _payload["challenge_id"] = challengeId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -595,6 +745,7 @@ const authMfaAuthenticatorCreateSpecs: PromptSpec[] = [
   { key: "challengeId", option: "--challenge-id <challenge-id>", name: "challenge_id", description: "The challenge of the mailed code, from the 202 answer.", type: "string", required: false },
   { key: "code", option: "--code <code>", name: "code", description: "Fresh proof, for a confirmed authenticator: the code it shows now, or, with `challenge_id`, the code just mailed. Without it a code is mailed and the answer is 202.", type: "string", required: false },
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "Instead of asserting the rep: `session.secret` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as `me` asks it, full or for the setup only. This is how a sign-in marked `authenticator_setup_required` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.", type: "string", required: false, secret: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-mfa-authenticator-create`)
@@ -603,16 +754,22 @@ salesRepsSignIn
   .option(`--challenge-id <challenge-id>`, `The challenge of the mailed code, from the 202 answer.`)
   .option(`--code <code>`, `Fresh proof, for a confirmed authenticator: the code it shows now, or, with \`challenge_id\`, the code just mailed. Without it a code is mailed and the answer is 202.`)
   .option(`--session-secret <session-secret>`, `Instead of asserting the rep: \`session.secret\` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as \`me\` asks it, full or for the setup only. This is how a sign-in marked \`authenticator_setup_required\` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { challengeId, code, sessionSecret } = await promptForMissing(
+        const { challengeId, code, sessionSecret, idempotencyKey } = await promptForMissing(
           _options,
           authMfaAuthenticatorCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/mfa/authenticator`;
+        const _apiPath = "\/sales-reps\/auth\/mfa\/authenticator";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -622,22 +779,28 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (challengeId !== undefined) {
-          _payload[`challenge_id`] = challengeId;
+          _payload["challenge_id"] = challengeId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (sessionSecret !== undefined) {
-          _payload[`session_secret`] = sessionSecret;
+          _payload["session_secret"] = sessionSecret;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -647,6 +810,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaAuthenticatorCreate
 const authMfaAuthenticatorConfirmSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The code the authenticator shows now. Spaces do not matter.", type: "string", required: true },
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "Instead of asserting the rep: `session.secret` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as `me` asks it, full or for the setup only. This is how a sign-in marked `authenticator_setup_required` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.", type: "string", required: false, secret: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-mfa-authenticator-confirm`)
@@ -654,16 +818,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-mfa-authenticator-confirm")
   .option(`--code <code>`, `The code the authenticator shows now. Spaces do not matter.`)
   .option(`--session-secret <session-secret>`, `Instead of asserting the rep: \`session.secret\` of a sign-in the rep portal's server holds. The rep is the session's, and the session has to stand as \`me\` asks it, full or for the setup only. This is how a sign-in marked \`authenticator_setup_required\` (the tenant allows only the authenticator, the rep has none) reaches the setup, the one thing it opens. Ignored when the gateway names a rep.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, sessionSecret } = await promptForMissing(
+        const { code, sessionSecret, idempotencyKey } = await promptForMissing(
           _options,
           authMfaAuthenticatorConfirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/mfa/authenticator`;
+        const _apiPath = "\/sales-reps\/auth\/mfa\/authenticator";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -673,19 +843,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (sessionSecret !== undefined) {
-          _payload[`session_secret`] = sessionSecret;
+          _payload["session_secret"] = sessionSecret;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -695,6 +871,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaAuthenticatorConfir
 const authMfaChallengeRequestSpecs: PromptSpec[] = [
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.", type: "string", required: true, secret: true },
   { key: "factor", option: "--factor <factor>", name: "factor", description: "`email` (the default): mail a code. `totp`: the code comes from the rep's authenticator.", type: "string", required: false, enum: ["email","totp"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-mfa-challenge-request`)
@@ -702,16 +879,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-mfa-challenge-request")
   .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.`)
   .option(`--factor <factor>`, `\`email\` (the default): mail a code. \`totp\`: the code comes from the rep's authenticator.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sessionSecret, factor } = await promptForMissing(
+        const { sessionSecret, factor, idempotencyKey } = await promptForMissing(
           _options,
           authMfaChallengeRequestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/mfa/challenge`;
+        const _apiPath = "\/sales-reps\/auth\/mfa\/challenge";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -721,19 +904,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (factor !== undefined) {
-          _payload[`factor`] = factor;
+          _payload["factor"] = factor;
         }
         if (sessionSecret !== undefined) {
-          _payload[`session_secret`] = sessionSecret;
+          _payload["session_secret"] = sessionSecret;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -744,6 +933,7 @@ const authMfaChallengeConfirmSpecs: PromptSpec[] = [
   { key: "challengeId", option: "--challenge-id <challenge-id>", name: "challenge_id", description: "The challenge from the sign-in, or from the request for a new code.", type: "string", required: true },
   { key: "code", option: "--code <code>", name: "code", description: "The code from the mail, or the authenticator's code for a `totp` challenge. Spaces in it do not matter.", type: "string", required: true },
   { key: "sessionSecret", option: "--session-secret <session-secret>", name: "session_secret", description: "`session.secret` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.", type: "string", required: true, secret: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-mfa-challenge-confirm`)
@@ -752,16 +942,22 @@ salesRepsSignIn
   .option(`--challenge-id <challenge-id>`, `The challenge from the sign-in, or from the request for a new code.`)
   .option(`--code <code>`, `The code from the mail, or the authenticator's code for a \`totp\` challenge. Spaces in it do not matter.`)
   .option(`--session-secret <session-secret>`, `\`session.secret\` from the password sign-in's answer. It is the proof the challenge asks for: the user is read from this session, never taken from the body.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { challengeId, code, sessionSecret } = await promptForMissing(
+        const { challengeId, code, sessionSecret, idempotencyKey } = await promptForMissing(
           _options,
           authMfaChallengeConfirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/mfa/challenge`;
+        const _apiPath = "\/sales-reps\/auth\/mfa\/challenge";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -771,22 +967,28 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (challengeId !== undefined) {
-          _payload[`challenge_id`] = challengeId;
+          _payload["challenge_id"] = challengeId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (sessionSecret !== undefined) {
-          _payload[`session_secret`] = sessionSecret;
+          _payload["session_secret"] = sessionSecret;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -795,22 +997,29 @@ salesRepsSignIn
 registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authMfaChallengeConfirmSpecs, { method: "put" });
 const authOtpRequestSpecs: PromptSpec[] = [
   { key: "email", option: "--email <email>", name: "email", description: "The address to send the code to. Compared as the identity service holds it: trimmed and in lower case.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-otp-request`)
   .description(`The rep portal's server calls this with the tenant API key; a rep is a platform user of this tenant, and every sign-in asks for an ACTIVE rep linked to the login. Mails a code valid for fifteen minutes — six digits, or six characters from 0-9 and a-f where the tenant's \`otp_code_format\` setting says \`alphanumeric\` or while the identity service has not confirmed the limits that make six digits safe — to an address that belongs to an active rep's login — for a mailbox on another device, or an app shell a link will not open in. Every other address gets the same answer and no mail.`)
   .alias("sales-reps-auth-otp-request")
   .option(`--email <email>`, `The address to send the code to. Compared as the identity service holds it: trimmed and in lower case.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { email } = await promptForMissing(
+        const { email, idempotencyKey } = await promptForMissing(
           _options,
           authOtpRequestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/otp`;
+        const _apiPath = "\/sales-reps\/auth\/otp";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -820,16 +1029,22 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -839,6 +1054,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authOtpRequestSpecs, { met
 const authOtpConfirmSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The code from the mail. Spaces and the case of its letters do not matter, and a code mailed before the tenant changed its code format still works until it expires.", type: "string", required: true },
   { key: "email", option: "--email <email>", name: "email", description: "The address the code was sent to. Compared as the identity service holds it: trimmed and in lower case.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-otp-confirm`)
@@ -846,16 +1062,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-otp-confirm")
   .option(`--code <code>`, `The code from the mail. Spaces and the case of its letters do not matter, and a code mailed before the tenant changed its code format still works until it expires.`)
   .option(`--email <email>`, `The address the code was sent to. Compared as the identity service holds it: trimmed and in lower case.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, email } = await promptForMissing(
+        const { code, email, idempotencyKey } = await promptForMissing(
           _options,
           authOtpConfirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/otp`;
+        const _apiPath = "\/sales-reps\/auth\/otp";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -865,19 +1087,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -887,6 +1115,7 @@ registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authOtpConfirmSpecs, { met
 const authRecoveryRequestSpecs: PromptSpec[] = [
   { key: "email", option: "--email <email>", name: "email", description: "The address to send the link to. Compared as the identity service holds it: trimmed and in lower case.", type: "string", required: true },
   { key: "url", option: "--url <url>", name: "url", description: "Where the mailed link points: a page of the rep portal, which receives `userId`, `secret` and `expire` on its query. It has to sit on one of the tenant's allowed link origins (this app's settings); left out, the first of them is used.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-recovery-request`)
@@ -894,16 +1123,22 @@ salesRepsSignIn
   .alias("sales-reps-auth-recovery-request")
   .option(`--email <email>`, `The address to send the link to. Compared as the identity service holds it: trimmed and in lower case.`)
   .option(`--url <url>`, `Where the mailed link points: a page of the rep portal, which receives \`userId\`, \`secret\` and \`expire\` on its query. It has to sit on one of the tenant's allowed link origins (this app's settings); left out, the first of them is used.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { email, url } = await promptForMissing(
+        const { email, url, idempotencyKey } = await promptForMissing(
           _options,
           authRecoveryRequestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/recovery`;
+        const _apiPath = "\/sales-reps\/auth\/recovery";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -913,19 +1148,25 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (url !== undefined) {
-          _payload[`url`] = url;
+          _payload["url"] = url;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -936,6 +1177,7 @@ const authRecoveryConfirmSpecs: PromptSpec[] = [
   { key: "password", option: "--password <password>", name: "password", description: "The new password, 8 to 256 characters. For a login the rep shares with a shop buyer of this tenant it is the one password of both.", type: "string", required: true, secret: true },
   { key: "secret", option: "--secret <secret>", name: "secret", description: "`secret` from the recovery link's query. Single use.", type: "string", required: true, secret: true },
   { key: "userId", option: "--user-id <user-id>", name: "user_id", description: "`userId` from the recovery link's query.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`auth-recovery-confirm`)
@@ -944,16 +1186,22 @@ salesRepsSignIn
   .option(`--password <password>`, `The new password, 8 to 256 characters. For a login the rep shares with a shop buyer of this tenant it is the one password of both.`)
   .option(`--secret <secret>`, `\`secret\` from the recovery link's query. Single use.`)
   .option(`--user-id <user-id>`, `\`userId\` from the recovery link's query.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { password, secret, userId } = await promptForMissing(
+        const { password, secret, userId, idempotencyKey } = await promptForMissing(
           _options,
           authRecoveryConfirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/auth/recovery`;
+        const _apiPath = "\/sales-reps\/auth\/recovery";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -963,22 +1211,28 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (password !== undefined) {
-          _payload[`password`] = password;
+          _payload["password"] = password;
         }
         if (secret !== undefined) {
-          _payload[`secret`] = secret;
+          _payload["secret"] = secret;
         }
         if (userId !== undefined) {
-          _payload[`user_id`] = userId;
+          _payload["user_id"] = userId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -987,31 +1241,43 @@ salesRepsSignIn
 registerPromptSpecs(salesRepsSignIn.commands.at(-1)!, authRecoveryConfirmSpecs, { method: "put" });
 const repsIdentitySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The rep to give a login.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`reps-identity`)
   .description(`The repair for reps an import wrote without a login: the same linking as the invitation, and no mail at all. Idempotent — a rep who has their login is answered 200 with \`kept\` and nothing is touched. Telling the rep is the invitation's job.`)
   .alias("sales-reps-reps-identity")
   .option(`--id <id>`, `The rep to give a login.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           repsIdentitySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps/{id}/identity`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/reps\/{id}\/identity".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1023,6 +1289,7 @@ const repsInviteSpecs: PromptSpec[] = [
   { key: "inviter", option: "--inviter <inviter>", name: "inviter", description: "Who the mail says invited them. Defaults to `team`.", type: "string", required: false },
   { key: "team", option: "--team <team>", name: "team", description: "What the mail says they were invited into. Defaults to the host of `url`.", type: "string", required: false },
   { key: "url", option: "--url <url>", name: "url", description: "Where the mailed link points: a page of the rep portal, which receives `userId`, `secret` and `expire` on its query. It has to sit on one of the tenant's allowed link origins (this app's settings); left out, the first of them is used.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsSignIn
   .command(`reps-invite`)
@@ -1032,16 +1299,22 @@ salesRepsSignIn
   .option(`--inviter <inviter>`, `Who the mail says invited them. Defaults to \`team\`.`)
   .option(`--team <team>`, `What the mail says they were invited into. Defaults to the host of \`url\`.`)
   .option(`--url <url>`, `Where the mailed link points: a page of the rep portal, which receives \`userId\`, \`secret\` and \`expire\` on its query. It has to sit on one of the tenant's allowed link origins (this app's settings); left out, the first of them is used.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, inviter, team, url } = await promptForMissing(
+        const { id, inviter, team, url, idempotencyKey } = await promptForMissing(
           _options,
           repsInviteSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps/{id}/invite`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/reps\/{id}\/invite".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1051,22 +1324,28 @@ salesRepsSignIn
           Object.assign(_payload, body as RequestParams);
         }
         if (inviter !== undefined) {
-          _payload[`inviter`] = inviter;
+          _payload["inviter"] = inviter;
         }
         if (team !== undefined) {
-          _payload[`team`] = team;
+          _payload["team"] = team;
         }
         if (url !== undefined) {
-          _payload[`url`] = url;
+          _payload["url"] = url;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const salesRepsCoverage = new Command("sales-reps-coverage")
+export const salesRepsCoverage = commandGroup("sales-reps-coverage")
   .description(
     commandDescriptions["salesRepsCoverage"] ??
       `Which rep carries which customer, in what role, and which of them is the responsible one. The row IS the pair — a rep's code and an organization — and the pair is unique per tenant: one rep carries many organizations, one organization may have several reps (field sales plus inside sales is the ordinary case), and the same pair cannot be recorded twice. That is exactly the shape the IntelliShop predecessor's join table had, uniqueness included, and the reason it is a table rather than a column on either side. Two columns say what the pair alone could not. \`role\` names what the rep DOES, as one of the roles this tenant keeps — a table they extend, because what a merchant's own sales desks are called is theirs to state, and NULL is the ordinary case because a source system delivers a salesperson code with no role. \`is_primary\` marks THE responsible rep, at most one per customer by a partial unique index, which is how a source system carrying exactly one responsible salesperson per debtor is reconciled with a many-to-many table; it is moved by its own call, not set on a write, because promoting one rep has to demote the incumbent in the same breath. The pair itself is still unchangeable — the edit route applies \`role\` and refuses either half, because swapping one is a different pair: that is a delete and a create. The reference is by \`code\` and NOT by a row id, so an import that only knows a salesperson code can write coverage before it has ever read an id out of this app — and because there is therefore no foreign key, a code naming no rep is refused with 400 \`unknown_rep\` on the write instead. Deactivating a rep leaves their coverage standing; taking a customer off them is a separate, explicit call.`,
@@ -93,65 +97,68 @@ salesRepsCoverage
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignment-roles`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sales-reps\/assignment-roles";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          appendQuery(_query, "title", title, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          appendQuery(_query, "is_default", isDefault, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          appendQuery(_query, "tone", tone, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          appendQuery(_query, "is_system", isSystem, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -169,6 +176,7 @@ const assignmentRolesCreateSpecs: PromptSpec[] = [
   { key: "labels", option: "--labels <labels>", name: "labels", description: "The title per language tag, as the tenant stored it. `title` is the same text in their working language, so a client reading one tag can ignore this. It is a jsonb column: answered, and NOT a query parameter — see the note on `metadata`.", type: "object", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this role sits in the order a select offers the roles, ascending, ties broken by the code. It is presentation and nothing branches on it: a rep is not more senior for sorting first. Defaults to 0.", type: "integer", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "The semantic badge colour a screen renders this role in. The client owns what each tone looks like; this only says what the role MEANS — that the desk which visits the customer reads differently from the one that answers the phone. Defaults to neutral. Defaults to neutral.", type: "string", required: false, enum: ["neutral","info","success","warning","danger"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignment-roles-create`)
@@ -199,16 +207,22 @@ salesRepsCoverage
   .option(`--labels <labels>`, `The title per language tag, as the tenant stored it. \`title\` is the same text in their working language, so a client reading one tag can ignore this. It is a jsonb column: answered, and NOT a query parameter — see the note on \`metadata\`.`)
   .option(`--position <position>`, `Where this role sits in the order a select offers the roles, ascending, ties broken by the code. It is presentation and nothing branches on it: a rep is not more senior for sorting first. Defaults to 0.`, parseInteger)
   .option(`--tone <tone>`, `The semantic badge colour a screen renders this role in. The client owns what each tone looks like; this only says what the role MEANS — that the desk which visits the customer reads differently from the one that answers the phone. Defaults to neutral. Defaults to neutral.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, title, active, description, descriptions, isDefault, isSystem, labels, position, tone } = await promptForMissing(
+        const { code, title, active, description, descriptions, isDefault, isSystem, labels, position, tone, idempotencyKey } = await promptForMissing(
           _options,
           assignmentRolesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignment-roles`;
+        const _apiPath = "\/sales-reps\/assignment-roles";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -218,43 +232,49 @@ salesRepsCoverage
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          _payload["is_system"] = isSystem;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -263,39 +283,52 @@ salesRepsCoverage
 registerPromptSpecs(salesRepsCoverage.commands.at(-1)!, assignmentRolesCreateSpecs, { method: "post" });
 const assignmentRolesDefaultsSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignment-roles-defaults`)
   .description(`Puts the three generic roles this app ships — \`field_sales\`, \`inside_sales\`, \`key_account\` — into a tenant that does not have them, and leaves alone every one they already do. Idempotent BY CODE: a role the merchant renamed, re-toned, reordered or retired is untouched, so calling it twice is free and calling it after a year changes nothing a merchant did. It exists because the platform's installed announcement does NOT reliably fire on a marketplace install, so anything that needs the set to be there calls this rather than trusting it. Nothing else is seeded — no rep and no coverage row, because a rep is somebody a merchant employs and an invented one would be a person nobody hired appearing on a customer record. None of the three carries \`is_default\`: which role an unmapped source value means is the tenant's to say, and a default seeded here would silently label every imported assignment.`)
   .alias("sales-reps-assignment-roles-defaults")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           assignmentRolesDefaultsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignment-roles/defaults`;
+        const _apiPath = "\/sales-reps\/assignment-roles\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -304,32 +337,44 @@ salesRepsCoverage
 registerPromptSpecs(salesRepsCoverage.commands.at(-1)!, assignmentRolesDefaultsSpecs, { method: "post" });
 const assignmentRolesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id of the role to remove, as the list answered it.", type: "string", required: true, resource: { listPath: "/sales-reps/assignment-roles", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignment-roles-delete`)
   .description(`An assignment role is one of the roles THIS TENANT keeps for what a rep does for a customer they carry — field sales, inside sales, a key-account desk, or whatever a merchant's own sales organisation distinguishes. A coverage row stores the \`code\`; this row carries the words a person reads for it and the tone a screen colours it in. The set is a table and not a fixed list because what those desks are called is the merchant's to state. ⚠ What is NOT checked here is the thing that matters: a coverage row stores the CODE and not this id, so nothing refuses the delete while rows still carry it, and those rows keep a role code the vocabulary no longer resolves. The set is \`closed\`, so a client reads such a value as stale data rather than as a missing label — but it reads no title and no tone for it either, and a screen that was showing "Inside sales" starts showing a bare code. Move the rows onto another role first (PUT /sales-reps/assignments/{id}), or keep the role and switch it off with \`active: false\` (PUT /sales-reps/assignment-roles/{id}), which stops it being offered and leaves every row that carries it resolving. Deleting all of them is undone by the next read of GET /sales-reps/vocabularies/assignment-roles, which seeds the shipped set back into an empty table.`)
   .alias("sales-reps-assignment-roles-delete")
   .option(`--id <id>`, `The row id of the role to remove, as the list answered it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           assignmentRolesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`sales-reps-coverage assignment-roles-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignment-roles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/assignment-roles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -353,16 +398,19 @@ salesRepsCoverage
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignment-roles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/assignment-roles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -381,6 +429,7 @@ const assignmentRolesUpdateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Where this role sits in the order a select offers the roles, ascending, ties broken by the code. It is presentation and nothing branches on it: a rep is not more senior for sorting first. Defaults to 0.", type: "integer", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "What this role is called, as a person reads it — the text a list or a badge shows. At least one character. It carries one language; the per-language forms are in `labels`.", type: "string", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "The semantic badge colour a screen renders this role in. The client owns what each tone looks like; this only says what the role MEANS — that the desk which visits the customer reads differently from the one that answers the phone. Defaults to neutral. Defaults to neutral.", type: "string", required: false, enum: ["neutral","info","success","warning","danger"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignment-roles-update`)
@@ -412,16 +461,22 @@ salesRepsCoverage
   .option(`--position <position>`, `Where this role sits in the order a select offers the roles, ascending, ties broken by the code. It is presentation and nothing branches on it: a rep is not more senior for sorting first. Defaults to 0.`, parseInteger)
   .option(`--title <title>`, `What this role is called, as a person reads it — the text a list or a badge shows. At least one character. It carries one language; the per-language forms are in \`labels\`.`)
   .option(`--tone <tone>`, `The semantic badge colour a screen renders this role in. The client owns what each tone looks like; this only says what the role MEANS — that the desk which visits the customer reads differently from the one that answers the phone. Defaults to neutral. Defaults to neutral.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, description, descriptions, isDefault, isSystem, labels, position, title, tone } = await promptForMissing(
+        const { id, active, code, description, descriptions, isDefault, isSystem, labels, position, title, tone, idempotencyKey } = await promptForMissing(
           _options,
           assignmentRolesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignment-roles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/assignment-roles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -431,43 +486,49 @@ salesRepsCoverage
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          _payload["is_system"] = isSystem;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -519,50 +580,53 @@ salesRepsCoverage
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignments`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sales-reps\/assignments";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (repCode !== undefined) {
-          _payload[`rep_code`] = repCode;
+          appendQuery(_query, "rep_code", repCode, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (role !== undefined) {
-          _payload[`role`] = role;
+          appendQuery(_query, "role", role, "form", true, false);
         }
         if (isPrimary !== undefined) {
-          _payload[`is_primary`] = isPrimary;
+          appendQuery(_query, "is_primary", isPrimary, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -573,6 +637,7 @@ const assignmentsCreateSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "WHICH customer, as the customers app knows the organization. A create asks that app whether the organization exists and refuses one it does not have (400 `unknown_organization`); when the customers app cannot be asked, the write goes ahead unchecked, because one outage of another app must not fail a whole import.", type: "string", required: true },
   { key: "repCode", option: "--rep-code <rep-code>", name: "rep_code", description: "WHICH rep this row is about, by their `code` rather than by their row id. The code is what an ERP already holds, so an import can write this row before it has ever read an id out of this app. There is no foreign key behind it: the check is a membership test against the rep table on every write, and a code that names no rep is refused with 400 `unknown_rep`. It is also why a rep's code cannot be renamed and why a rep carrying rows here cannot be deleted.", type: "string", required: true },
   { key: "role", option: "--role <role>", name: "role", description: "WHAT this rep does for this customer, as one of the roles this tenant keeps (GET /sales-reps/assignment-roles, or GET /sales-reps/vocabularies/assignment-roles for the same set with the words a person reads for it). Deliberately not free text and deliberately not an enum of this app's: a code the tenant does not keep is refused with 400 naming the ones they do, and the set itself is a table they extend, because what a merchant's own sales desks are called is theirs to state. NULL is the ordinary case rather than a gap — a source system delivers one responsible salesperson per debtor and no role whatever, so an imported assignment honestly carries none. It answers a different question from `is_primary`: this says what the rep DOES, that says which of several reps is the responsible one. Optional: omit it and the row carries none, which is what an import that knows no role writes.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignments-create`)
@@ -581,16 +646,22 @@ salesRepsCoverage
   .option(`--organization-id <organization-id>`, `WHICH customer, as the customers app knows the organization. A create asks that app whether the organization exists and refuses one it does not have (400 \`unknown_organization\`); when the customers app cannot be asked, the write goes ahead unchecked, because one outage of another app must not fail a whole import.`)
   .option(`--rep-code <rep-code>`, `WHICH rep this row is about, by their \`code\` rather than by their row id. The code is what an ERP already holds, so an import can write this row before it has ever read an id out of this app. There is no foreign key behind it: the check is a membership test against the rep table on every write, and a code that names no rep is refused with 400 \`unknown_rep\`. It is also why a rep's code cannot be renamed and why a rep carrying rows here cannot be deleted.`)
   .option(`--role <role>`, `WHAT this rep does for this customer, as one of the roles this tenant keeps (GET /sales-reps/assignment-roles, or GET /sales-reps/vocabularies/assignment-roles for the same set with the words a person reads for it). Deliberately not free text and deliberately not an enum of this app's: a code the tenant does not keep is refused with 400 naming the ones they do, and the set itself is a table they extend, because what a merchant's own sales desks are called is theirs to state. NULL is the ordinary case rather than a gap — a source system delivers one responsible salesperson per debtor and no role whatever, so an imported assignment honestly carries none. It answers a different question from \`is_primary\`: this says what the rep DOES, that says which of several reps is the responsible one. Optional: omit it and the row carries none, which is what an import that knows no role writes.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { organizationId, repCode, role } = await promptForMissing(
+        const { organizationId, repCode, role, idempotencyKey } = await promptForMissing(
           _options,
           assignmentsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignments`;
+        const _apiPath = "\/sales-reps\/assignments";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -600,22 +671,28 @@ salesRepsCoverage
           Object.assign(_payload, body as RequestParams);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (repCode !== undefined) {
-          _payload[`rep_code`] = repCode;
+          _payload["rep_code"] = repCode;
         }
         if (role !== undefined) {
-          _payload[`role`] = role;
+          _payload["role"] = role;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -624,32 +701,44 @@ salesRepsCoverage
 registerPromptSpecs(salesRepsCoverage.commands.at(-1)!, assignmentsCreateSpecs, { method: "post" });
 const assignmentsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The assignment to remove.", type: "string", required: true, resource: { listPath: "/sales-reps/assignments", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignments-delete`)
   .description(`An assignment is one rep carrying one customer. The pair is the row and the pair is unique per tenant: a rep carries many organizations, an organization may have several reps, and the same pair cannot be recorded twice. Two columns say what the pair alone cannot: \`role\` is what the rep DOES for this customer, as one of the roles this tenant keeps, and \`is_primary\` marks THE responsible rep — at most one per customer. Removing the pair says this rep no longer carries this customer. It touches neither side: the rep stays, the organization is another app's row entirely, and any impersonation entry recording that this rep once acted inside that organization stays exactly where it is — that is a fact about the past and not a permission. A rep who is leaving altogether is deactivated instead, which keeps their coverage readable.`)
   .alias("sales-reps-assignments-delete")
   .option(`--id <id>`, `The assignment to remove.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           assignmentsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`sales-reps-coverage assignments-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignments/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/assignments\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -673,16 +762,19 @@ salesRepsCoverage
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignments/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/assignments\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -692,6 +784,7 @@ registerPromptSpecs(salesRepsCoverage.commands.at(-1)!, assignmentsGetSpecs, { m
 const assignmentsUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The assignment whose role is being corrected.", type: "string", required: true, resource: { listPath: "/sales-reps/assignments", hasLimit: true } },
   { key: "role", option: "--role <role>", name: "role", description: "WHAT this rep does for this customer, as one of the roles this tenant keeps (GET /sales-reps/assignment-roles, or GET /sales-reps/vocabularies/assignment-roles for the same set with the words a person reads for it). Deliberately not free text and deliberately not an enum of this app's: a code the tenant does not keep is refused with 400 naming the ones they do, and the set itself is a table they extend, because what a merchant's own sales desks are called is theirs to state. NULL is the ordinary case rather than a gap — a source system delivers one responsible salesperson per debtor and no role whatever, so an imported assignment honestly carries none. It answers a different question from `is_primary`: this says what the rep DOES, that says which of several reps is the responsible one.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignments-update`)
@@ -699,16 +792,22 @@ salesRepsCoverage
   .alias("sales-reps-assignments-update")
   .option(`--id <id>`, `The assignment whose role is being corrected.`)
   .option(`--role <role>`, `WHAT this rep does for this customer, as one of the roles this tenant keeps (GET /sales-reps/assignment-roles, or GET /sales-reps/vocabularies/assignment-roles for the same set with the words a person reads for it). Deliberately not free text and deliberately not an enum of this app's: a code the tenant does not keep is refused with 400 naming the ones they do, and the set itself is a table they extend, because what a merchant's own sales desks are called is theirs to state. NULL is the ordinary case rather than a gap — a source system delivers one responsible salesperson per debtor and no role whatever, so an imported assignment honestly carries none. It answers a different question from \`is_primary\`: this says what the rep DOES, that says which of several reps is the responsible one.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, role } = await promptForMissing(
+        const { id, role, idempotencyKey } = await promptForMissing(
           _options,
           assignmentsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignments/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/assignments\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -718,16 +817,22 @@ salesRepsCoverage
           Object.assign(_payload, body as RequestParams);
         }
         if (role !== undefined) {
-          _payload[`role`] = role;
+          _payload["role"] = role;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -737,6 +842,7 @@ registerPromptSpecs(salesRepsCoverage.commands.at(-1)!, assignmentsUpdateSpecs, 
 const assignmentsMakePrimarySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The assignment to make the primary one for its customer.", type: "string", required: true, resource: { listPath: "/sales-reps/assignments", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsCoverage
   .command(`assignments-make-primary`)
@@ -748,33 +854,45 @@ The write is as small as the change: one write per row whose flag was wrong, and
   .alias("sales-reps-assignments-make-primary")
   .option(`--id <id>`, `The assignment to make the primary one for its customer.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           assignmentsMakePrimarySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/assignments/{id}/make-primary`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/assignments\/{id}\/make-primary".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -803,23 +921,26 @@ salesRepsCoverage
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/vocabularies`;
+        const _apiPath = "\/sales-reps\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -843,16 +964,19 @@ salesRepsCoverage
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/sales-reps\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

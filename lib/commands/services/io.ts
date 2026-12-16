@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const io = new Command("io")
+export const io = commandGroup("io")
   .description(
     commandDescriptions["io"] ??
       `Bulk data plane: import/export profiles, upload tickets, ad-hoc jobs and the job registry (Baseline).`,
@@ -29,8 +33,8 @@ export const io = new Command("io")
   });
 
 const listBulkJobsSpecs: PromptSpec[] = [
-  { key: "type", option: "--type <type>", name: "type", type: "any", required: false },
-  { key: "status", option: "--status <status>", name: "status", type: "any", required: false },
+  { key: "type", option: "--type <type>", name: "type", type: "string", required: false, enum: ["import","export","ab_swap","tenant_copy","sample"] },
+  { key: "status", option: "--status <status>", name: "status", type: "string", required: false, enum: ["pending","running","completed","failed","partial","canceled"] },
   { key: "vendor", option: "--vendor <vendor>", name: "vendor", type: "string", required: false },
   { key: "app", option: "--app <app>", name: "app", type: "string", required: false },
   { key: "entity", option: "--entity <entity>", name: "entity", type: "string", required: false },
@@ -63,41 +67,44 @@ never here; this surface is read-only.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/bulk-jobs`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/io\/bulk-jobs";
+        const _query: QueryPair[] = [];
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (vendor !== undefined) {
-          _payload[`vendor`] = vendor;
+          appendQuery(_query, "vendor", vendor, "form", true, false);
         }
         if (app !== undefined) {
-          _payload[`app`] = app;
+          appendQuery(_query, "app", app, "form", true, false);
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          appendQuery(_query, "entity", entity, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -124,16 +131,19 @@ intent.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/bulk-jobs/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/io\/bulk-jobs\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -169,23 +179,26 @@ schema at all contribute no entities.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/entities`;
+        const _apiPath = "\/io\/entities";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -219,7 +232,8 @@ object key the result will be written to.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/exports`;
+        const _apiPath = "\/io\/exports";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -229,28 +243,31 @@ object key the result will be written to.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (app !== undefined) {
-          _payload[`app`] = app;
+          _payload["app"] = app;
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          _payload["entity"] = entity;
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (profileId !== undefined) {
-          _payload[`profile_id`] = profileId;
+          _payload["profile_id"] = profileId;
         }
         if (vendor !== undefined) {
-          _payload[`vendor`] = vendor;
+          _payload["vendor"] = vendor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -279,16 +296,19 @@ state answers \`409\` and carries the current \`job_status\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/exports/{id}/url`.replace(`{id}`, id);
+        const _apiPath = "\/io\/exports\/{id}\/url".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -343,7 +363,8 @@ sibling for diff + switch-over instead of writing live.
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/imports`;
+        const _apiPath = "\/io\/imports";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -353,46 +374,49 @@ sibling for diff + switch-over instead of writing live.
           Object.assign(_payload, body as RequestParams);
         }
         if (app !== undefined) {
-          _payload[`app`] = app;
+          _payload["app"] = app;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          _payload["entity"] = entity;
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (keys !== undefined) {
-          _payload[`keys`] = keys;
+          _payload["keys"] = keys;
         }
         if (maxRejects !== undefined) {
-          _payload[`max_rejects`] = maxRejects;
+          _payload["max_rejects"] = maxRejects;
         }
         if (mode !== undefined) {
-          _payload[`mode`] = mode;
+          _payload["mode"] = mode;
         }
         if (objectKey !== undefined) {
-          _payload[`object_key`] = objectKey;
+          _payload["object_key"] = objectKey;
         }
         if (profileId !== undefined) {
-          _payload[`profile_id`] = profileId;
+          _payload["profile_id"] = profileId;
         }
         if (target !== undefined) {
-          _payload[`target`] = target;
+          _payload["target"] = target;
         }
         if (vendor !== undefined) {
-          _payload[`vendor`] = vendor;
+          _payload["vendor"] = vendor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -427,16 +451,19 @@ job recorded its \`object_key\` answer \`422 no_object\`.`)
         );
         await confirmDestructive(`io delete-import-source`);
         const _client = await sdkForProject();
-        const _apiPath = `/io/imports/{id}/source`.replace(`{id}`, id);
+        const _apiPath = "\/io\/imports\/{id}\/source".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -469,23 +496,26 @@ profile, which is what the management view wants.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/profiles`;
+        const _apiPath = "\/io\/profiles";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -496,7 +526,7 @@ const createProfileSpecs: PromptSpec[] = [
   { key: "app", option: "--app <app>", name: "app", type: "string", required: true },
   { key: "direction", option: "--direction <direction>", name: "direction", type: "string", required: true, enum: ["import","export"] },
   { key: "entity", option: "--entity <entity>", name: "entity", type: "string", required: true },
-  { key: "format", option: "--format <format>", name: "format", type: "string", required: true },
+  { key: "format", option: "--format <format>", name: "format", type: "string", required: true, enum: ["csv","xml","json","xlsx","bmecat"] },
   { key: "name", option: "--name <name>", name: "name", type: "string", required: true },
   { key: "vendor", option: "--vendor <vendor>", name: "vendor", type: "string", required: true },
   { key: "applyMode", option: "--apply-mode <apply-mode>", name: "apply_mode", type: "string", required: false, default: "upsert", enum: ["upsert","full-sync","append"] },
@@ -534,7 +564,8 @@ empty means global — offered for every market.
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/profiles`;
+        const _apiPath = "\/io\/profiles";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -544,43 +575,46 @@ empty means global — offered for every market.
           Object.assign(_payload, body as RequestParams);
         }
         if (app !== undefined) {
-          _payload[`app`] = app;
+          _payload["app"] = app;
         }
         if (applyMode !== undefined) {
-          _payload[`apply_mode`] = applyMode;
+          _payload["apply_mode"] = applyMode;
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          _payload["direction"] = direction;
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          _payload["entity"] = entity;
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (mapping !== undefined) {
-          _payload[`mapping`] = resolveBodyParam(mapping);
+          _payload["mapping"] = resolveBodyParam(mapping);
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          _payload["markets"] = markets;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (options !== undefined) {
-          _payload[`options`] = resolveBodyParam(options);
+          _payload["options"] = resolveBodyParam(options);
         }
         if (vendor !== undefined) {
-          _payload[`vendor`] = vendor;
+          _payload["vendor"] = vendor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -607,16 +641,19 @@ does not belong to the tenant still answers \`200\`, with \`deleted: 0\`.`)
         );
         await confirmDestructive(`io delete-profile`);
         const _client = await sdkForProject();
-        const _apiPath = `/io/profiles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/io\/profiles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -640,16 +677,19 @@ is indistinguishable from a non-existent one and answers \`404\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/profiles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/io\/profiles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -661,7 +701,7 @@ const updateProfileSpecs: PromptSpec[] = [
   { key: "app", option: "--app <app>", name: "app", type: "string", required: true },
   { key: "direction", option: "--direction <direction>", name: "direction", type: "string", required: true, enum: ["import","export"] },
   { key: "entity", option: "--entity <entity>", name: "entity", type: "string", required: true },
-  { key: "format", option: "--format <format>", name: "format", type: "string", required: true },
+  { key: "format", option: "--format <format>", name: "format", type: "string", required: true, enum: ["csv","xml","json","xlsx","bmecat"] },
   { key: "name", option: "--name <name>", name: "name", type: "string", required: true },
   { key: "vendor", option: "--vendor <vendor>", name: "vendor", type: "string", required: true },
   { key: "applyMode", option: "--apply-mode <apply-mode>", name: "apply_mode", type: "string", required: false, default: "upsert", enum: ["upsert","full-sync","append"] },
@@ -698,7 +738,8 @@ empty means global — offered for every market.
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/profiles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/io\/profiles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -708,43 +749,46 @@ empty means global — offered for every market.
           Object.assign(_payload, body as RequestParams);
         }
         if (app !== undefined) {
-          _payload[`app`] = app;
+          _payload["app"] = app;
         }
         if (applyMode !== undefined) {
-          _payload[`apply_mode`] = applyMode;
+          _payload["apply_mode"] = applyMode;
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          _payload["direction"] = direction;
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          _payload["entity"] = entity;
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (mapping !== undefined) {
-          _payload[`mapping`] = resolveBodyParam(mapping);
+          _payload["mapping"] = resolveBodyParam(mapping);
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          _payload["markets"] = markets;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (options !== undefined) {
-          _payload[`options`] = resolveBodyParam(options);
+          _payload["options"] = resolveBodyParam(options);
         }
         if (vendor !== undefined) {
-          _payload[`vendor`] = vendor;
+          _payload["vendor"] = vendor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -790,7 +834,8 @@ key. Omitting it on an import answers \`422\` with
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/profiles/{id}/run`.replace(`{id}`, id);
+        const _apiPath = "\/io\/profiles\/{id}\/run".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -800,22 +845,25 @@ key. Omitting it on an import answers \`422\` with
           Object.assign(_payload, body as RequestParams);
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          _payload["markets"] = markets;
         }
         if (objectKey !== undefined) {
-          _payload[`object_key`] = objectKey;
+          _payload["object_key"] = objectKey;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -841,7 +889,8 @@ Baseline.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/io/uploads`;
+        const _apiPath = "\/io\/uploads";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -851,16 +900,19 @@ Baseline.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (extension !== undefined) {
-          _payload[`extension`] = extension;
+          _payload["extension"] = extension;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,8 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
 import { resolveFileParam } from "../utils/deployment.js";
-import { resolveBodyParam } from "../../utils.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -11,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -19,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const links = new Command("links")
+export const links = commandGroup("links")
   .description(
     commandDescriptions["links"] ??
       `Short links, fixed links, redirects, QR codes and their click counts on the tenant's link hosts (the cue links service).`,
@@ -50,23 +53,26 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/hosts`;
+        const _apiPath = "\/links\/hosts";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -104,7 +110,8 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/hosts/{host}`.replace(`{host}`, host);
+        const _apiPath = "\/links\/hosts\/{host}".replace("{host}", encodeURIComponent(simpleValue(host, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -114,28 +121,31 @@ links
           Object.assign(_payload, body as RequestParams);
         }
         if (codeAlphabet !== undefined) {
-          _payload[`code_alphabet`] = codeAlphabet;
+          _payload["code_alphabet"] = codeAlphabet;
         }
         if (codeCaseSensitive !== undefined) {
-          _payload[`code_case_sensitive`] = codeCaseSensitive;
+          _payload["code_case_sensitive"] = codeCaseSensitive;
         }
         if (codeLength !== undefined) {
-          _payload[`code_length`] = codeLength;
+          _payload["code_length"] = codeLength;
         }
         if (rootRedirect !== undefined) {
-          _payload[`root_redirect`] = rootRedirect;
+          _payload["root_redirect"] = rootRedirect;
         }
         if (unknownPath !== undefined) {
-          _payload[`unknown_path`] = unknownPath;
+          _payload["unknown_path"] = unknownPath;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -171,35 +181,38 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/links`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/links\/links";
+        const _query: QueryPair[] = [];
         if (host !== undefined) {
-          _payload[`host`] = host;
+          appendQuery(_query, "host", host, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (q !== undefined) {
-          _payload[`q`] = q;
+          appendQuery(_query, "q", q, "form", true, false);
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -217,7 +230,7 @@ const linkStoreSpecs: PromptSpec[] = [
   { key: "redirectStatus", option: "--redirect-status <redirect-status>", name: "redirect_status", type: "integer", required: false, enum: ["301","302"] },
   { key: "status", option: "--status <status>", name: "status", type: "string", required: false, enum: ["active","paused"] },
   { key: "tags", option: "--tags [tags...]", name: "tags", type: "array", required: false },
-  { key: "targets", option: "--targets [targets...]", name: "targets", type: "array", required: false },
+  { key: "targets", option: "--targets <targets>", name: "targets", type: "object", required: false },
   { key: "title", option: "--title <title>", name: "title", type: "string", required: false },
 ];
 links
@@ -238,7 +251,7 @@ links
   .option(`--redirect-status <redirect-status>`, ``, parseInteger)
   .option(`--status <status>`, ``)
   .option(`--tags [tags...]`, ``)
-  .option(`--targets [targets...]`, ``)
+  .option(`--targets <targets>`, ``)
   .option(`--title <title>`, ``)
   .action(
     actionRunner(
@@ -249,7 +262,8 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/links`;
+        const _apiPath = "\/links\/links";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -259,49 +273,52 @@ links
           Object.assign(_payload, body as RequestParams);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          _payload["campaign_id"] = campaignId;
         }
         if (expiresAt !== undefined) {
-          _payload[`expires_at`] = expiresAt;
+          _payload["expires_at"] = expiresAt;
         }
         if (host !== undefined) {
-          _payload[`host`] = host;
+          _payload["host"] = host;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (match !== undefined) {
-          _payload[`match`] = match;
+          _payload["match"] = match;
         }
         if (passQuery !== undefined) {
-          _payload[`pass_query`] = passQuery;
+          _payload["pass_query"] = passQuery;
         }
         if (path !== undefined) {
-          _payload[`path`] = path;
+          _payload["path"] = path;
         }
         if (redirectStatus !== undefined) {
-          _payload[`redirect_status`] = redirectStatus;
+          _payload["redirect_status"] = redirectStatus;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (tags !== undefined) {
-          _payload[`tags`] = tags;
+          _payload["tags"] = tags;
         }
         if (targets !== undefined) {
-          _payload[`targets`] = targets;
+          _payload["targets"] = resolveBodyParam(targets);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -325,16 +342,18 @@ links
         );
         await confirmDestructive(`links link-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/links/links/{link}`.replace(`{link}`, link);
+        const _apiPath = "\/links\/links\/{link}".replace("{link}", encodeURIComponent(simpleValue(link, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -357,16 +376,19 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/links/{link}`.replace(`{link}`, link);
+        const _apiPath = "\/links\/links\/{link}".replace("{link}", encodeURIComponent(simpleValue(link, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -385,7 +407,7 @@ const linkUpdateSpecs: PromptSpec[] = [
   { key: "redirectStatus", option: "--redirect-status <redirect-status>", name: "redirect_status", type: "integer", required: false, enum: ["301","302"] },
   { key: "status", option: "--status <status>", name: "status", type: "string", required: false, enum: ["active","paused"] },
   { key: "tags", option: "--tags [tags...]", name: "tags", type: "array", required: false },
-  { key: "targets", option: "--targets [targets...]", name: "targets", type: "array", required: false },
+  { key: "targets", option: "--targets <targets>", name: "targets", type: "object", required: false },
   { key: "title", option: "--title <title>", name: "title", type: "string", required: false },
 ];
 links
@@ -407,7 +429,7 @@ links
   .option(`--redirect-status <redirect-status>`, ``, parseInteger)
   .option(`--status <status>`, ``)
   .option(`--tags [tags...]`, ``)
-  .option(`--targets [targets...]`, ``)
+  .option(`--targets <targets>`, ``)
   .option(`--title <title>`, ``)
   .action(
     actionRunner(
@@ -418,7 +440,8 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/links/{link}`.replace(`{link}`, link);
+        const _apiPath = "\/links\/links\/{link}".replace("{link}", encodeURIComponent(simpleValue(link, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -428,49 +451,52 @@ links
           Object.assign(_payload, body as RequestParams);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          _payload["campaign_id"] = campaignId;
         }
         if (expiresAt !== undefined) {
-          _payload[`expires_at`] = expiresAt;
+          _payload["expires_at"] = expiresAt;
         }
         if (host !== undefined) {
-          _payload[`host`] = host;
+          _payload["host"] = host;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (match !== undefined) {
-          _payload[`match`] = match;
+          _payload["match"] = match;
         }
         if (passQuery !== undefined) {
-          _payload[`pass_query`] = passQuery;
+          _payload["pass_query"] = passQuery;
         }
         if (path !== undefined) {
-          _payload[`path`] = path;
+          _payload["path"] = path;
         }
         if (redirectStatus !== undefined) {
-          _payload[`redirect_status`] = redirectStatus;
+          _payload["redirect_status"] = redirectStatus;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (tags !== undefined) {
-          _payload[`tags`] = tags;
+          _payload["tags"] = tags;
         }
         if (targets !== undefined) {
-          _payload[`targets`] = targets;
+          _payload["targets"] = resolveBodyParam(targets);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -499,27 +525,30 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/links/{link}/qr`.replace(`{link}`, link);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/links\/links\/{link}\/qr".replace("{link}", encodeURIComponent(simpleValue(link, false, false)));
+        const _query: QueryPair[] = [];
         if (format !== undefined) {
-          _payload[`format`] = format;
+          appendQuery(_query, "format", format, "form", true, false);
         }
         if (design !== undefined) {
-          _payload[`design`] = design;
+          appendQuery(_query, "design", design, "form", true, false);
         }
         if (size !== undefined) {
-          _payload[`size`] = size;
+          appendQuery(_query, "size", size, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "image/svg+xml",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "text",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        process.stdout.write(String(_response));
       },
     ),
   );
@@ -544,22 +573,25 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/links/{link}/qr/check`.replace(`{link}`, link);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/links\/links\/{link}\/qr\/check".replace("{link}", encodeURIComponent(simpleValue(link, false, false)));
+        const _query: QueryPair[] = [];
         if (design !== undefined) {
-          _payload[`design`] = design;
+          appendQuery(_query, "design", design, "form", true, false);
         }
         if (distanceCm !== undefined) {
-          _payload[`distance_cm`] = distanceCm;
+          appendQuery(_query, "distance_cm", distanceCm, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -586,22 +618,25 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/links/{link}/stats`.replace(`{link}`, link);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/links\/links\/{link}\/stats".replace("{link}", encodeURIComponent(simpleValue(link, false, false)));
+        const _query: QueryPair[] = [];
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -615,16 +650,19 @@ links
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/links/me`;
+        const _apiPath = "\/links\/me";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -651,23 +689,26 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/colors`;
+        const _apiPath = "\/links\/qr\/colors";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -687,7 +728,7 @@ links
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
         const { body } = await promptForMissing(
           _options,
@@ -695,19 +736,23 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/colors`;
+        const _apiPath = "\/links\/qr\/colors";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -731,16 +776,18 @@ links
         );
         await confirmDestructive(`links qr-color-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/colors/{color}`.replace(`{color}`, color);
+        const _apiPath = "\/links\/qr\/colors\/{color}".replace("{color}", encodeURIComponent(simpleValue(color, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -762,7 +809,7 @@ links
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
         const { color, body } = await promptForMissing(
           _options,
@@ -770,19 +817,23 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/colors/{color}`.replace(`{color}`, color);
+        const _apiPath = "\/links\/qr\/colors\/{color}".replace("{color}", encodeURIComponent(simpleValue(color, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -810,23 +861,26 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/designs`;
+        const _apiPath = "\/links\/qr\/designs";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -846,7 +900,7 @@ links
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
         const { body } = await promptForMissing(
           _options,
@@ -854,19 +908,23 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/designs`;
+        const _apiPath = "\/links\/qr\/designs";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -890,16 +948,18 @@ links
         );
         await confirmDestructive(`links qr-design-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/designs/{design}`.replace(`{design}`, design);
+        const _apiPath = "\/links\/qr\/designs\/{design}".replace("{design}", encodeURIComponent(simpleValue(design, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -921,7 +981,7 @@ links
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
         const { design, body } = await promptForMissing(
           _options,
@@ -929,19 +989,23 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/designs/{design}`.replace(`{design}`, design);
+        const _apiPath = "\/links\/qr\/designs\/{design}".replace("{design}", encodeURIComponent(simpleValue(design, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -965,16 +1029,19 @@ links
         );
         await confirmDestructive(`links qr-design-logo-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/designs/{design}/logo`.replace(`{design}`, design);
+        const _apiPath = "\/links\/qr\/designs\/{design}\/logo".replace("{design}", encodeURIComponent(simpleValue(design, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -999,7 +1066,8 @@ links
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/links/qr/designs/{design}/logo`.replace(`{design}`, design);
+        const _apiPath = "\/links\/qr\/designs\/{design}\/logo".replace("{design}", encodeURIComponent(simpleValue(design, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1009,16 +1077,19 @@ links
           Object.assign(_payload, body as RequestParams);
         }
         if (logo !== undefined) {
-          _payload[`logo`] = logo !== undefined ? await resolveFileParam(logo) : undefined;
+          _payload["logo"] = logo !== undefined ? await resolveFileParam(logo) : undefined;
         }
         const _headers: Record<string, string> = {
           "content-type": "multipart/form-data",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const marketingConsentsSubscriptions = new Command("marketing-consents-subscriptions")
+export const marketingConsentsSubscriptions = commandGroup("marketing-consents-subscriptions")
   .description(
     commandDescriptions["marketingConsentsSubscriptions"] ??
       `The life of a subscription: a sign-up opens it pending and asks the sequencer for an advertising-free confirmation, the click confirms it, a withdrawal from any surface ends it at once and reaches the sequencer's suppression. The eligibility call answers per recipient whether a marketing send is allowed and on which basis; the preference centre lets a recipient choose behind a personal link.`,
@@ -32,6 +36,7 @@ const confirmSpecs: PromptSpec[] = [
   { key: "ip", option: "--ip <ip>", name: "ip", description: "The person's IP address.", type: "string", required: false },
   { key: "pageUrl", option: "--page-url <page-url>", name: "page_url", description: "The confirmation page.", type: "string", required: false },
   { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "The person's browser.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`confirm`)
@@ -40,16 +45,22 @@ marketingConsentsSubscriptions
   .option(`--ip <ip>`, `The person's IP address.`)
   .option(`--page-url <page-url>`, `The confirmation page.`)
   .option(`--user-agent <user-agent>`, `The person's browser.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { subscriptionsToken, ip, pageUrl, userAgent } = await promptForMissing(
+        const { subscriptionsToken, ip, pageUrl, userAgent, idempotencyKey } = await promptForMissing(
           _options,
           confirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/confirm/{token}`.replace(`{token}`, subscriptionsToken);
+        const _apiPath = "\/marketing-consents\/confirm\/{token}".replace("{token}", encodeURIComponent(simpleValue(subscriptionsToken, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -59,22 +70,28 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (ip !== undefined) {
-          _payload[`ip`] = ip;
+          _payload["ip"] = ip;
         }
         if (pageUrl !== undefined) {
-          _payload[`page_url`] = pageUrl;
+          _payload["page_url"] = pageUrl;
         }
         if (userAgent !== undefined) {
-          _payload[`user_agent`] = userAgent;
+          _payload["user_agent"] = userAgent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -83,39 +100,52 @@ marketingConsentsSubscriptions
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, confirmSpecs, { method: "post" });
 const contactsLinkRunSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`contacts-link-run`)
   .description(`Every subscription without a contact whose address exactly one customers contact holds gets that contact — the backfill for consents that came in before their contact existed. An address no contact or several contacts hold is left for a person ("Ohne Kontakt"); no contact is ever created. Idempotent; the hourly \`sweep-events\` schedule runs the same pass.`)
   .alias("marketing-consents-contacts-link-run")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           contactsLinkRunSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/contacts/link/run`;
+        const _apiPath = "\/marketing-consents\/contacts\/link\/run";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -123,27 +153,34 @@ marketingConsentsSubscriptions
   );
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, contactsLinkRunSpecs, { method: "post" });
 const eligibilityCheckSpecs: PromptSpec[] = [
-  { key: "recipients", option: "--recipients [recipients...]", name: "recipients", description: "Up to 500 recipients.", type: "array", required: true },
+  { key: "recipients", option: "--recipients <recipients>", name: "recipients", description: "Up to 500 recipients.", type: "object", required: true },
   { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The code of the type the send is under.", type: "string", required: true },
   { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`eligibility-check`)
   .description(`The one call \`mailings\` and \`journeys\` make before every batch. Per recipient: allowed or not, with the legal basis or the reason. Only a confirmed subscription allows; \`contract\` never does; \`existing_customer\` only on a type that allows it; an erased address answers \`erased\`. At most 500 recipients per call. The sequencer's suppression stays the last refusal at send time.`)
   .alias("marketing-consents-eligibility-check")
-  .option(`--recipients [recipients...]`, `Up to 500 recipients.`)
+  .option(`--recipients <recipients>`, `Up to 500 recipients.`)
   .option(`--subscription-type <subscription-type>`, `The code of the type the send is under.`)
   .option(`--channel <channel>`, `Defaults to email.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { recipients, subscriptionType, channel } = await promptForMissing(
+        const { recipients, subscriptionType, channel, idempotencyKey } = await promptForMissing(
           _options,
           eligibilityCheckSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/eligibility`;
+        const _apiPath = "\/marketing-consents\/eligibility";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -153,22 +190,28 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (recipients !== undefined) {
-          _payload[`recipients`] = recipients;
+          _payload["recipients"] = resolveBodyParam(recipients);
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          _payload["subscription_type"] = subscriptionType;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -192,19 +235,22 @@ marketingConsentsSubscriptions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/overview`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/marketing-consents\/overview";
+        const _query: QueryPair[] = [];
         if (lang !== undefined) {
-          _payload[`lang`] = lang;
+          appendQuery(_query, "lang", lang, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -212,25 +258,32 @@ marketingConsentsSubscriptions
   );
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, setupOverviewSpecs, { method: "get" });
 const preferencesLinksSpecs: PromptSpec[] = [
-  { key: "recipients", option: "--recipients [recipients...]", name: "recipients", description: "Up to 500.", type: "array", required: true },
+  { key: "recipients", option: "--recipients <recipients>", name: "recipients", description: "Up to 500.", type: "object", required: true },
   { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`preferences-links`)
   .description(`One stable personal link per address and channel, for the mandatory footer of every marketing message. The same address gets the same token every time. At most 500 per call.`)
   .alias("marketing-consents-preferences-links")
-  .option(`--recipients [recipients...]`, `Up to 500.`)
+  .option(`--recipients <recipients>`, `Up to 500.`)
   .option(`--channel <channel>`, `Defaults to email.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { recipients, channel } = await promptForMissing(
+        const { recipients, channel, idempotencyKey } = await promptForMissing(
           _options,
           preferencesLinksSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/preferences/links`;
+        const _apiPath = "\/marketing-consents\/preferences\/links";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -240,19 +293,25 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (recipients !== undefined) {
-          _payload[`recipients`] = recipients;
+          _payload["recipients"] = resolveBodyParam(recipients);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -278,19 +337,22 @@ marketingConsentsSubscriptions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/preferences/{token}`.replace(`{token}`, subscriptionsToken);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/marketing-consents\/preferences\/{token}".replace("{token}", encodeURIComponent(simpleValue(subscriptionsToken, false, false)));
+        const _query: QueryPair[] = [];
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -299,18 +361,19 @@ marketingConsentsSubscriptions
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, preferencesGetSpecs, { method: "get" });
 const preferencesUpdateSpecs: PromptSpec[] = [
   { key: "subscriptionsToken", option: "--subscriptions-token <subscriptions-token>", name: "token", description: "The personal token.", type: "string", required: true, secret: true },
-  { key: "choices", option: "--choices [choices...]", name: "choices", description: "The choices.", type: "array", required: false },
+  { key: "choices", option: "--choices <choices>", name: "choices", description: "The choices.", type: "object", required: false },
   { key: "ip", option: "--ip <ip>", name: "ip", description: "The person's IP address.", type: "string", required: false },
   { key: "locale", option: "--locale <locale>", name: "locale", description: "The language of the page.", type: "string", required: false },
   { key: "unsubscribeAll", option: "--unsubscribe-all <unsubscribe-all>", name: "unsubscribe_all", description: "Withdraw every type of the channel.", type: "boolean", required: false },
   { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "The person's browser.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`preferences-update`)
   .description(`Per type: \`subscribed: false\` withdraws at once (source preference_centre, pushed to the sequencer); \`subscribed: true\` signs up — with a confirmation first when the type requires double opt-in. \`unsubscribe_all: true\` withdraws every type of the channel. Answers the page as it now stands, with what changed.`)
   .alias("marketing-consents-preferences-update")
   .option(`--subscriptions-token <subscriptions-token>`, `The personal token.`)
-  .option(`--choices [choices...]`, `The choices.`)
+  .option(`--choices <choices>`, `The choices.`)
   .option(`--ip <ip>`, `The person's IP address.`)
   .option(`--locale <locale>`, `The language of the page.`)
   .option(
@@ -320,16 +383,22 @@ marketingConsentsSubscriptions
       value === undefined ? true : parseBool(value),
   )
   .option(`--user-agent <user-agent>`, `The person's browser.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { subscriptionsToken, choices, ip, locale, unsubscribeAll, userAgent } = await promptForMissing(
+        const { subscriptionsToken, choices, ip, locale, unsubscribeAll, userAgent, idempotencyKey } = await promptForMissing(
           _options,
           preferencesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/preferences/{token}`.replace(`{token}`, subscriptionsToken);
+        const _apiPath = "\/marketing-consents\/preferences\/{token}".replace("{token}", encodeURIComponent(simpleValue(subscriptionsToken, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -339,28 +408,34 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (choices !== undefined) {
-          _payload[`choices`] = choices;
+          _payload["choices"] = resolveBodyParam(choices);
         }
         if (ip !== undefined) {
-          _payload[`ip`] = ip;
+          _payload["ip"] = ip;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (unsubscribeAll !== undefined) {
-          _payload[`unsubscribe_all`] = unsubscribeAll;
+          _payload["unsubscribe_all"] = unsubscribeAll;
         }
         if (userAgent !== undefined) {
-          _payload[`user_agent`] = userAgent;
+          _payload["user_agent"] = userAgent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -446,110 +521,113 @@ marketingConsentsSubscriptions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/subscriptions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/marketing-consents\/subscriptions";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          appendQuery(_query, "address", address, "form", true, false);
         }
         if (addressHash !== undefined) {
-          _payload[`address_hash`] = addressHash;
+          appendQuery(_query, "address_hash", addressHash, "form", true, false);
         }
         if (subscriptionTypeId !== undefined) {
-          _payload[`subscription_type_id`] = subscriptionTypeId;
+          appendQuery(_query, "subscription_type_id", subscriptionTypeId, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (legalBasis !== undefined) {
-          _payload[`legal_basis`] = legalBasis;
+          appendQuery(_query, "legal_basis", legalBasis, "form", true, false);
         }
         if (consentTextId !== undefined) {
-          _payload[`consent_text_id`] = consentTextId;
+          appendQuery(_query, "consent_text_id", consentTextId, "form", true, false);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          appendQuery(_query, "campaign_ref", campaignRef, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          appendQuery(_query, "source_ref", sourceRef, "form", true, false);
         }
         if (requestedAt !== undefined) {
-          _payload[`requested_at`] = requestedAt;
+          appendQuery(_query, "requested_at", requestedAt, "form", true, false);
         }
         if (confirmationSentAt !== undefined) {
-          _payload[`confirmation_sent_at`] = confirmationSentAt;
+          appendQuery(_query, "confirmation_sent_at", confirmationSentAt, "form", true, false);
         }
         if (confirmedAt !== undefined) {
-          _payload[`confirmed_at`] = confirmedAt;
+          appendQuery(_query, "confirmed_at", confirmedAt, "form", true, false);
         }
         if (withdrawnAt !== undefined) {
-          _payload[`withdrawn_at`] = withdrawnAt;
+          appendQuery(_query, "withdrawn_at", withdrawnAt, "form", true, false);
         }
         if (lapseAt !== undefined) {
-          _payload[`lapse_at`] = lapseAt;
+          appendQuery(_query, "lapse_at", lapseAt, "form", true, false);
         }
         if (erasedAt !== undefined) {
-          _payload[`erased_at`] = erasedAt;
+          appendQuery(_query, "erased_at", erasedAt, "form", true, false);
         }
         if (suppressionWrittenAt !== undefined) {
-          _payload[`suppression_written_at`] = suppressionWrittenAt;
+          appendQuery(_query, "suppression_written_at", suppressionWrittenAt, "form", true, false);
         }
         if (suppressionRef !== undefined) {
-          _payload[`suppression_ref`] = suppressionRef;
+          appendQuery(_query, "suppression_ref", suppressionRef, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -574,6 +652,7 @@ const requestSpecs: PromptSpec[] = [
   { key: "source", option: "--source <source>", name: "source", description: "Where the sign-up was made (default storefront).", type: "string", required: false, enum: ["form","storefront","admin","preference_centre"] },
   { key: "sourceRef", option: "--source-ref <source-ref>", name: "source_ref", description: "What exactly it came from: a form id, an order id, a message id, an import id.", type: "string", required: false },
   { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "The person's browser.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`request`)
@@ -595,16 +674,22 @@ marketingConsentsSubscriptions
   .option(`--source <source>`, `Where the sign-up was made (default storefront).`)
   .option(`--source-ref <source-ref>`, `What exactly it came from: a form id, an order id, a message id, an import id.`)
   .option(`--user-agent <user-agent>`, `The person's browser.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { subscriptionType, address, attribution, campaignRef, channel, consentTextId, contactId, email, firstName, ip, lastName, locale, pageUrl, phone, source, sourceRef, userAgent } = await promptForMissing(
+        const { subscriptionType, address, attribution, campaignRef, channel, consentTextId, contactId, email, firstName, ip, lastName, locale, pageUrl, phone, source, sourceRef, userAgent, idempotencyKey } = await promptForMissing(
           _options,
           requestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/subscriptions/request`;
+        const _apiPath = "\/marketing-consents\/subscriptions\/request";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -614,64 +699,70 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          _payload["address"] = address;
         }
         if (attribution !== undefined) {
-          _payload[`attribution`] = resolveBodyParam(attribution);
+          _payload["attribution"] = resolveBodyParam(attribution);
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          _payload["campaign_ref"] = campaignRef;
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (consentTextId !== undefined) {
-          _payload[`consent_text_id`] = consentTextId;
+          _payload["consent_text_id"] = consentTextId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (firstName !== undefined) {
-          _payload[`first_name`] = firstName;
+          _payload["first_name"] = firstName;
         }
         if (ip !== undefined) {
-          _payload[`ip`] = ip;
+          _payload["ip"] = ip;
         }
         if (lastName !== undefined) {
-          _payload[`last_name`] = lastName;
+          _payload["last_name"] = lastName;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (pageUrl !== undefined) {
-          _payload[`page_url`] = pageUrl;
+          _payload["page_url"] = pageUrl;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          _payload["source_ref"] = sourceRef;
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          _payload["subscription_type"] = subscriptionType;
         }
         if (userAgent !== undefined) {
-          _payload[`user_agent`] = userAgent;
+          _payload["user_agent"] = userAgent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -694,16 +785,19 @@ marketingConsentsSubscriptions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/subscriptions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/marketing-consents\/subscriptions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -715,6 +809,7 @@ const createContactSpecs: PromptSpec[] = [
   { key: "firstName", option: "--first-name <first-name>", name: "first_name", description: "First name, if known.", type: "string", required: false },
   { key: "lastName", option: "--last-name <last-name>", name: "last_name", description: "Last name, if known.", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The customers organisation the person works for, if any.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`create-contact`)
@@ -723,16 +818,22 @@ marketingConsentsSubscriptions
   .option(`--first-name <first-name>`, `First name, if known.`)
   .option(`--last-name <last-name>`, `Last name, if known.`)
   .option(`--organization-id <organization-id>`, `The customers organisation the person works for, if any.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, firstName, lastName, organizationId } = await promptForMissing(
+        const { id, firstName, lastName, organizationId, idempotencyKey } = await promptForMissing(
           _options,
           createContactSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/subscriptions/{id}/create-contact`.replace(`{id}`, id);
+        const _apiPath = "\/marketing-consents\/subscriptions\/{id}\/create-contact".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -742,22 +843,28 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (firstName !== undefined) {
-          _payload[`first_name`] = firstName;
+          _payload["first_name"] = firstName;
         }
         if (lastName !== undefined) {
-          _payload[`last_name`] = lastName;
+          _payload["last_name"] = lastName;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -767,22 +874,29 @@ registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, createConta
 const linkContactSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The subscription.", type: "string", required: true, resource: { listPath: "/marketing-consents/subscriptions", hasLimit: true } },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The customers contact this address belongs to.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`link-contact`)
   .description(`"Kontakt zuordnen": the back office names the customers contact an address belongs to. Every subscription of that address and channel without a contact gets it, as do their consent events and preference link without one; a contact already there is never replaced. The proof itself is not touched. Linking the same contact again changes nothing. customers' consent mirror and the audiences follow at their next hourly run.`)
   .option(`--id <id>`, `The subscription.`)
   .option(`--contact-id <contact-id>`, `The customers contact this address belongs to.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, contactId } = await promptForMissing(
+        const { id, contactId, idempotencyKey } = await promptForMissing(
           _options,
           linkContactSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/subscriptions/{id}/link-contact`.replace(`{id}`, id);
+        const _apiPath = "\/marketing-consents\/subscriptions\/{id}\/link-contact".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -792,16 +906,22 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -811,22 +931,29 @@ registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, linkContact
 const withdrawSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The subscription.", type: "string", required: true, resource: { listPath: "/marketing-consents/subscriptions", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why, in the operator's words — kept as the proof's source reference.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`withdraw`)
   .description(`Ends the subscription at once, writes the \`withdrawn\` proof (source admin) and pushes the address into the sequencer's suppression for the type. Withdrawing twice changes nothing.`)
   .option(`--id <id>`, `The subscription.`)
   .option(`--reason <reason>`, `Why, in the operator's words — kept as the proof's source reference.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           withdrawSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/subscriptions/{id}/withdraw`.replace(`{id}`, id);
+        const _apiPath = "\/marketing-consents\/subscriptions\/{id}\/withdraw".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -836,16 +963,22 @@ marketingConsentsSubscriptions
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -873,25 +1006,28 @@ marketingConsentsSubscriptions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/marketing-consents\/summary";
+        const _query: QueryPair[] = [];
         if (lang !== undefined) {
-          _payload[`lang`] = lang;
+          appendQuery(_query, "lang", lang, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

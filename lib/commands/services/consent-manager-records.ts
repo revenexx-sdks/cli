@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const consentManagerRecords = new Command("consent-manager-records")
+export const consentManagerRecords = commandGroup("consent-manager-records")
   .description(
     commandDescriptions["consentManagerRecords"] ??
       `The evidence: one append-only record per visitor decision, pointing at the version and hash that was shown, with no IP address, no full user agent and no query string. Readable per browser, exportable for a DPO and summarized per purpose; the only mutation is unlinking a contact on an erasure request, and a prune removes records past their retention.`,
@@ -86,80 +90,83 @@ consentManagerRecords
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/records";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (consentId !== undefined) {
-          _payload[`consent_id`] = consentId;
+          appendQuery(_query, "consent_id", consentId, "form", true, false);
         }
         if (action !== undefined) {
-          _payload[`action`] = action;
+          appendQuery(_query, "action", action, "form", true, false);
         }
         if (surface !== undefined) {
-          _payload[`surface`] = surface;
+          appendQuery(_query, "surface", surface, "form", true, false);
         }
         if (policyVersionId !== undefined) {
-          _payload[`policy_version_id`] = policyVersionId;
+          appendQuery(_query, "policy_version_id", policyVersionId, "form", true, false);
         }
         if (policyNumber !== undefined) {
-          _payload[`policy_number`] = policyNumber;
+          appendQuery(_query, "policy_number", policyNumber, "form", true, false);
         }
         if (policySha256 !== undefined) {
-          _payload[`policy_sha256`] = policySha256;
+          appendQuery(_query, "policy_sha256", policySha256, "form", true, false);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (recordedAt !== undefined) {
-          _payload[`recorded_at`] = recordedAt;
+          appendQuery(_query, "recorded_at", recordedAt, "form", true, false);
         }
         if (clientTs !== undefined) {
-          _payload[`client_ts`] = clientTs;
+          appendQuery(_query, "client_ts", clientTs, "form", true, false);
         }
         if (expiresAt !== undefined) {
-          _payload[`expires_at`] = expiresAt;
+          appendQuery(_query, "expires_at", expiresAt, "form", true, false);
         }
         if (userAgentClass !== undefined) {
-          _payload[`user_agent_class`] = userAgentClass;
+          appendQuery(_query, "user_agent_class", userAgentClass, "form", true, false);
         }
         if (pagePath !== undefined) {
-          _payload[`page_path`] = pagePath;
+          appendQuery(_query, "page_path", pagePath, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -176,6 +183,7 @@ const createSpecs: PromptSpec[] = [
   { key: "decisions", option: "--decisions <decisions>", name: "decisions", description: "What was decided. Purposes and vendors by code, each granted, denied or objected. A consent purpose left out is stored denied.", type: "object", required: false },
   { key: "pagePath", option: "--page-path <page-path>", name: "page_path", description: "The page the decision was made on. Any query or fragment is cut off before storing.", type: "string", required: false },
   { key: "userAgentClass", option: "--user-agent-class <user-agent-class>", name: "user_agent_class", description: "The browser as family and major version. A longer value is reduced to that; a full user agent is never stored.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRecords
   .command(`create`)
@@ -189,16 +197,22 @@ consentManagerRecords
   .option(`--decisions <decisions>`, `What was decided. Purposes and vendors by code, each granted, denied or objected. A consent purpose left out is stored denied.`)
   .option(`--page-path <page-path>`, `The page the decision was made on. Any query or fragment is cut off before storing.`)
   .option(`--user-agent-class <user-agent-class>`, `The browser as family and major version. A longer value is reduced to that; a full user agent is never stored.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { action, consentId, locale, policyVersionId, surface, clientTs, decisions, pagePath, userAgentClass } = await promptForMissing(
+        const { action, consentId, locale, policyVersionId, surface, clientTs, decisions, pagePath, userAgentClass, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records`;
+        const _apiPath = "\/consent-manager\/records";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -208,40 +222,46 @@ consentManagerRecords
           Object.assign(_payload, body as RequestParams);
         }
         if (action !== undefined) {
-          _payload[`action`] = action;
+          _payload["action"] = action;
         }
         if (clientTs !== undefined) {
-          _payload[`client_ts`] = clientTs;
+          _payload["client_ts"] = clientTs;
         }
         if (consentId !== undefined) {
-          _payload[`consent_id`] = consentId;
+          _payload["consent_id"] = consentId;
         }
         if (decisions !== undefined) {
-          _payload[`decisions`] = resolveBodyParam(decisions);
+          _payload["decisions"] = resolveBodyParam(decisions);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (pagePath !== undefined) {
-          _payload[`page_path`] = pagePath;
+          _payload["page_path"] = pagePath;
         }
         if (policyVersionId !== undefined) {
-          _payload[`policy_version_id`] = policyVersionId;
+          _payload["policy_version_id"] = policyVersionId;
         }
         if (surface !== undefined) {
-          _payload[`surface`] = surface;
+          _payload["surface"] = surface;
         }
         if (userAgentClass !== undefined) {
-          _payload[`user_agent_class`] = userAgentClass;
+          _payload["user_agent_class"] = userAgentClass;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -264,16 +284,19 @@ consentManagerRecords
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records/by-consent/{consent_id}`.replace(`{consent_id}`, consentId);
+        const _apiPath = "\/consent-manager\/records\/by-consent\/{consent_id}".replace("{consent_id}", encodeURIComponent(simpleValue(consentId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -304,31 +327,34 @@ consentManagerRecords
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records/export`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/records\/export";
+        const _query: QueryPair[] = [];
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -337,6 +363,7 @@ consentManagerRecords
 registerPromptSpecs(consentManagerRecords.commands.at(-1)!, exportSpecs, { method: "get" });
 const pruneSpecs: PromptSpec[] = [
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "Defaults to true: report, delete nothing.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRecords
   .command(`prune`)
@@ -347,16 +374,22 @@ consentManagerRecords
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { dryRun } = await promptForMissing(
+        const { dryRun, idempotencyKey } = await promptForMissing(
           _options,
           pruneSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records/prune`;
+        const _apiPath = "\/consent-manager\/records\/prune";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -366,16 +399,22 @@ consentManagerRecords
           Object.assign(_payload, body as RequestParams);
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -402,25 +441,28 @@ consentManagerRecords
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records/summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/records\/summary";
+        const _query: QueryPair[] = [];
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -429,21 +471,28 @@ consentManagerRecords
 registerPromptSpecs(consentManagerRecords.commands.at(-1)!, summarySpecs, { method: "get" });
 const unlinkContactSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The contact to unlink.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRecords
   .command(`unlink-contact`)
   .description(`An erasure request for a signed-in contact: sets \`contact_id\` to null on every record of that contact and changes nothing else. The proof stays, because it is kept for legal claims (Art. 17 (3) e GDPR). The only mutation a record ever sees.`)
   .option(`--contact-id <contact-id>`, `The contact to unlink.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId } = await promptForMissing(
+        const { contactId, idempotencyKey } = await promptForMissing(
           _options,
           unlinkContactSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records/unlink-contact`;
+        const _apiPath = "\/consent-manager\/records\/unlink-contact";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -453,16 +502,22 @@ consentManagerRecords
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -485,16 +540,19 @@ consentManagerRecords
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/records/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/records\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

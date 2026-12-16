@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const paymentsLedger = new Command("payments-ledger")
+export const paymentsLedger = commandGroup("payments-ledger")
   .description(
     commandDescriptions["paymentsLedger"] ??
       `What actually happened to one buyer's money, and everything that moves it. A payment is the record: an amount, a currency, the fee that was computed for it, the method code it was made under, the PSP it went through, and where it stands — created → requires_action → authorized → captured, with failed, cancelled and refunded as the ends. Four transitions move it and a lattice decides which is legal from where: a transition the lattice forbids answers 400, one the merchant's own window forbids (capture_expiry_days, refund_window_days) answers 422, and a provider that is configured and refuses answers 502. \`next_action\` is the instruction the storefront must follow next and is set exactly at requires_action. The routes with no screen of their own are here because every row they touch is a payment: the PSP webhook resolves one and moves its status, the order-reference capture collects every payment behind one shipment, the one-off redaction rewrites \`error_message\` on rows written before the failure taxonomy existed, and the relink links payments that carry only an order reference to the order it names. The daily dunning scan belongs here for the same reason and is not screenless at all — it writes the reminder clock onto unpaid invoice and prepayment payments, and the Cockpit fires it from the Payments list. The vocabularies sit here too — three of the four sets they publish are columns of this row.`,
@@ -83,74 +87,77 @@ paymentsLedger
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/payments";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          appendQuery(_query, "cart_id", cartId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (orderRef !== undefined) {
-          _payload[`order_ref`] = orderRef;
+          appendQuery(_query, "order_ref", orderRef, "form", true, false);
         }
         if (methodCode !== undefined) {
-          _payload[`method_code`] = methodCode;
+          appendQuery(_query, "method_code", methodCode, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (provider !== undefined) {
-          _payload[`provider`] = provider;
+          appendQuery(_query, "provider", provider, "form", true, false);
         }
         if (dunningStage !== undefined) {
-          _payload[`dunning_stage`] = dunningStage;
+          appendQuery(_query, "dunning_stage", dunningStage, "form", true, false);
         }
         if (idempotencyKey !== undefined) {
-          _payload[`idempotency_key`] = idempotencyKey;
+          appendQuery(_query, "idempotency_key", idempotencyKey, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (reference !== undefined) {
-          _payload[`reference`] = reference;
+          appendQuery(_query, "reference", reference, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -177,12 +184,13 @@ const createSpecs: PromptSpec[] = [
   { key: "returnUrl", option: "--return-url <return-url>", name: "return_url", description: "Where the PSP sends the buyer back after a redirect or a 3-D Secure challenge. Kept in `metadata.return_url` and handed to the driver — a PSP method that needs a redirect and has none leaves the buyer stranded at the provider.", type: "string", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this payment, kept as it said it. `system` names it, `etag` is the token an `If-Match` write-back has to hand back — there is nowhere else to keep it between two runs — and `raw` holds the source fields this app does not model, so they survive a round trip instead of being lost. Free jsonb; nothing here is read by this app.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this payment was last confirmed against the system that booked it. What a delta run asks for changes since, and what tells an operator a feed has gone quiet — a capture or a refund does not touch it, because it says when the SOURCE was last seen and not when the row moved. Indexed, and null for a payment no source owns.", type: "string", required: false },
+  { key: "idempotencyKeyHeader", option: "--idempotency-key-header <idempotency-key-header>", name: "Idempotency-Key_header", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`create`)
   .description(`The checkout's write: it opens the ledger row and takes it as far as the named method allows, in one call. A create cannot omit \`method_code\` and \`amount\`; every other column is optional or defaulted by the database. Nothing else about the money is the caller's to choose: \`kind\`, \`provider\` and \`fee_amount\` are read off the method that \`method_code\` names, so a caller can neither pick an acquirer nor discount its own fee. \`amount: 0\` is legal (free orders); negative is 400. Eligibility is enforced HERE and not only in the checkout UI — the same country and order-value rules POST /payments/methods/eligible applies answer 422 if the method does not apply to this buyer, and a method the buyer's organization may not use — the organization \`organization_id\` names or the one the order belongs to — answers 403 \`method_not_allowed_for_organization\` before anything is written or any provider is asked (RAD-512; \`details\` names the method, the organization and whether it came from the body or the order). A method limited to customer \`segments\` (RAD-518) answers 403 \`method_not_allowed_for_segment\` when the payment is for no organization at all, or for one that is a member of none of them (\`details\` names the method, its segments, the organization and its source). Both checks fail closed: a customers app that cannot be asked is 503 \`organization_lookup_failed\` and nothing is created, so an outage never lifts a restriction. What comes back depends on the method: a self-managed one (invoice, prepayment) is \`authorized\` at once with the dunning clock already started, and a PSP one is \`captured\` or \`authorized\`, or \`requires_action\` with \`next_action\` — the instruction the storefront must carry out, typically a redirect, set at that status and at no other. Send an \`idempotency_key\` and a repeat of the same call answers 200 with the payment that key already named, unchanged and not re-authorized; the same key with another method, amount or currency is 409 \`idempotency_key_reused\`. On a buyer's own call — the gateway resolved a contact — only the checkout's routes answer (eligibility, creating and confirming a payment, the buyer's own payments, vocabularies, catalog, logos); every other route answers 403 \`buyer_not_permitted\`. What is never stored: the \`instrument\`, \`token\` or \`card\` is handed to the driver in-process and no token or PAN is written to the row.`)
   .alias("payments-create")
-  .option(`--amount <amount>`, `What the provider is asked to authorize, in \`currency\`. 0 is legal (a free order) and negative is refused by the handler and by the CHECK behind it. \`fee_amount\` is recorded beside this and is NOT added to it — a checkout that charges its payment surcharge sends a total that already includes it.`, parseInteger)
+  .option(`--amount <amount>`, `What the provider is asked to authorize, in \`currency\`. 0 is legal (a free order) and negative is refused by the handler and by the CHECK behind it. \`fee_amount\` is recorded beside this and is NOT added to it — a checkout that charges its payment surcharge sends a total that already includes it.`, parseNumber)
   .option(`--method-code <method-code>`, `The \`code\` of the payment method this payment was made with, copied at creation. Deliberately a code and not a foreign key: the ledger records what happened and has to outlive the configuration it happened under. It must name a method this tenant has configured; eligibility for the buyer context below is re-checked here, whatever the checkout showed.`)
   .option(`--cart-id <cart-id>`, `The cart this payment pays for. Not a foreign key: the payment is a record of what happened and outlives the cart. Indexed, so it is the cheap way to find the payment behind a checkout.`)
   .option(`--contact-id <contact-id>`, `The paying customer contact. Not a foreign key — a payment must survive a contact being merged or erased. Indexed.`)
@@ -201,16 +209,22 @@ paymentsLedger
   .option(`--return-url <return-url>`, `Where the PSP sends the buyer back after a redirect or a 3-D Secure challenge. Kept in \`metadata.return_url\` and handed to the driver — a PSP method that needs a redirect and has none leaves the buyer stranded at the provider.`)
   .option(`--source-data <source-data>`, `What the source said about this payment, kept as it said it. \`system\` names it, \`etag\` is the token an \`If-Match\` write-back has to hand back — there is nowhere else to keep it between two runs — and \`raw\` holds the source fields this app does not model, so they survive a round trip instead of being lost. Free jsonb; nothing here is read by this app.`)
   .option(`--source-synced-at <source-synced-at>`, `When this payment was last confirmed against the system that booked it. What a delta run asks for changes since, and what tells an operator a feed has gone quiet — a capture or a refund does not touch it, because it says when the SOURCE was last seen and not when the row moved. Indexed, and null for a payment no source owns.`)
+  .option(`--idempotency-key-header <idempotency-key-header>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { amount, methodCode, cartId, contactId, country, currency, customer, externalId, externalRefs, idempotencyKey, instrument, language, metadata, orderId, orderRef, organizationId, returnUrl, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { amount, methodCode, cartId, contactId, country, currency, customer, externalId, externalRefs, idempotencyKey, instrument, language, metadata, orderId, orderRef, organizationId, returnUrl, sourceData, sourceSyncedAt, idempotencyKeyHeader } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments`;
+        const _apiPath = "\/payments";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -220,102 +234,129 @@ paymentsLedger
           Object.assign(_payload, body as RequestParams);
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (customer !== undefined) {
-          _payload[`customer`] = resolveBodyParam(customer);
+          _payload["customer"] = resolveBodyParam(customer);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (idempotencyKey !== undefined) {
-          _payload[`idempotency_key`] = idempotencyKey;
+          _payload["idempotency_key"] = idempotencyKey;
         }
         if (instrument !== undefined) {
-          _payload[`instrument`] = resolveBodyParam(instrument);
+          _payload["instrument"] = resolveBodyParam(instrument);
         }
         if (language !== undefined) {
-          _payload[`language`] = language;
+          _payload["language"] = language;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (methodCode !== undefined) {
-          _payload[`method_code`] = methodCode;
+          _payload["method_code"] = methodCode;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         if (orderRef !== undefined) {
-          _payload[`order_ref`] = orderRef;
+          _payload["order_ref"] = orderRef;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (returnUrl !== undefined) {
-          _payload[`return_url`] = returnUrl;
+          _payload["return_url"] = returnUrl;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKeyHeader !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKeyHeader, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(paymentsLedger.commands.at(-1)!, createSpecs, { method: "post" });
+const dunningScanSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 paymentsLedger
   .command(`dunning-scan`)
   .description(`Classifies every unpaid self-managed payment (invoice, prepayment) as on time / reminder due / overdue from payment_reminder_after_days and overdue_after_days, writes the stage and the next due date, and reports PSP payments still waiting on a callback longer than webhook_stale_after_minutes. Pure function of each payment's age, so it is idempotent — it also runs daily as the 'dunning-scan' schedule. It classifies and does not send: a stage change emits payment.updated, and what a reminder looks like is the merchant's workflow.`)
   .alias("payments-dunning-scan")
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          dunningScanSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/dunning/scan`;
+        const _apiPath = "\/payments\/dunning\/scan";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(paymentsLedger.commands.at(-1)!, dunningScanSpecs, { method: "post" });
 const errorsRedactSpecs: PromptSpec[] = [
   { key: "apply", option: "--apply <apply>", name: "apply", description: "Write the reclassified values. Defaults to false, which reports what WOULD change and touches nothing.", type: "boolean", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "How many payments to scan, oldest first. Defaults to 500, capped at 5000 — a tenant with more pre-taxonomy rows needs several runs, and re-running is free.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`errors-redact`)
@@ -328,16 +369,22 @@ paymentsLedger
       value === undefined ? true : parseBool(value),
   )
   .option(`--limit <limit>`, `How many payments to scan, oldest first. Defaults to 500, capped at 5000 — a tenant with more pre-taxonomy rows needs several runs, and re-running is free.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { apply, limit } = await promptForMissing(
+        const { apply, limit, idempotencyKey } = await promptForMissing(
           _options,
           errorsRedactSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/errors/redact`;
+        const _apiPath = "\/payments\/errors\/redact";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -347,19 +394,25 @@ paymentsLedger
           Object.assign(_payload, body as RequestParams);
         }
         if (apply !== undefined) {
-          _payload[`apply`] = apply;
+          _payload["apply"] = apply;
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -370,6 +423,7 @@ const ordersRelinkSpecs: PromptSpec[] = [
   { key: "after", option: "--after <after>", name: "after", description: "Continue after this creation time — the `next` a previous run answered. Left out, the scan starts at the oldest payment.", type: "string", required: false },
   { key: "apply", option: "--apply <apply>", name: "apply", description: "Write the links. Defaults to false, which reports what WOULD be linked and touches nothing.", type: "boolean", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "How many payments without an organization to scan, oldest first. Defaults to 100, capped at 500.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`orders-relink`)
@@ -383,16 +437,22 @@ paymentsLedger
       value === undefined ? true : parseBool(value),
   )
   .option(`--limit <limit>`, `How many payments without an organization to scan, oldest first. Defaults to 100, capped at 500.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { after, apply, limit } = await promptForMissing(
+        const { after, apply, limit, idempotencyKey } = await promptForMissing(
           _options,
           ordersRelinkSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/orders/relink`;
+        const _apiPath = "\/payments\/orders\/relink";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -402,22 +462,28 @@ paymentsLedger
           Object.assign(_payload, body as RequestParams);
         }
         if (after !== undefined) {
-          _payload[`after`] = after;
+          _payload["after"] = after;
         }
         if (apply !== undefined) {
-          _payload[`apply`] = apply;
+          _payload["apply"] = apply;
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -426,31 +492,43 @@ paymentsLedger
 registerPromptSpecs(paymentsLedger.commands.at(-1)!, ordersRelinkSpecs, { method: "post" });
 const ordersCaptureSpecs: PromptSpec[] = [
   { key: "orderRef", option: "--order-ref <order-ref>", name: "order_ref", description: "The external order reference the checkout wrote onto the payment, trimmed before it is resolved. Free text — the example is an invented shape, not a reference any tenant holds, and one no payment carries answers 404.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`orders-capture`)
   .description(`This is the hook the tenant's \`auto_capture_policy: 'on_ship'\` was written for: fulfilment knows the order it shipped and not the payment ids behind it, so the shipment calls this one route with the reference it already holds and the money for that order is collected in a single request. Resolves payments by their order_ref (the same key the PSP webhooks fall back to), captures every authorized one and reports the rest instead of failing — an order whose payment was already captured is a successful no-op, and a provider that refuses one payment lands in \`skipped\` rather than failing the call. Note that payments.order_ref is nullable with no foreign key: this route is exactly as good as the reference the checkout writes onto the payment.`)
   .alias("payments-orders-capture")
   .option(`--order-ref <order-ref>`, `The external order reference the checkout wrote onto the payment, trimmed before it is resolved. Free text — the example is an invented shape, not a reference any tenant holds, and one no payment carries answers 404.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { orderRef } = await promptForMissing(
+        const { orderRef, idempotencyKey } = await promptForMissing(
           _options,
           ordersCaptureSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/orders/{order_ref}/capture`.replace(`{order_ref}`, orderRef);
+        const _apiPath = "\/payments\/orders\/{order_ref}\/capture".replace("{order_ref}", encodeURIComponent(simpleValue(orderRef, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -479,23 +557,26 @@ paymentsLedger
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/vocabularies`;
+        const _apiPath = "\/payments\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -519,16 +600,19 @@ paymentsLedger
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/payments\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -537,10 +621,11 @@ paymentsLedger
 registerPromptSpecs(paymentsLedger.commands.at(-1)!, vocabulariesGetSpecs, { method: "get" });
 const webhooksIngestSpecs: PromptSpec[] = [
   { key: "provider", option: "--provider <provider>", name: "provider", description: "The catalog provider code whose callback shape to normalize. Anything the normalizer does not recognise is read as the generic {event, psp_payment_id?, order_ref?, error?} envelope rather than refused.", type: "string", required: true },
-  { key: "id", option: "--id <id>", name: "id", description: "The dispatcher's delivery id. Echoed back as `delivery_id` so a delivery and what the ledger did can be correlated.", type: "any", required: false },
-  { key: "receivedAt", option: "--received-at <received-at>", name: "received_at", description: "When the ingress received the callback. A Stripe signature must lie within 300 seconds of it — of the receipt, not of the delivery, so a retry or a redelivery later is still genuine.", type: "any", required: false },
+  { key: "id", option: "--id <id>", name: "id", description: "The dispatcher's delivery id. Echoed back as `delivery_id` so a delivery and what the ledger did can be correlated.", type: "object", required: false },
+  { key: "receivedAt", option: "--received-at <received-at>", name: "received_at", description: "When the ingress received the callback. A Stripe signature must lie within 300 seconds of it — of the receipt, not of the delivery, so a retry or a redelivery later is still genuine.", type: "object", required: false },
   { key: "request", option: "--request <request>", name: "request", description: "The captured HTTP request as the PSP sent it.", type: "object", required: false },
-  { key: "verified", option: "--verified <verified>", name: "verified", description: "Whether the ingress verified the callback at the edge. `true` is taken on the edge's word. Anything else — the payments endpoint runs the edge profile `none`, so its envelopes always say `false` — is verified by this app per provider (`webhook_verification`): a callback it cannot verify is refused with 422 `webhook_unverified`.", type: "any", required: false },
+  { key: "verified", option: "--verified <verified>", name: "verified", description: "Whether the ingress verified the callback at the edge. `true` is taken on the edge's word. Anything else — the payments endpoint runs the edge profile `none`, so its envelopes always say `false` — is verified by this app per provider (`webhook_verification`): a callback it cannot verify is refused with 422 `webhook_unverified`.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`webhooks-ingest`)
@@ -551,16 +636,22 @@ paymentsLedger
   .option(`--received-at <received-at>`, `When the ingress received the callback. A Stripe signature must lie within 300 seconds of it — of the receipt, not of the delivery, so a retry or a redelivery later is still genuine.`)
   .option(`--request <request>`, `The captured HTTP request as the PSP sent it.`)
   .option(`--verified <verified>`, `Whether the ingress verified the callback at the edge. \`true\` is taken on the edge's word. Anything else — the payments endpoint runs the edge profile \`none\`, so its envelopes always say \`false\` — is verified by this app per provider (\`webhook_verification\`): a callback it cannot verify is refused with 422 \`webhook_unverified\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { provider, id, receivedAt, request, verified } = await promptForMissing(
+        const { provider, id, receivedAt, request, verified, idempotencyKey } = await promptForMissing(
           _options,
           webhooksIngestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/webhooks/{provider}`.replace(`{provider}`, provider);
+        const _apiPath = "\/payments\/webhooks\/{provider}".replace("{provider}", encodeURIComponent(simpleValue(provider, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -570,25 +661,31 @@ paymentsLedger
           Object.assign(_payload, body as RequestParams);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          _payload["id"] = resolveLooseParam(id);
         }
         if (receivedAt !== undefined) {
-          _payload[`received_at`] = receivedAt;
+          _payload["received_at"] = resolveLooseParam(receivedAt);
         }
         if (request !== undefined) {
-          _payload[`request`] = resolveBodyParam(request);
+          _payload["request"] = resolveBodyParam(request);
         }
         if (verified !== undefined) {
-          _payload[`verified`] = verified;
+          _payload["verified"] = resolveLooseParam(verified);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -612,16 +709,19 @@ paymentsLedger
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -631,6 +731,7 @@ registerPromptSpecs(paymentsLedger.commands.at(-1)!, getSpecs, { method: "get" }
 const cancelSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.", type: "string", required: true, resource: { listPath: "/payments", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "The operator's own words for why. Kept on the payment (`metadata.cancel_reason` / `metadata.refund_reason`) AND handed to the provider's own cancellation or refund reason field, so it is readable in the PSP's dashboard too. Trimmed and cut at 500 characters.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`cancel`)
@@ -638,16 +739,22 @@ paymentsLedger
   .alias("payments-cancel")
   .option(`--id <id>`, `The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.`)
   .option(`--reason <reason>`, `The operator's own words for why. Kept on the payment (\`metadata.cancel_reason\` / \`metadata.refund_reason\`) AND handed to the provider's own cancellation or refund reason field, so it is readable in the PSP's dashboard too. Trimmed and cut at 500 characters.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           cancelSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/{id}/cancel`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/{id}\/cancel".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -657,16 +764,22 @@ paymentsLedger
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -675,31 +788,43 @@ paymentsLedger
 registerPromptSpecs(paymentsLedger.commands.at(-1)!, cancelSpecs, { method: "post" });
 const captureSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.", type: "string", required: true, resource: { listPath: "/payments", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`capture`)
   .description(`Collects money that is currently only reserved. It starts from \`authorized\` and from nothing else — under \`auto_capture_policy: 'immediate'\` a payment is captured in the same request that created it and never passes through here, so this is the route for the 'manual' and 'on_ship' policies, and POST /payments/orders/{order_ref}/capture is the same operation addressed by the order reference a warehouse actually holds. There is no request body and no amount: the ledger carries one amount and one status, so a capture is the whole authorization or nothing. On a self-managed payment it takes no PSP anywhere near it — it records that an invoice or a prepayment was paid, and stops the dunning clock. Refused with 422 once the authorization is older than the tenant's \`capture_expiry_days\` (the message carries both numbers), because an expired authorization is declined by the provider anyway and a 422 here is the cheap version of finding out later.`)
   .alias("payments-capture")
   .option(`--id <id>`, `The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           captureSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/{id}/capture`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/{id}\/capture".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -709,6 +834,7 @@ registerPromptSpecs(paymentsLedger.commands.at(-1)!, captureSpecs, { method: "po
 const confirmSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.", type: "string", required: true, resource: { listPath: "/payments", hasLimit: true } },
   { key: "returnParams", option: "--return-params <return-params>", name: "return_params", description: "Every query parameter the provider appended when it sent the buyer back, as received. The app checks what proves the return genuine (Novalnet: `checksum` over `tid`, `status` and the secret the app kept) and then reads the status from the provider itself — the parameters' own status is never believed. A failed return without a checksum moves nothing: the payment stays `requires_action` until the provider's callback or the page's expiry closes it.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`confirm`)
@@ -716,16 +842,22 @@ paymentsLedger
   .alias("payments-confirm")
   .option(`--id <id>`, `The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.`)
   .option(`--return-params <return-params>`, `Every query parameter the provider appended when it sent the buyer back, as received. The app checks what proves the return genuine (Novalnet: \`checksum\` over \`tid\`, \`status\` and the secret the app kept) and then reads the status from the provider itself — the parameters' own status is never believed. A failed return without a checksum moves nothing: the payment stays \`requires_action\` until the provider's callback or the page's expiry closes it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, returnParams } = await promptForMissing(
+        const { id, returnParams, idempotencyKey } = await promptForMissing(
           _options,
           confirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/{id}/confirm`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/{id}\/confirm".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -735,16 +867,22 @@ paymentsLedger
           Object.assign(_payload, body as RequestParams);
         }
         if (returnParams !== undefined) {
-          _payload[`return_params`] = resolveBodyParam(returnParams);
+          _payload["return_params"] = resolveBodyParam(returnParams);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -754,6 +892,7 @@ registerPromptSpecs(paymentsLedger.commands.at(-1)!, confirmSpecs, { method: "po
 const refundSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.", type: "string", required: true, resource: { listPath: "/payments", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "The operator's own words for why. Kept on the payment (`metadata.cancel_reason` / `metadata.refund_reason`) AND handed to the provider's own cancellation or refund reason field, so it is readable in the PSP's dashboard too. Trimmed and cut at 500 characters.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsLedger
   .command(`refund`)
@@ -761,16 +900,22 @@ paymentsLedger
   .alias("payments-refund")
   .option(`--id <id>`, `The payment. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.`)
   .option(`--reason <reason>`, `The operator's own words for why. Kept on the payment (\`metadata.cancel_reason\` / \`metadata.refund_reason\`) AND handed to the provider's own cancellation or refund reason field, so it is readable in the PSP's dashboard too. Trimmed and cut at 500 characters.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           refundSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/{id}/refund`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/{id}\/refund".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -780,16 +925,22 @@ paymentsLedger
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

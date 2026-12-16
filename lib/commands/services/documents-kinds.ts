@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const documentsKinds = new Command("documents-kinds")
+export const documentsKinds = commandGroup("documents-kinds")
   .description(
     commandDescriptions["documentsKinds"] ??
       `What sort of record a document is, as a list the MERCHANT keeps. Four kinds arrive with the app because an order produces them — invoice, delivery note, credit note, return receipt — and every trade has more: a proforma invoice, a dunning letter, a works certificate. Nothing in this app branches on a kind, so a closed set bought no safety and would have cost a release per trade; \`documents.kind\` therefore publishes no enum, and a value the merchant added this morning is accepted at once. Three rules replace the foreign key these rows have on purpose not got: a \`code\` is fixed once created (it is what every document stores), a kind at least one document carries cannot be deleted, and the last kind cannot be deleted at all. Exactly one row is the default, and moving the flag is its own call. The same two vocabulary addresses every app serves answer these values with the title and tone a screen renders, alongside \`visibilities\`, whose set is the database CHECK and closed to a merchant because the app really does branch on it.`,
@@ -92,65 +96,68 @@ documentsKinds
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/kinds`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/documents\/kinds";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          appendQuery(_query, "title", title, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          appendQuery(_query, "is_default", isDefault, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          appendQuery(_query, "tone", tone, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          appendQuery(_query, "is_system", isSystem, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -167,6 +174,7 @@ const createSpecs: PromptSpec[] = [
   { key: "labels", option: "--labels <labels>", name: "labels", description: "The title per language tag, for a UI that has to render it in the reader's language. Falls back to `title` when a tag is missing.", type: "object", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Sort order in a select or a list, ascending. Values that tie fall back to their code, so a table where every position is 0 is still in a stable order. Defaults to 0.", type: "integer", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "The badge colour a screen renders this value in — semantic, not a hex code: the vocabulary says what a value MEANS and the client decides what 'warning' looks like in its own design system. One of 'neutral', 'info', 'success', 'warning', 'danger'. Defaults to 'neutral' on a value a merchant creates.", type: "string", required: false, enum: ["neutral","info","success","warning","danger"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsKinds
   .command(`create`)
@@ -190,16 +198,22 @@ documentsKinds
   .option(`--labels <labels>`, `The title per language tag, for a UI that has to render it in the reader's language. Falls back to \`title\` when a tag is missing.`)
   .option(`--position <position>`, `Sort order in a select or a list, ascending. Values that tie fall back to their code, so a table where every position is 0 is still in a stable order. Defaults to 0.`, parseInteger)
   .option(`--tone <tone>`, `The badge colour a screen renders this value in — semantic, not a hex code: the vocabulary says what a value MEANS and the client decides what 'warning' looks like in its own design system. One of 'neutral', 'info', 'success', 'warning', 'danger'. Defaults to 'neutral' on a value a merchant creates.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, title, active, description, descriptions, isDefault, labels, position, tone } = await promptForMissing(
+        const { code, title, active, description, descriptions, isDefault, labels, position, tone, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/kinds`;
+        const _apiPath = "\/documents\/kinds";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -209,40 +223,46 @@ documentsKinds
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -251,38 +271,51 @@ documentsKinds
 registerPromptSpecs(documentsKinds.commands.at(-1)!, createSpecs, { method: "post" });
 const defaultsSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsKinds
   .command(`defaults`)
   .description(`A document kind is a value the MERCHANT keeps: a code every document stores, the words a person reads for it and the badge colour a screen renders. Four arrive with the app because an order produces them; a merchant adds a proforma invoice or a dunning letter without a release of this app. Seeds \`invoice\`, \`delivery_note\`, \`credit_note\` and \`return_receipt\`, with \`invoice\` as the default. IDEMPOTENT BY CODE: a kind the tenant already has is left exactly as it is, including a title they changed and a tone they re-picked, so a second call reports it under \`existing\` and writes nothing. The same seed runs on the app.installed announcement and lazily on the first list read — three paths, because the marketplace does not reliably fire the install event and a tenant with no kinds can file no documents.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           defaultsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/kinds/defaults`;
+        const _apiPath = "\/documents\/kinds\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -291,31 +324,43 @@ documentsKinds
 registerPromptSpecs(documentsKinds.commands.at(-1)!, defaultsSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The document kind to remove.", type: "string", required: true, resource: { listPath: "/documents/kinds", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsKinds
   .command(`delete`)
   .description(`A document kind is a value the MERCHANT keeps: a code every document stores, the words a person reads for it and the badge colour a screen renders. Four arrive with the app because an order produces them; a merchant adds a proforma invoice or a dunning letter without a release of this app. Two refusals stand in for the foreign key these rows deliberately have not got. A kind at least one document still carries is a 409, because there is no reference to break — the alternative is a document whose kind nothing can render. And the LAST kind is a 409 whatever else is true, because every document carries one and a merchant with none could file nothing. Deleting the default hands the flag to the first remaining row, so a client may still rely on finding one.`)
   .option(`--id <id>`, `The document kind to remove.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`documents-kinds delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/documents/kinds/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/kinds\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -338,16 +383,19 @@ documentsKinds
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/kinds/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/kinds\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -365,6 +413,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Sort order in a select or a list, ascending. Values that tie fall back to their code, so a table where every position is 0 is still in a stable order. Defaults to 0.", type: "integer", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "What the value is called for a person, in the tenant's working language. At least one character. A locale map goes in `labels`.", type: "string", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "The badge colour a screen renders this value in — semantic, not a hex code: the vocabulary says what a value MEANS and the client decides what 'warning' looks like in its own design system. One of 'neutral', 'info', 'success', 'warning', 'danger'. Defaults to 'neutral' on a value a merchant creates.", type: "string", required: false, enum: ["neutral","info","success","warning","danger"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsKinds
   .command(`update`)
@@ -389,16 +438,22 @@ documentsKinds
   .option(`--position <position>`, `Sort order in a select or a list, ascending. Values that tie fall back to their code, so a table where every position is 0 is still in a stable order. Defaults to 0.`, parseInteger)
   .option(`--title <title>`, `What the value is called for a person, in the tenant's working language. At least one character. A locale map goes in \`labels\`.`)
   .option(`--tone <tone>`, `The badge colour a screen renders this value in — semantic, not a hex code: the vocabulary says what a value MEANS and the client decides what 'warning' looks like in its own design system. One of 'neutral', 'info', 'success', 'warning', 'danger'. Defaults to 'neutral' on a value a merchant creates.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, description, descriptions, isDefault, labels, position, title, tone } = await promptForMissing(
+        const { id, active, code, description, descriptions, isDefault, labels, position, title, tone, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/kinds/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/kinds\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -408,40 +463,46 @@ documentsKinds
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -450,30 +511,42 @@ documentsKinds
 registerPromptSpecs(documentsKinds.commands.at(-1)!, updateSpecs, { method: "put" });
 const makeDefaultSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The document kind to make the default.", type: "string", required: true, resource: { listPath: "/documents/kinds", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsKinds
   .command(`make-default`)
   .description(`A document kind is a value the MERCHANT keeps: a code every document stores, the words a person reads for it and the badge colour a screen renders. Four arrive with the app because an order produces them; a merchant adds a proforma invoice or a dunning letter without a release of this app. The default flag is a SINGLE answer, not a per-row opinion, so moving it is a single call: this row is promoted and whichever held it is demoted, in one request. \`PUT\` with \`is_default: true\` does the same thing as a side effect of an edit — this exists because a client that wants nothing but the flag moved should not have to send one, and because promoting and demoting in two calls can leave two defaults or none.`)
   .option(`--id <id>`, `The document kind to make the default.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           makeDefaultSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/kinds/{id}/make-default`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/kinds\/{id}\/make-default".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -485,7 +558,7 @@ const vocabulariesListSpecs: PromptSpec[] = [
 ];
 documentsKinds
   .command(`vocabularies-list`)
-  .description(`The index of the value sets this app owns, with their titles and no values — the cheap read a client makes once. Two are published, and they differ in WHO owns the set: \`kinds\` is the merchant's own table, so it is read per request and a merchant may extend it; \`visibilities\` is the database CHECK, so it is closed and a merchant cannot. A client holding \`'documents.kinds'\` builds \`GET /documents/vocabularies/kinds\` with no further knowledge, which is the point of every app serving these two routes under its own prefix.`)
+  .description(`The index of the value sets this app owns, with their titles and no values — the cheap read a client makes once. They differ in WHO owns the set: \`kinds\` and \`material_categories\` are the merchant's own tables, so they are read per request and a merchant may extend them; \`visibilities\` is the database CHECK, so it is closed and a merchant cannot. A client holding \`'documents.kinds'\` builds \`GET /documents/vocabularies/kinds\` with no further knowledge, which is the point of every app serving these two routes under its own prefix.`)
   .alias("documents-vocabularies-list")
   .option(
     `--filter <column=value>`,
@@ -502,23 +575,26 @@ documentsKinds
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/vocabularies`;
+        const _apiPath = "\/documents\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -526,7 +602,7 @@ documentsKinds
   );
 registerPromptSpecs(documentsKinds.commands.at(-1)!, vocabulariesListSpecs, { method: "get" });
 const vocabulariesGetSpecs: PromptSpec[] = [
-  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary to read, as GET /documents/vocabularies names it.", type: "string", required: true, enum: ["kinds","visibilities"], resource: { listPath: "/documents/vocabularies", hasLimit: false } },
+  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary to read, as GET /documents/vocabularies names it.", type: "string", required: true, enum: ["kinds","material-categories","visibilities"], resource: { listPath: "/documents/vocabularies", hasLimit: false } },
 ];
 documentsKinds
   .command(`vocabularies-get`)
@@ -542,16 +618,19 @@ documentsKinds
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/documents\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

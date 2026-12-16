@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const journeysWatches = new Command("journeys-watches")
+export const journeysWatches = commandGroup("journeys-watches")
   .description(
     commandDescriptions["journeysWatches"] ??
       `Requests to be told when a product is available again. The back-in-stock trigger enrols the people waiting for the product.`,
@@ -70,56 +75,59 @@ journeysWatches
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/stock-watches`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/journeys\/stock-watches";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          appendQuery(_query, "email", email, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          appendQuery(_query, "sku", sku, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -133,6 +141,7 @@ const createSpecs: PromptSpec[] = [
   { key: "productId", option: "--product-id <product-id>", name: "product_id", type: "string", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", type: "string", required: false },
   { key: "source", option: "--source <source>", name: "source", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 journeysWatches
   .command(`create`)
@@ -143,16 +152,22 @@ journeysWatches
   .option(`--product-id <product-id>`, ``)
   .option(`--sku <sku>`, ``)
   .option(`--source <source>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, email, market, productId, sku, source } = await promptForMissing(
+        const { contactId, email, market, productId, sku, source, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/stock-watches`;
+        const _apiPath = "\/journeys\/stock-watches";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -162,31 +177,37 @@ journeysWatches
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -195,31 +216,43 @@ journeysWatches
 registerPromptSpecs(journeysWatches.commands.at(-1)!, createSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/journeys/stock-watches", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 journeysWatches
   .command(`delete`)
   .description(`Withdraw a notification request`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`journeys-watches delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/stock-watches/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/journeys\/stock-watches\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -242,16 +275,19 @@ journeysWatches
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/stock-watches/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/journeys\/stock-watches\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

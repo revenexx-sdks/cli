@@ -180,6 +180,51 @@ revenexx customers-value-lists contact-point-kinds-update \
     --id ''
 ```
 
+## customer-groups-list
+
+The customer groups this tenant keeps
+
+```bash
+revenexx customers-value-lists customer-groups-list
+```
+
+## customer-groups-create
+
+Add a customer group
+
+```bash
+revenexx customers-value-lists customer-groups-create \
+    --code '' \
+    --title 'Electrical installer'
+```
+
+## customer-groups-delete
+
+Remove a customer group nothing uses
+
+```bash
+revenexx customers-value-lists customer-groups-delete \
+    --id ''
+```
+
+## customer-groups-get
+
+Read one customer group
+
+```bash
+revenexx customers-value-lists customer-groups-get \
+    --id ''
+```
+
+## customer-groups-update
+
+Rename a customer group or move it in the order
+
+```bash
+revenexx customers-value-lists customer-groups-update \
+    --id ''
+```
+
 ## defaults
 
 Seed this tenant's value sets
@@ -187,6 +232,51 @@ Seed this tenant's value sets
 ```bash
 revenexx customers-value-lists defaults \
     --body '{ "key": "value" }'
+```
+
+## legal-forms-list
+
+The legal forms this tenant keeps
+
+```bash
+revenexx customers-value-lists legal-forms-list
+```
+
+## legal-forms-create
+
+Add a legal form
+
+```bash
+revenexx customers-value-lists legal-forms-create \
+    --code '' \
+    --title GmbH
+```
+
+## legal-forms-delete
+
+Remove a legal form nothing uses
+
+```bash
+revenexx customers-value-lists legal-forms-delete \
+    --id ''
+```
+
+## legal-forms-get
+
+Read one legal form
+
+```bash
+revenexx customers-value-lists legal-forms-get \
+    --id ''
+```
+
+## legal-forms-update
+
+Rename a legal form or move it in the order
+
+```bash
+revenexx customers-value-lists legal-forms-update \
+    --id ''
 ```
 
 ## lifecycle-stages-list

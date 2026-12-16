@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const marketingConsentsEvidence = new Command("marketing-consents-evidence")
+export const marketingConsentsEvidence = commandGroup("marketing-consents-evidence")
   .description(
     commandDescriptions["marketingConsentsEvidence"] ??
       `The proof: append-only consent events with source, wording version, IP and time; one contact's full record and its export for an access request; erasure that keeps type, basis, times and the address hash; list imports that record their basis and never claim double opt-in; and the jobs that lapse unconfirmed sign-ups and shorten IP addresses after their retention.`,
@@ -90,86 +95,89 @@ marketingConsentsEvidence
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/consent-events`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/marketing-consents\/consent-events";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (subscriptionId !== undefined) {
-          _payload[`subscription_id`] = subscriptionId;
+          appendQuery(_query, "subscription_id", subscriptionId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (subscriptionTypeId !== undefined) {
-          _payload[`subscription_type_id`] = subscriptionTypeId;
+          appendQuery(_query, "subscription_type_id", subscriptionTypeId, "form", true, false);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (addressHash !== undefined) {
-          _payload[`address_hash`] = addressHash;
+          appendQuery(_query, "address_hash", addressHash, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          appendQuery(_query, "source_ref", sourceRef, "form", true, false);
         }
         if (legalBasis !== undefined) {
-          _payload[`legal_basis`] = legalBasis;
+          appendQuery(_query, "legal_basis", legalBasis, "form", true, false);
         }
         if (consentTextId !== undefined) {
-          _payload[`consent_text_id`] = consentTextId;
+          appendQuery(_query, "consent_text_id", consentTextId, "form", true, false);
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          appendQuery(_query, "campaign_ref", campaignRef, "form", true, false);
         }
         if (pageUrl !== undefined) {
-          _payload[`page_url`] = pageUrl;
+          appendQuery(_query, "page_url", pageUrl, "form", true, false);
         }
         if (ip !== undefined) {
-          _payload[`ip`] = ip;
+          appendQuery(_query, "ip", ip, "form", true, false);
         }
         if (userAgent !== undefined) {
-          _payload[`user_agent`] = userAgent;
+          appendQuery(_query, "user_agent", userAgent, "form", true, false);
         }
         if (ipTruncatedAt !== undefined) {
-          _payload[`ip_truncated_at`] = ipTruncatedAt;
+          appendQuery(_query, "ip_truncated_at", ipTruncatedAt, "form", true, false);
         }
         if (at !== undefined) {
-          _payload[`at`] = at;
+          appendQuery(_query, "at", at, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -193,16 +201,19 @@ marketingConsentsEvidence
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/consent-events/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/marketing-consents\/consent-events\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -226,16 +237,19 @@ marketingConsentsEvidence
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/contacts/{contact_id}`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/marketing-consents\/contacts\/{contact_id}".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -245,6 +259,7 @@ registerPromptSpecs(marketingConsentsEvidence.commands.at(-1)!, contactsGetSpecs
 const contactsEraseSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The contact.", type: "string", required: true },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsEvidence
   .command(`contacts-erase`)
@@ -252,33 +267,45 @@ marketingConsentsEvidence
   .alias("marketing-consents-contacts-erase")
   .option(`--contact-id <contact-id>`, `The contact.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { contactId, body } = await promptForMissing(
+        const { contactId, body, idempotencyKey } = await promptForMissing(
           _options,
           contactsEraseSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/contacts/{contact_id}/erase`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/marketing-consents\/contacts\/{contact_id}\/erase".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -302,16 +329,19 @@ marketingConsentsEvidence
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/contacts/{contact_id}/export`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/marketing-consents\/contacts\/{contact_id}\/export".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -372,71 +402,74 @@ marketingConsentsEvidence
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/imports`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/marketing-consents\/imports";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (subscriptionTypeId !== undefined) {
-          _payload[`subscription_type_id`] = subscriptionTypeId;
+          appendQuery(_query, "subscription_type_id", subscriptionTypeId, "form", true, false);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (legalBasis !== undefined) {
-          _payload[`legal_basis`] = legalBasis;
+          appendQuery(_query, "legal_basis", legalBasis, "form", true, false);
         }
         if (fileRef !== undefined) {
-          _payload[`file_ref`] = fileRef;
+          appendQuery(_query, "file_ref", fileRef, "form", true, false);
         }
         if (proofNote !== undefined) {
-          _payload[`proof_note`] = proofNote;
+          appendQuery(_query, "proof_note", proofNote, "form", true, false);
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          appendQuery(_query, "rows", rows, "form", true, false);
         }
         if (accepted !== undefined) {
-          _payload[`accepted`] = accepted;
+          appendQuery(_query, "accepted", accepted, "form", true, false);
         }
         if (rejected !== undefined) {
-          _payload[`rejected`] = rejected;
+          appendQuery(_query, "rejected", rejected, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (createdBy !== undefined) {
-          _payload[`created_by`] = createdBy;
+          appendQuery(_query, "created_by", createdBy, "form", true, false);
         }
         if (finishedAt !== undefined) {
-          _payload[`finished_at`] = finishedAt;
+          appendQuery(_query, "finished_at", finishedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -446,10 +479,11 @@ registerPromptSpecs(marketingConsentsEvidence.commands.at(-1)!, importsListSpecs
 const importsCreateSpecs: PromptSpec[] = [
   { key: "legalBasis", option: "--legal-basis <legal-basis>", name: "legal_basis", description: "The basis every imported row gets: consent_single or existing_customer — never double opt-in, the import did not see a click.", type: "string", required: true, enum: ["consent_single","existing_customer"] },
   { key: "proofNote", option: "--proof-note <proof-note>", name: "proof_note", description: "Where the consent of these addresses is documented: system, period, form. Required, because an import without it is a claim without proof.", type: "string", required: true },
-  { key: "rows", option: "--rows [rows...]", name: "rows", description: "Up to 1000 rows.", type: "array", required: true },
+  { key: "rows", option: "--rows <rows>", name: "rows", description: "Up to 1000 rows.", type: "object", required: true },
   { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The code of the type.", type: "string", required: true },
   { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
   { key: "fileRef", option: "--file-ref <file-ref>", name: "file_ref", description: "Which file the rows came from, in the uploader's words.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsEvidence
   .command(`imports-create`)
@@ -457,20 +491,26 @@ marketingConsentsEvidence
   .alias("marketing-consents-imports-create")
   .option(`--legal-basis <legal-basis>`, `The basis every imported row gets: consent_single or existing_customer — never double opt-in, the import did not see a click.`)
   .option(`--proof-note <proof-note>`, `Where the consent of these addresses is documented: system, period, form. Required, because an import without it is a claim without proof.`)
-  .option(`--rows [rows...]`, `Up to 1000 rows.`)
+  .option(`--rows <rows>`, `Up to 1000 rows.`)
   .option(`--subscription-type <subscription-type>`, `The code of the type.`)
   .option(`--channel <channel>`, `Defaults to email.`)
   .option(`--file-ref <file-ref>`, `Which file the rows came from, in the uploader's words.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { legalBasis, proofNote, rows, subscriptionType, channel, fileRef } = await promptForMissing(
+        const { legalBasis, proofNote, rows, subscriptionType, channel, fileRef, idempotencyKey } = await promptForMissing(
           _options,
           importsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/imports`;
+        const _apiPath = "\/marketing-consents\/imports";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -480,31 +520,37 @@ marketingConsentsEvidence
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (fileRef !== undefined) {
-          _payload[`file_ref`] = fileRef;
+          _payload["file_ref"] = fileRef;
         }
         if (legalBasis !== undefined) {
-          _payload[`legal_basis`] = legalBasis;
+          _payload["legal_basis"] = legalBasis;
         }
         if (proofNote !== undefined) {
-          _payload[`proof_note`] = proofNote;
+          _payload["proof_note"] = proofNote;
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          _payload["rows"] = resolveBodyParam(rows);
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          _payload["subscription_type"] = subscriptionType;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -528,16 +574,19 @@ marketingConsentsEvidence
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/imports/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/marketing-consents\/imports\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -546,39 +595,52 @@ marketingConsentsEvidence
 registerPromptSpecs(marketingConsentsEvidence.commands.at(-1)!, importsGetSpecs, { method: "get" });
 const ipRetentionRunSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsEvidence
   .command(`ip-retention-run`)
   .description(`Shortens the IP address of every consent event older than \`ip_retention_days\` (last IPv4 octet, last 80 IPv6 bits). The event stays. Bounded per call; the nightly \`ip-retention\` schedule runs it.`)
   .alias("marketing-consents-ip-retention-run")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           ipRetentionRunSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/ip-retention/run`;
+        const _apiPath = "\/marketing-consents\/ip-retention\/run";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -587,39 +649,52 @@ marketingConsentsEvidence
 registerPromptSpecs(marketingConsentsEvidence.commands.at(-1)!, ipRetentionRunSpecs, { method: "post" });
 const lapseRunSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsEvidence
   .command(`lapse-run`)
   .description(`Turns every pending subscription whose link expired into lapsed — no reminder is sent — and retries suppressions the sequencer did not receive. Bounded per call; the hourly \`lapse-pending\` schedule runs it.`)
   .alias("marketing-consents-lapse-run")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           lapseRunSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/lapse/run`;
+        const _apiPath = "\/marketing-consents\/lapse\/run";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -628,39 +703,52 @@ marketingConsentsEvidence
 registerPromptSpecs(marketingConsentsEvidence.commands.at(-1)!, lapseRunSpecs, { method: "post" });
 const sweepRunSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsEvidence
   .command(`sweep-run`)
   .description(`An idempotent backstop for other apps' announcements: it reads the same facts from their owners and acts through the same handlers, so a lost announcement is caught up and one that arrived changes nothing again — the sequencer's newest unsubscribe and complaint suppressions (48 h) become withdrawals — rows this app wrote itself are skipped; orders placed in the last three hours open the existing-customer basis; subscriptions without a contact are linked to the customers contact of their address. Idempotent; the hourly \`sweep-events\` schedule runs it.`)
   .alias("marketing-consents-sweep-run")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           sweepRunSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/marketing-consents/sweep/run`;
+        const _apiPath = "\/marketing-consents\/sweep\/run";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

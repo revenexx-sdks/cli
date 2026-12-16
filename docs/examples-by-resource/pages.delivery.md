@@ -10,7 +10,7 @@ revenexx pages-delivery menus
 
 ## page
 
-Resolve a published page by slug or id
+Resolve a published page by slug, route or id
 
 ```bash
 revenexx pages-delivery page

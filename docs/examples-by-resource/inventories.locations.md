@@ -52,3 +52,11 @@ Update a location
 revenexx inventories-locations update \
     --id ''
 ```
+
+## stores-list
+
+List the public stores
+
+```bash
+revenexx inventories-locations stores-list
+```

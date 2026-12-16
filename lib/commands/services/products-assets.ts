@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const productsAssets = new Command("products-assets")
+export const productsAssets = commandGroup("products-assets")
   .description(
     commandDescriptions["productsAssets"] ??
       `The decoupled media domain: the asset rows a product's media attribute points at, whether their bytes sit in this platform's object store or on somebody else's host. An asset is addressed by code within its family and is never linked to a product by a join table — a product references it through an attribute value. The families that give assets their shape and their file-naming convention live in Data model.`,
@@ -124,128 +129,131 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/assets";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (assetFamilyId !== undefined) {
-          _payload[`asset_family_id`] = assetFamilyId;
+          appendQuery(_query, "asset_family_id", assetFamilyId, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (storageAssetId !== undefined) {
-          _payload[`storage_asset_id`] = storageAssetId;
+          appendQuery(_query, "storage_asset_id", storageAssetId, "form", true, false);
         }
         if (deliveryPath !== undefined) {
-          _payload[`delivery_path`] = deliveryPath;
+          appendQuery(_query, "delivery_path", deliveryPath, "form", true, false);
         }
         if (externalUrl !== undefined) {
-          _payload[`external_url`] = externalUrl;
+          appendQuery(_query, "external_url", externalUrl, "form", true, false);
         }
         if (fileName !== undefined) {
-          _payload[`file_name`] = fileName;
+          appendQuery(_query, "file_name", fileName, "form", true, false);
         }
         if (fileFormat !== undefined) {
-          _payload[`file_format`] = fileFormat;
+          appendQuery(_query, "file_format", fileFormat, "form", true, false);
         }
         if (fileSize !== undefined) {
-          _payload[`file_size`] = fileSize;
+          appendQuery(_query, "file_size", fileSize, "form", true, false);
         }
         if (fileSizeLabel !== undefined) {
-          _payload[`file_size_label`] = fileSizeLabel;
+          appendQuery(_query, "file_size_label", fileSizeLabel, "form", true, false);
         }
         if (rightsHolder !== undefined) {
-          _payload[`rights_holder`] = rightsHolder;
+          appendQuery(_query, "rights_holder", rightsHolder, "form", true, false);
         }
         if (license !== undefined) {
-          _payload[`license`] = license;
+          appendQuery(_query, "license", license, "form", true, false);
         }
         if (usageRights !== undefined) {
-          _payload[`usage_rights`] = usageRights;
+          appendQuery(_query, "usage_rights", usageRights, "form", true, false);
         }
         if (licenseValidFrom !== undefined) {
-          _payload[`license_valid_from`] = licenseValidFrom;
+          appendQuery(_query, "license_valid_from", licenseValidFrom, "form", true, false);
         }
         if (licenseValidUntil !== undefined) {
-          _payload[`license_valid_until`] = licenseValidUntil;
+          appendQuery(_query, "license_valid_until", licenseValidUntil, "form", true, false);
         }
         if (copyrightNotice !== undefined) {
-          _payload[`copyright_notice`] = copyrightNotice;
+          appendQuery(_query, "copyright_notice", copyrightNotice, "form", true, false);
         }
         if (rightsOrigin !== undefined) {
-          _payload[`rights_origin`] = rightsOrigin;
+          appendQuery(_query, "rights_origin", rightsOrigin, "form", true, false);
         }
         if (attributeValues !== undefined) {
-          _payload[`attribute_values`] = attributeValues;
+          appendQuery(_query, "attribute_values", attributeValues, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          appendQuery(_query, "external_refs", externalRefs, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = sourceData;
+          appendQuery(_query, "source_data", sourceData, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          appendQuery(_query, "deleted_at", deletedAt, "form", true, false);
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          appendQuery(_query, "deleted_by", deletedBy, "form", true, false);
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          appendQuery(_query, "deleted_by_id", deletedById, "form", true, false);
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          appendQuery(_query, "trash_batch", trashBatch, "form", true, false);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          appendQuery(_query, "purge_at", purgeAt, "form", true, false);
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -280,6 +288,7 @@ const createSpecs: PromptSpec[] = [
   { key: "storageAssetId", option: "--storage-asset-id <storage-asset-id>", name: "storage_asset_id", description: "The stable `ast_…` id of the storage object. It survives a rename or a folder move, which is exactly why it and not the delivery path is the identifier. Required when `source` is `storage`.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.", type: "string", required: false },
   { key: "usageRights", option: "--usage-rights <usage-rights>", name: "usage_rights", description: "What the licence allows and forbids, in words — media, regions, channels, an embargo.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsAssets
   .command(`create`)
@@ -336,16 +345,22 @@ Which attributes an asset of this family has comes from \`attributes\` rows with
   .option(`--storage-asset-id <storage-asset-id>`, `The stable \`ast_…\` id of the storage object. It survives a rename or a folder move, which is exactly why it and not the delivery path is the identifier. Required when \`source\` is \`storage\`.`)
   .option(`--trash-batch <trash-batch>`, `The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.`)
   .option(`--usage-rights <usage-rights>`, `What the licence allows and forbids, in words — media, regions, channels, an embargo.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { assetFamilyId, code, attributeValues, copyrightNotice, deletedAt, deletedBy, deletedById, deliveryPath, externalId, externalRefs, externalUrl, fileFormat, fileName, fileSize, license, licenseValidFrom, licenseValidUntil, purgeAt, purgeBlockedReason, rightsHolder, rightsOrigin, source, sourceData, sourceSyncedAt, storageAssetId, trashBatch, usageRights } = await promptForMissing(
+        const { assetFamilyId, code, attributeValues, copyrightNotice, deletedAt, deletedBy, deletedById, deliveryPath, externalId, externalRefs, externalUrl, fileFormat, fileName, fileSize, license, licenseValidFrom, licenseValidUntil, purgeAt, purgeBlockedReason, rightsHolder, rightsOrigin, source, sourceData, sourceSyncedAt, storageAssetId, trashBatch, usageRights, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets`;
+        const _apiPath = "\/products\/assets";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -355,124 +370,151 @@ Which attributes an asset of this family has comes from \`attributes\` rows with
           Object.assign(_payload, body as RequestParams);
         }
         if (assetFamilyId !== undefined) {
-          _payload[`asset_family_id`] = assetFamilyId;
+          _payload["asset_family_id"] = assetFamilyId;
         }
         if (attributeValues !== undefined) {
-          _payload[`attribute_values`] = resolveBodyParam(attributeValues);
+          _payload["attribute_values"] = resolveLooseParam(attributeValues);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (copyrightNotice !== undefined) {
-          _payload[`copyright_notice`] = copyrightNotice;
+          _payload["copyright_notice"] = copyrightNotice;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (deliveryPath !== undefined) {
-          _payload[`delivery_path`] = deliveryPath;
+          _payload["delivery_path"] = deliveryPath;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (externalUrl !== undefined) {
-          _payload[`external_url`] = externalUrl;
+          _payload["external_url"] = externalUrl;
         }
         if (fileFormat !== undefined) {
-          _payload[`file_format`] = fileFormat;
+          _payload["file_format"] = fileFormat;
         }
         if (fileName !== undefined) {
-          _payload[`file_name`] = fileName;
+          _payload["file_name"] = fileName;
         }
         if (fileSize !== undefined) {
-          _payload[`file_size`] = fileSize;
+          _payload["file_size"] = fileSize;
         }
         if (license !== undefined) {
-          _payload[`license`] = license;
+          _payload["license"] = license;
         }
         if (licenseValidFrom !== undefined) {
-          _payload[`license_valid_from`] = licenseValidFrom;
+          _payload["license_valid_from"] = licenseValidFrom;
         }
         if (licenseValidUntil !== undefined) {
-          _payload[`license_valid_until`] = licenseValidUntil;
+          _payload["license_valid_until"] = licenseValidUntil;
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (rightsHolder !== undefined) {
-          _payload[`rights_holder`] = rightsHolder;
+          _payload["rights_holder"] = rightsHolder;
         }
         if (rightsOrigin !== undefined) {
-          _payload[`rights_origin`] = rightsOrigin;
+          _payload["rights_origin"] = rightsOrigin;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (storageAssetId !== undefined) {
-          _payload[`storage_asset_id`] = storageAssetId;
+          _payload["storage_asset_id"] = storageAssetId;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         if (usageRights !== undefined) {
-          _payload[`usage_rights`] = usageRights;
+          _payload["usage_rights"] = usageRights;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(productsAssets.commands.at(-1)!, createSpecs, { method: "post" });
+const emptyTrashSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 productsAssets
   .command(`empty-trash`)
   .description(`Deletes the assets in the trash for good, oldest first, up to 200 per call, each through the same checks as a second \`DELETE\`. One that is held is reported with its reason and the rest go on; \`more\` says another call has work left. Refused with 403 for a storefront contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          emptyTrashSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets/trash/empty`;
+        const _apiPath = "\/products\/assets\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(productsAssets.commands.at(-1)!, emptyTrashSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `assets` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/assets`. An id no asset of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/assets", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsAssets
   .command(`delete`)
@@ -484,26 +526,37 @@ The second call deletes it for good, with the rows of its group, and only then d
 
 An id no asset of this tenant carries answers 404.`)
   .option(`--id <id>`, `The \`assets\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/assets\`. An id no asset of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`products-assets delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/assets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -532,16 +585,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/assets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -577,6 +633,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "storageAssetId", option: "--storage-asset-id <storage-asset-id>", name: "storage_asset_id", description: "The stable `ast_…` id of the storage object. It survives a rename or a folder move, which is exactly why it and not the delivery path is the identifier. Required when `source` is `storage`.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.", type: "string", required: false },
   { key: "usageRights", option: "--usage-rights <usage-rights>", name: "usage_rights", description: "What the licence allows and forbids, in words — media, regions, channels, an embargo.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsAssets
   .command(`update`)
@@ -634,16 +691,22 @@ Which attributes an asset of this family has comes from \`attributes\` rows with
   .option(`--storage-asset-id <storage-asset-id>`, `The stable \`ast_…\` id of the storage object. It survives a rename or a folder move, which is exactly why it and not the delivery path is the identifier. Required when \`source\` is \`storage\`.`)
   .option(`--trash-batch <trash-batch>`, `The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.`)
   .option(`--usage-rights <usage-rights>`, `What the licence allows and forbids, in words — media, regions, channels, an embargo.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, assetFamilyId, attributeValues, code, copyrightNotice, deletedAt, deletedBy, deletedById, deliveryPath, externalId, externalRefs, externalUrl, fileFormat, fileName, fileSize, license, licenseValidFrom, licenseValidUntil, purgeAt, purgeBlockedReason, rightsHolder, rightsOrigin, source, sourceData, sourceSyncedAt, storageAssetId, trashBatch, usageRights } = await promptForMissing(
+        const { id, assetFamilyId, attributeValues, code, copyrightNotice, deletedAt, deletedBy, deletedById, deliveryPath, externalId, externalRefs, externalUrl, fileFormat, fileName, fileSize, license, licenseValidFrom, licenseValidUntil, purgeAt, purgeBlockedReason, rightsHolder, rightsOrigin, source, sourceData, sourceSyncedAt, storageAssetId, trashBatch, usageRights, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/assets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -653,94 +716,100 @@ Which attributes an asset of this family has comes from \`attributes\` rows with
           Object.assign(_payload, body as RequestParams);
         }
         if (assetFamilyId !== undefined) {
-          _payload[`asset_family_id`] = assetFamilyId;
+          _payload["asset_family_id"] = assetFamilyId;
         }
         if (attributeValues !== undefined) {
-          _payload[`attribute_values`] = resolveBodyParam(attributeValues);
+          _payload["attribute_values"] = resolveLooseParam(attributeValues);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (copyrightNotice !== undefined) {
-          _payload[`copyright_notice`] = copyrightNotice;
+          _payload["copyright_notice"] = copyrightNotice;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (deliveryPath !== undefined) {
-          _payload[`delivery_path`] = deliveryPath;
+          _payload["delivery_path"] = deliveryPath;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (externalUrl !== undefined) {
-          _payload[`external_url`] = externalUrl;
+          _payload["external_url"] = externalUrl;
         }
         if (fileFormat !== undefined) {
-          _payload[`file_format`] = fileFormat;
+          _payload["file_format"] = fileFormat;
         }
         if (fileName !== undefined) {
-          _payload[`file_name`] = fileName;
+          _payload["file_name"] = fileName;
         }
         if (fileSize !== undefined) {
-          _payload[`file_size`] = fileSize;
+          _payload["file_size"] = fileSize;
         }
         if (license !== undefined) {
-          _payload[`license`] = license;
+          _payload["license"] = license;
         }
         if (licenseValidFrom !== undefined) {
-          _payload[`license_valid_from`] = licenseValidFrom;
+          _payload["license_valid_from"] = licenseValidFrom;
         }
         if (licenseValidUntil !== undefined) {
-          _payload[`license_valid_until`] = licenseValidUntil;
+          _payload["license_valid_until"] = licenseValidUntil;
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (rightsHolder !== undefined) {
-          _payload[`rights_holder`] = rightsHolder;
+          _payload["rights_holder"] = rightsHolder;
         }
         if (rightsOrigin !== undefined) {
-          _payload[`rights_origin`] = rightsOrigin;
+          _payload["rights_origin"] = rightsOrigin;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (storageAssetId !== undefined) {
-          _payload[`storage_asset_id`] = storageAssetId;
+          _payload["storage_asset_id"] = storageAssetId;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         if (usageRights !== undefined) {
-          _payload[`usage_rights`] = usageRights;
+          _payload["usage_rights"] = usageRights;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -749,6 +818,7 @@ Which attributes an asset of this family has comes from \`attributes\` rows with
 registerPromptSpecs(productsAssets.commands.at(-1)!, updateSpecs, { method: "put" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `assets` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/assets`. An id no asset of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/assets", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsAssets
   .command(`restore`)
@@ -756,25 +826,36 @@ productsAssets
 
 Restoring needs the same right as deleting.`)
   .option(`--id <id>`, `The \`assets\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/assets\`. An id no asset of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/products\/assets\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -797,16 +878,19 @@ productsAssets
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/assets/{id}/usage`.replace(`{id}`, id);
+        const _apiPath = "\/products\/assets\/{id}\/usage".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

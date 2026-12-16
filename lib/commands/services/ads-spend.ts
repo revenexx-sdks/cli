@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const adsSpend = new Command("ads-spend")
+export const adsSpend = commandGroup("ads-spend")
   .description(
     commandDescriptions["adsSpend"] ??
       `Daily ad spend per ad campaign, booked into the budget of the mapped campaign, and return on ad spend per campaign.`,
@@ -42,16 +47,19 @@ adsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/accounts/{id}/figures`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/accounts\/{id}\/figures".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -78,25 +86,28 @@ adsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/campaigns/spend`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/campaigns\/spend";
+        const _query: QueryPair[] = [];
         if (campaignIds !== undefined) {
-          _payload[`campaign_ids`] = campaignIds;
+          appendQuery(_query, "campaign_ids", campaignIds, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -121,19 +132,22 @@ adsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/campaigns/{campaign_id}/roas`.replace(`{campaign_id}`, campaignId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/campaigns\/{campaign_id}\/roas".replace("{campaign_id}", encodeURIComponent(simpleValue(campaignId, false, false)));
+        const _query: QueryPair[] = [];
         if (model !== undefined) {
-          _payload[`model`] = model;
+          appendQuery(_query, "model", model, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -160,22 +174,25 @@ adsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/campaigns/{campaign_id}/spend`.replace(`{campaign_id}`, campaignId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/campaigns\/{campaign_id}\/spend".replace("{campaign_id}", encodeURIComponent(simpleValue(campaignId, false, false)));
+        const _query: QueryPair[] = [];
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -233,68 +250,71 @@ adsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/spend`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/spend";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          appendQuery(_query, "ad_account_id", adAccountId, "form", true, false);
         }
         if (externalCampaignId !== undefined) {
-          _payload[`external_campaign_id`] = externalCampaignId;
+          appendQuery(_query, "external_campaign_id", externalCampaignId, "form", true, false);
         }
         if (linkId !== undefined) {
-          _payload[`link_id`] = linkId;
+          appendQuery(_query, "link_id", linkId, "form", true, false);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          appendQuery(_query, "campaign_id", campaignId, "form", true, false);
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          appendQuery(_query, "platform", platform, "form", true, false);
         }
         if (spendDate !== undefined) {
-          _payload[`spend_date`] = spendDate;
+          appendQuery(_query, "spend_date", spendDate, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (impressions !== undefined) {
-          _payload[`impressions`] = impressions;
+          appendQuery(_query, "impressions", impressions, "form", true, false);
         }
         if (clicks !== undefined) {
-          _payload[`clicks`] = clicks;
+          appendQuery(_query, "clicks", clicks, "form", true, false);
         }
         if (bookingState !== undefined) {
-          _payload[`booking_state`] = bookingState;
+          appendQuery(_query, "booking_state", bookingState, "form", true, false);
         }
         if (bookingError !== undefined) {
-          _payload[`booking_error`] = bookingError;
+          appendQuery(_query, "booking_error", bookingError, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -302,22 +322,29 @@ adsSpend
   );
 registerPromptSpecs(adsSpend.commands.at(-1)!, listSpecs, { method: "get" });
 const importSpecs: PromptSpec[] = [
-  { key: "rows", option: "--rows [rows...]", name: "rows", type: "array", required: true },
+  { key: "rows", option: "--rows <rows>", name: "rows", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsSpend
   .command(`import`)
   .description(`Called by the daily spend workflow. Each row is kept per account, ad campaign and day; a second import of a day replaces it. Mapped spend is booked into the campaign budget, summed per campaign, platform and day.`)
-  .option(`--rows [rows...]`, ``)
+  .option(`--rows <rows>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { rows } = await promptForMissing(
+        const { rows, idempotencyKey } = await promptForMissing(
           _options,
           importSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/spend`;
+        const _apiPath = "\/ads\/spend";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -327,16 +354,22 @@ adsSpend
           Object.assign(_payload, body as RequestParams);
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          _payload["rows"] = resolveBodyParam(rows);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -359,16 +392,19 @@ adsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/spend/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/spend\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -395,25 +431,28 @@ adsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/summary";
+        const _query: QueryPair[] = [];
         if (lang !== undefined) {
-          _payload[`lang`] = lang;
+          appendQuery(_query, "lang", lang, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

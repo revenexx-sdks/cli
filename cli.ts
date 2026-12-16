@@ -31,150 +31,152 @@ import { status } from './lib/commands/status.js';
 import { repl } from './lib/commands/repl.js';
 import { tui } from './lib/commands/tui.js';
 import { watch } from './lib/commands/watch.js';
+import { commandGroups } from './lib/commands/groups.js';
 
-import { health } from './lib/commands/services/health.js';
-import { adsAccounts } from './lib/commands/services/ads-accounts.js';
-import { adsSpend } from './lib/commands/services/ads-spend.js';
-import { adsSyncs } from './lib/commands/services/ads-syncs.js';
-import { adsLinks } from './lib/commands/services/ads-links.js';
-import { adsRules } from './lib/commands/services/ads-rules.js';
-import { adsConversions } from './lib/commands/services/ads-conversions.js';
-import { adsFeeds } from './lib/commands/services/ads-feeds.js';
-import { adsJobs } from './lib/commands/services/ads-jobs.js';
-import { adsVocabularies } from './lib/commands/services/ads-vocabularies.js';
-import { apps } from './lib/commands/services/apps.js';
-import { audiencesAudiences } from './lib/commands/services/audiences-audiences.js';
-import { audiencesMembers } from './lib/commands/services/audiences-members.js';
-import { audiencesRules } from './lib/commands/services/audiences-rules.js';
-import { audit } from './lib/commands/services/audit.js';
-import { auth } from './lib/commands/services/auth.js';
-import { avatars } from './lib/commands/services/avatars.js';
-import { campaignsAssets } from './lib/commands/services/campaigns-assets.js';
-import { campaignsTasks } from './lib/commands/services/campaigns-tasks.js';
-import { campaignsAttribution } from './lib/commands/services/campaigns-attribution.js';
-import { campaignsBudgets } from './lib/commands/services/campaigns-budgets.js';
-import { campaignsCalendar } from './lib/commands/services/campaigns-calendar.js';
-import { campaignsCampaigns } from './lib/commands/services/campaigns-campaigns.js';
-import { campaignsSpend } from './lib/commands/services/campaigns-spend.js';
-import { campaignsTouches } from './lib/commands/services/campaigns-touches.js';
-import { campaignsVocabularies } from './lib/commands/services/campaigns-vocabularies.js';
-import { carts } from './lib/commands/services/carts.js';
-import { cartsIo } from './lib/commands/services/carts-io.js';
-import { cartsItems } from './lib/commands/services/carts-items.js';
-import { channels } from './lib/commands/services/channels.js';
-import { connect } from './lib/commands/services/connect.js';
-import { consentManagerPolicy } from './lib/commands/services/consent-manager-policy.js';
-import { consentManagerRegistry } from './lib/commands/services/consent-manager-registry.js';
-import { consentManagerDelivery } from './lib/commands/services/consent-manager-delivery.js';
-import { consentManagerRecords } from './lib/commands/services/consent-manager-records.js';
-import { costCenters } from './lib/commands/services/cost-centers.js';
-import { cubes } from './lib/commands/services/cubes.js';
-import { customersOrganizations } from './lib/commands/services/customers-organizations.js';
-import { customersValueLists } from './lib/commands/services/customers-value-lists.js';
-import { customers } from './lib/commands/services/customers.js';
-import { customersLeads } from './lib/commands/services/customers-leads.js';
-import { customersContacts } from './lib/commands/services/customers-contacts.js';
-import { customersFollowUps } from './lib/commands/services/customers-follow-ups.js';
-import { customersRoles } from './lib/commands/services/customers-roles.js';
-import { customersSegments } from './lib/commands/services/customers-segments.js';
-import { documentsRegister } from './lib/commands/services/documents-register.js';
-import { documentsKinds } from './lib/commands/services/documents-kinds.js';
-import { events } from './lib/commands/services/events.js';
-import { forms } from './lib/commands/services/forms.js';
-import { integrations } from './lib/commands/services/integrations.js';
-import { inventoriesStock } from './lib/commands/services/inventories-stock.js';
-import { inventoriesReservations } from './lib/commands/services/inventories-reservations.js';
-import { inventoriesLocations } from './lib/commands/services/inventories-locations.js';
-import { io } from './lib/commands/services/io.js';
-import { journeysTimeline } from './lib/commands/services/journeys-timeline.js';
-import { journeysEnrollments } from './lib/commands/services/journeys-enrollments.js';
-import { journeysJourneys } from './lib/commands/services/journeys-journeys.js';
-import { journeysStats } from './lib/commands/services/journeys-stats.js';
-import { journeysSteps } from './lib/commands/services/journeys-steps.js';
-import { journeysJobs } from './lib/commands/services/journeys-jobs.js';
-import { journeysWatches } from './lib/commands/services/journeys-watches.js';
-import { journeysTemplates } from './lib/commands/services/journeys-templates.js';
-import { journeysVersions } from './lib/commands/services/journeys-versions.js';
-import { journeysVocabularies } from './lib/commands/services/journeys-vocabularies.js';
-import { links } from './lib/commands/services/links.js';
-import { locale } from './lib/commands/services/locale.js';
-import { loyaltyBonus } from './lib/commands/services/loyalty-bonus.js';
-import { loyaltyMemberships } from './lib/commands/services/loyalty-memberships.js';
-import { loyaltyPoints } from './lib/commands/services/loyalty-points.js';
-import { loyaltyPrograms } from './lib/commands/services/loyalty-programs.js';
-import { loyaltyJobs } from './lib/commands/services/loyalty-jobs.js';
-import { loyaltyReferrals } from './lib/commands/services/loyalty-referrals.js';
-import { loyaltyRewards } from './lib/commands/services/loyalty-rewards.js';
-import { loyaltyTiers } from './lib/commands/services/loyalty-tiers.js';
-import { loyaltyVocabularies } from './lib/commands/services/loyalty-vocabularies.js';
-import { mailingsBlocks } from './lib/commands/services/mailings-blocks.js';
-import { mailingsAnalysis } from './lib/commands/services/mailings-analysis.js';
-import { mailingsHealth } from './lib/commands/services/mailings-health.js';
-import { mailingsMailings } from './lib/commands/services/mailings-mailings.js';
-import { mailingsRecipients } from './lib/commands/services/mailings-recipients.js';
-import { mailingsSend } from './lib/commands/services/mailings-send.js';
-import { mailingsTemplates } from './lib/commands/services/mailings-templates.js';
-import { mailingsVariants } from './lib/commands/services/mailings-variants.js';
-import { mailingsVocabularies } from './lib/commands/services/mailings-vocabularies.js';
-import { marketingConsentsSubscriptions } from './lib/commands/services/marketing-consents-subscriptions.js';
-import { marketingConsentsEvidence } from './lib/commands/services/marketing-consents-evidence.js';
-import { marketingConsentsTypes } from './lib/commands/services/marketing-consents-types.js';
-import { marketplace } from './lib/commands/services/marketplace.js';
-import { markets } from './lib/commands/services/markets.js';
-import { messaging } from './lib/commands/services/messaging.js';
-import { orderlists } from './lib/commands/services/orderlists.js';
-import { orders } from './lib/commands/services/orders.js';
-import { pagesDelivery } from './lib/commands/services/pages-delivery.js';
-import { pagesEditor } from './lib/commands/services/pages-editor.js';
-import { pagesCollaboration } from './lib/commands/services/pages-collaboration.js';
-import { pages } from './lib/commands/services/pages.js';
-import { paymentsLedger } from './lib/commands/services/payments-ledger.js';
-import { paymentsProviders } from './lib/commands/services/payments-providers.js';
-import { paymentsMethods } from './lib/commands/services/payments-methods.js';
-import { prices } from './lib/commands/services/prices.js';
-import { procurement } from './lib/commands/services/procurement.js';
-import { products } from './lib/commands/services/products.js';
-import { productsDataModel } from './lib/commands/services/products-data-model.js';
-import { productsAssets } from './lib/commands/services/products-assets.js';
-import { productsBadges } from './lib/commands/services/products-badges.js';
-import { productsCategories } from './lib/commands/services/products-categories.js';
-import { productsManufacturers } from './lib/commands/services/products-manufacturers.js';
-import { productsReferences } from './lib/commands/services/products-references.js';
-import { promotionsEvaluation } from './lib/commands/services/promotions-evaluation.js';
-import { promotionsVouchers } from './lib/commands/services/promotions-vouchers.js';
-import { promotionsPromotions } from './lib/commands/services/promotions-promotions.js';
-import { promotionsRedemptions } from './lib/commands/services/promotions-redemptions.js';
-import { punchout } from './lib/commands/services/punchout.js';
-import { quotesPricing } from './lib/commands/services/quotes-pricing.js';
-import { quotesRanges } from './lib/commands/services/quotes-ranges.js';
-import { quotesQuotes } from './lib/commands/services/quotes-quotes.js';
-import { quotesAcceptance } from './lib/commands/services/quotes-acceptance.js';
-import { quotesTrail } from './lib/commands/services/quotes-trail.js';
-import { quotesReleases } from './lib/commands/services/quotes-releases.js';
-import { reviewsAggregates } from './lib/commands/services/reviews-aggregates.js';
-import { reviewsPrivacy } from './lib/commands/services/reviews-privacy.js';
-import { reviewsJobs } from './lib/commands/services/reviews-jobs.js';
-import { reviewsProducts } from './lib/commands/services/reviews-products.js';
-import { reviewsRequests } from './lib/commands/services/reviews-requests.js';
-import { reviewsReviews } from './lib/commands/services/reviews-reviews.js';
-import { reviewsModeration } from './lib/commands/services/reviews-moderation.js';
-import { reviewsVocabularies } from './lib/commands/services/reviews-vocabularies.js';
-import { salesRepsPortal } from './lib/commands/services/sales-reps-portal.js';
-import { salesRepsCoverage } from './lib/commands/services/sales-reps-coverage.js';
-import { salesRepsSignIn } from './lib/commands/services/sales-reps-sign-in.js';
-import { salesRepsActingFor } from './lib/commands/services/sales-reps-acting-for.js';
-import { salesRepsRights } from './lib/commands/services/sales-reps-rights.js';
-import { salesRepsRoster } from './lib/commands/services/sales-reps-roster.js';
-import { search } from './lib/commands/services/search.js';
-import { settings } from './lib/commands/services/settings.js';
-import { shippingCarriers } from './lib/commands/services/shipping-carriers.js';
-import { shippingMethods } from './lib/commands/services/shipping-methods.js';
-import { shippingValueLists } from './lib/commands/services/shipping-value-lists.js';
-import { sites } from './lib/commands/services/sites.js';
-import { storage } from './lib/commands/services/storage.js';
-import { tagManagerContainer } from './lib/commands/services/tag-manager-container.js';
-import { tagManagerDelivery } from './lib/commands/services/tag-manager-delivery.js';
-import { tagManagerTags } from './lib/commands/services/tag-manager-tags.js';
+import { health as healthService } from './lib/commands/services/health.js';
+import { adsAccounts as adsAccountsService } from './lib/commands/services/ads-accounts.js';
+import { adsSpend as adsSpendService } from './lib/commands/services/ads-spend.js';
+import { adsSyncs as adsSyncsService } from './lib/commands/services/ads-syncs.js';
+import { adsLinks as adsLinksService } from './lib/commands/services/ads-links.js';
+import { adsRules as adsRulesService } from './lib/commands/services/ads-rules.js';
+import { adsConversions as adsConversionsService } from './lib/commands/services/ads-conversions.js';
+import { adsFeeds as adsFeedsService } from './lib/commands/services/ads-feeds.js';
+import { adsJobs as adsJobsService } from './lib/commands/services/ads-jobs.js';
+import { adsVocabularies as adsVocabulariesService } from './lib/commands/services/ads-vocabularies.js';
+import { apps as appsService } from './lib/commands/services/apps.js';
+import { audiencesAudiences as audiencesAudiencesService } from './lib/commands/services/audiences-audiences.js';
+import { audiencesMembers as audiencesMembersService } from './lib/commands/services/audiences-members.js';
+import { audiencesRules as audiencesRulesService } from './lib/commands/services/audiences-rules.js';
+import { audit as auditService } from './lib/commands/services/audit.js';
+import { auth as authService } from './lib/commands/services/auth.js';
+import { avatars as avatarsService } from './lib/commands/services/avatars.js';
+import { campaignsAssets as campaignsAssetsService } from './lib/commands/services/campaigns-assets.js';
+import { campaignsTasks as campaignsTasksService } from './lib/commands/services/campaigns-tasks.js';
+import { campaignsAttribution as campaignsAttributionService } from './lib/commands/services/campaigns-attribution.js';
+import { campaignsBudgets as campaignsBudgetsService } from './lib/commands/services/campaigns-budgets.js';
+import { campaignsCalendar as campaignsCalendarService } from './lib/commands/services/campaigns-calendar.js';
+import { campaignsCampaigns as campaignsCampaignsService } from './lib/commands/services/campaigns-campaigns.js';
+import { campaignsSpend as campaignsSpendService } from './lib/commands/services/campaigns-spend.js';
+import { campaignsTouches as campaignsTouchesService } from './lib/commands/services/campaigns-touches.js';
+import { campaignsVocabularies as campaignsVocabulariesService } from './lib/commands/services/campaigns-vocabularies.js';
+import { carts as cartsService } from './lib/commands/services/carts.js';
+import { cartsIo as cartsIoService } from './lib/commands/services/carts-io.js';
+import { cartsItems as cartsItemsService } from './lib/commands/services/carts-items.js';
+import { channels as channelsService } from './lib/commands/services/channels.js';
+import { company as companyService } from './lib/commands/services/company.js';
+import { connect as connectService } from './lib/commands/services/connect.js';
+import { consentManagerPolicy as consentManagerPolicyService } from './lib/commands/services/consent-manager-policy.js';
+import { consentManagerRegistry as consentManagerRegistryService } from './lib/commands/services/consent-manager-registry.js';
+import { consentManagerDelivery as consentManagerDeliveryService } from './lib/commands/services/consent-manager-delivery.js';
+import { consentManagerRecords as consentManagerRecordsService } from './lib/commands/services/consent-manager-records.js';
+import { costCenters as costCentersService } from './lib/commands/services/cost-centers.js';
+import { cubes as cubesService } from './lib/commands/services/cubes.js';
+import { customersOrganizations as customersOrganizationsService } from './lib/commands/services/customers-organizations.js';
+import { customersValueLists as customersValueListsService } from './lib/commands/services/customers-value-lists.js';
+import { customers as customersService } from './lib/commands/services/customers.js';
+import { customersLeads as customersLeadsService } from './lib/commands/services/customers-leads.js';
+import { customersContacts as customersContactsService } from './lib/commands/services/customers-contacts.js';
+import { customersFollowUps as customersFollowUpsService } from './lib/commands/services/customers-follow-ups.js';
+import { customersRoles as customersRolesService } from './lib/commands/services/customers-roles.js';
+import { customersSegments as customersSegmentsService } from './lib/commands/services/customers-segments.js';
+import { documentsRegister as documentsRegisterService } from './lib/commands/services/documents-register.js';
+import { documentsKinds as documentsKindsService } from './lib/commands/services/documents-kinds.js';
+import { events as eventsService } from './lib/commands/services/events.js';
+import { forms as formsService } from './lib/commands/services/forms.js';
+import { integrations as integrationsService } from './lib/commands/services/integrations.js';
+import { inventoriesStock as inventoriesStockService } from './lib/commands/services/inventories-stock.js';
+import { inventoriesReservations as inventoriesReservationsService } from './lib/commands/services/inventories-reservations.js';
+import { inventoriesLocations as inventoriesLocationsService } from './lib/commands/services/inventories-locations.js';
+import { io as ioService } from './lib/commands/services/io.js';
+import { journeysTimeline as journeysTimelineService } from './lib/commands/services/journeys-timeline.js';
+import { journeysEnrollments as journeysEnrollmentsService } from './lib/commands/services/journeys-enrollments.js';
+import { journeysJourneys as journeysJourneysService } from './lib/commands/services/journeys-journeys.js';
+import { journeysStats as journeysStatsService } from './lib/commands/services/journeys-stats.js';
+import { journeysSteps as journeysStepsService } from './lib/commands/services/journeys-steps.js';
+import { journeysJobs as journeysJobsService } from './lib/commands/services/journeys-jobs.js';
+import { journeysWatches as journeysWatchesService } from './lib/commands/services/journeys-watches.js';
+import { journeysTemplates as journeysTemplatesService } from './lib/commands/services/journeys-templates.js';
+import { journeysVersions as journeysVersionsService } from './lib/commands/services/journeys-versions.js';
+import { journeysVocabularies as journeysVocabulariesService } from './lib/commands/services/journeys-vocabularies.js';
+import { links as linksService } from './lib/commands/services/links.js';
+import { locale as localeService } from './lib/commands/services/locale.js';
+import { loyaltyBonus as loyaltyBonusService } from './lib/commands/services/loyalty-bonus.js';
+import { loyaltyMemberships as loyaltyMembershipsService } from './lib/commands/services/loyalty-memberships.js';
+import { loyaltyPoints as loyaltyPointsService } from './lib/commands/services/loyalty-points.js';
+import { loyaltyPrograms as loyaltyProgramsService } from './lib/commands/services/loyalty-programs.js';
+import { loyaltyJobs as loyaltyJobsService } from './lib/commands/services/loyalty-jobs.js';
+import { loyaltyReferrals as loyaltyReferralsService } from './lib/commands/services/loyalty-referrals.js';
+import { loyaltyRewards as loyaltyRewardsService } from './lib/commands/services/loyalty-rewards.js';
+import { loyaltyTiers as loyaltyTiersService } from './lib/commands/services/loyalty-tiers.js';
+import { loyaltyVocabularies as loyaltyVocabulariesService } from './lib/commands/services/loyalty-vocabularies.js';
+import { mailingsBlocks as mailingsBlocksService } from './lib/commands/services/mailings-blocks.js';
+import { mailingsAnalysis as mailingsAnalysisService } from './lib/commands/services/mailings-analysis.js';
+import { mailingsHealth as mailingsHealthService } from './lib/commands/services/mailings-health.js';
+import { mailingsMailings as mailingsMailingsService } from './lib/commands/services/mailings-mailings.js';
+import { mailingsRecipients as mailingsRecipientsService } from './lib/commands/services/mailings-recipients.js';
+import { mailingsSend as mailingsSendService } from './lib/commands/services/mailings-send.js';
+import { mailingsTemplates as mailingsTemplatesService } from './lib/commands/services/mailings-templates.js';
+import { mailingsVariants as mailingsVariantsService } from './lib/commands/services/mailings-variants.js';
+import { mailingsVocabularies as mailingsVocabulariesService } from './lib/commands/services/mailings-vocabularies.js';
+import { marketingConsentsSubscriptions as marketingConsentsSubscriptionsService } from './lib/commands/services/marketing-consents-subscriptions.js';
+import { marketingConsentsEvidence as marketingConsentsEvidenceService } from './lib/commands/services/marketing-consents-evidence.js';
+import { marketingConsentsTypes as marketingConsentsTypesService } from './lib/commands/services/marketing-consents-types.js';
+import { marketplace as marketplaceService } from './lib/commands/services/marketplace.js';
+import { markets as marketsService } from './lib/commands/services/markets.js';
+import { messaging as messagingService } from './lib/commands/services/messaging.js';
+import { orderlists as orderlistsService } from './lib/commands/services/orderlists.js';
+import { orders as ordersService } from './lib/commands/services/orders.js';
+import { pagesDelivery as pagesDeliveryService } from './lib/commands/services/pages-delivery.js';
+import { pagesEditor as pagesEditorService } from './lib/commands/services/pages-editor.js';
+import { pagesCollaboration as pagesCollaborationService } from './lib/commands/services/pages-collaboration.js';
+import { pages as pagesService } from './lib/commands/services/pages.js';
+import { paymentsLedger as paymentsLedgerService } from './lib/commands/services/payments-ledger.js';
+import { paymentsProviders as paymentsProvidersService } from './lib/commands/services/payments-providers.js';
+import { paymentsMethods as paymentsMethodsService } from './lib/commands/services/payments-methods.js';
+import { prices as pricesService } from './lib/commands/services/prices.js';
+import { procurement as procurementService } from './lib/commands/services/procurement.js';
+import { products as productsService } from './lib/commands/services/products.js';
+import { productsDataModel as productsDataModelService } from './lib/commands/services/products-data-model.js';
+import { productsAssets as productsAssetsService } from './lib/commands/services/products-assets.js';
+import { productsBadges as productsBadgesService } from './lib/commands/services/products-badges.js';
+import { productsCategories as productsCategoriesService } from './lib/commands/services/products-categories.js';
+import { productsManufacturers as productsManufacturersService } from './lib/commands/services/products-manufacturers.js';
+import { productsReferences as productsReferencesService } from './lib/commands/services/products-references.js';
+import { promotionsEvaluation as promotionsEvaluationService } from './lib/commands/services/promotions-evaluation.js';
+import { promotionsVouchers as promotionsVouchersService } from './lib/commands/services/promotions-vouchers.js';
+import { promotionsPromotions as promotionsPromotionsService } from './lib/commands/services/promotions-promotions.js';
+import { promotionsRedemptions as promotionsRedemptionsService } from './lib/commands/services/promotions-redemptions.js';
+import { punchout as punchoutService } from './lib/commands/services/punchout.js';
+import { quotesPricing as quotesPricingService } from './lib/commands/services/quotes-pricing.js';
+import { quotesRanges as quotesRangesService } from './lib/commands/services/quotes-ranges.js';
+import { quotesQuotes as quotesQuotesService } from './lib/commands/services/quotes-quotes.js';
+import { quotesAcceptance as quotesAcceptanceService } from './lib/commands/services/quotes-acceptance.js';
+import { quotesTrail as quotesTrailService } from './lib/commands/services/quotes-trail.js';
+import { quotesReleases as quotesReleasesService } from './lib/commands/services/quotes-releases.js';
+import { reviewsAggregates as reviewsAggregatesService } from './lib/commands/services/reviews-aggregates.js';
+import { reviewsPrivacy as reviewsPrivacyService } from './lib/commands/services/reviews-privacy.js';
+import { reviewsJobs as reviewsJobsService } from './lib/commands/services/reviews-jobs.js';
+import { reviewsProducts as reviewsProductsService } from './lib/commands/services/reviews-products.js';
+import { reviewsRequests as reviewsRequestsService } from './lib/commands/services/reviews-requests.js';
+import { reviewsReviews as reviewsReviewsService } from './lib/commands/services/reviews-reviews.js';
+import { reviewsModeration as reviewsModerationService } from './lib/commands/services/reviews-moderation.js';
+import { reviewsVocabularies as reviewsVocabulariesService } from './lib/commands/services/reviews-vocabularies.js';
+import { salesRepsPortal as salesRepsPortalService } from './lib/commands/services/sales-reps-portal.js';
+import { salesRepsCoverage as salesRepsCoverageService } from './lib/commands/services/sales-reps-coverage.js';
+import { salesRepsSignIn as salesRepsSignInService } from './lib/commands/services/sales-reps-sign-in.js';
+import { salesRepsActingFor as salesRepsActingForService } from './lib/commands/services/sales-reps-acting-for.js';
+import { salesRepsRights as salesRepsRightsService } from './lib/commands/services/sales-reps-rights.js';
+import { salesRepsRoster as salesRepsRosterService } from './lib/commands/services/sales-reps-roster.js';
+import { search as searchService } from './lib/commands/services/search.js';
+import { settings as settingsService } from './lib/commands/services/settings.js';
+import { shippingCarriers as shippingCarriersService } from './lib/commands/services/shipping-carriers.js';
+import { shippingMethods as shippingMethodsService } from './lib/commands/services/shipping-methods.js';
+import { shippingValueLists as shippingValueListsService } from './lib/commands/services/shipping-value-lists.js';
+import { sites as sitesService } from './lib/commands/services/sites.js';
+import { storage as storageService } from './lib/commands/services/storage.js';
+import { tagManagerContainer as tagManagerContainerService } from './lib/commands/services/tag-manager-container.js';
+import { tagManagerDelivery as tagManagerDeliveryService } from './lib/commands/services/tag-manager-delivery.js';
+import { tagManagerTags as tagManagerTagsService } from './lib/commands/services/tag-manager-tags.js';
 import { about } from './lib/commands/about.js';
 import { create } from "./lib/commands/create.js";
 import { deploy, preview, release } from "./lib/commands/deploy.js";
@@ -364,149 +366,150 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(repl)
         .addCommand(tui)
         .addCommand(watch)
-        .addCommand(health)
-        .addCommand(adsAccounts)
-        .addCommand(adsSpend)
-        .addCommand(adsSyncs)
-        .addCommand(adsLinks)
-        .addCommand(adsRules)
-        .addCommand(adsConversions)
-        .addCommand(adsFeeds)
-        .addCommand(adsJobs)
-        .addCommand(adsVocabularies)
-        .addCommand(apps)
-        .addCommand(audiencesAudiences)
-        .addCommand(audiencesMembers)
-        .addCommand(audiencesRules)
-        .addCommand(audit)
-        .addCommand(auth)
-        .addCommand(avatars)
-        .addCommand(campaignsAssets)
-        .addCommand(campaignsTasks)
-        .addCommand(campaignsAttribution)
-        .addCommand(campaignsBudgets)
-        .addCommand(campaignsCalendar)
-        .addCommand(campaignsCampaigns)
-        .addCommand(campaignsSpend)
-        .addCommand(campaignsTouches)
-        .addCommand(campaignsVocabularies)
-        .addCommand(carts)
-        .addCommand(cartsIo)
-        .addCommand(cartsItems)
-        .addCommand(channels)
-        .addCommand(connect)
-        .addCommand(consentManagerPolicy)
-        .addCommand(consentManagerRegistry)
-        .addCommand(consentManagerDelivery)
-        .addCommand(consentManagerRecords)
-        .addCommand(costCenters)
-        .addCommand(cubes)
-        .addCommand(customersOrganizations)
-        .addCommand(customersValueLists)
-        .addCommand(customers)
-        .addCommand(customersLeads)
-        .addCommand(customersContacts)
-        .addCommand(customersFollowUps)
-        .addCommand(customersRoles)
-        .addCommand(customersSegments)
-        .addCommand(documentsRegister)
-        .addCommand(documentsKinds)
-        .addCommand(events)
-        .addCommand(forms)
-        .addCommand(integrations)
-        .addCommand(inventoriesStock)
-        .addCommand(inventoriesReservations)
-        .addCommand(inventoriesLocations)
-        .addCommand(io)
-        .addCommand(journeysTimeline)
-        .addCommand(journeysEnrollments)
-        .addCommand(journeysJourneys)
-        .addCommand(journeysStats)
-        .addCommand(journeysSteps)
-        .addCommand(journeysJobs)
-        .addCommand(journeysWatches)
-        .addCommand(journeysTemplates)
-        .addCommand(journeysVersions)
-        .addCommand(journeysVocabularies)
-        .addCommand(links)
-        .addCommand(locale)
-        .addCommand(loyaltyBonus)
-        .addCommand(loyaltyMemberships)
-        .addCommand(loyaltyPoints)
-        .addCommand(loyaltyPrograms)
-        .addCommand(loyaltyJobs)
-        .addCommand(loyaltyReferrals)
-        .addCommand(loyaltyRewards)
-        .addCommand(loyaltyTiers)
-        .addCommand(loyaltyVocabularies)
-        .addCommand(mailingsBlocks)
-        .addCommand(mailingsAnalysis)
-        .addCommand(mailingsHealth)
-        .addCommand(mailingsMailings)
-        .addCommand(mailingsRecipients)
-        .addCommand(mailingsSend)
-        .addCommand(mailingsTemplates)
-        .addCommand(mailingsVariants)
-        .addCommand(mailingsVocabularies)
-        .addCommand(marketingConsentsSubscriptions)
-        .addCommand(marketingConsentsEvidence)
-        .addCommand(marketingConsentsTypes)
-        .addCommand(marketplace)
-        .addCommand(markets)
-        .addCommand(messaging)
-        .addCommand(orderlists)
-        .addCommand(orders)
-        .addCommand(pagesDelivery)
-        .addCommand(pagesEditor)
-        .addCommand(pagesCollaboration)
-        .addCommand(pages)
-        .addCommand(paymentsLedger)
-        .addCommand(paymentsProviders)
-        .addCommand(paymentsMethods)
-        .addCommand(prices)
-        .addCommand(procurement)
-        .addCommand(products)
-        .addCommand(productsDataModel)
-        .addCommand(productsAssets)
-        .addCommand(productsBadges)
-        .addCommand(productsCategories)
-        .addCommand(productsManufacturers)
-        .addCommand(productsReferences)
-        .addCommand(promotionsEvaluation)
-        .addCommand(promotionsVouchers)
-        .addCommand(promotionsPromotions)
-        .addCommand(promotionsRedemptions)
-        .addCommand(punchout)
-        .addCommand(quotesPricing)
-        .addCommand(quotesRanges)
-        .addCommand(quotesQuotes)
-        .addCommand(quotesAcceptance)
-        .addCommand(quotesTrail)
-        .addCommand(quotesReleases)
-        .addCommand(reviewsAggregates)
-        .addCommand(reviewsPrivacy)
-        .addCommand(reviewsJobs)
-        .addCommand(reviewsProducts)
-        .addCommand(reviewsRequests)
-        .addCommand(reviewsReviews)
-        .addCommand(reviewsModeration)
-        .addCommand(reviewsVocabularies)
-        .addCommand(salesRepsPortal)
-        .addCommand(salesRepsCoverage)
-        .addCommand(salesRepsSignIn)
-        .addCommand(salesRepsActingFor)
-        .addCommand(salesRepsRights)
-        .addCommand(salesRepsRoster)
-        .addCommand(search)
-        .addCommand(settings)
-        .addCommand(shippingCarriers)
-        .addCommand(shippingMethods)
-        .addCommand(shippingValueLists)
-        .addCommand(sites)
-        .addCommand(storage)
-        .addCommand(tagManagerContainer)
-        .addCommand(tagManagerDelivery)
-        .addCommand(tagManagerTags)
+        .addCommand(healthService)
+        .addCommand(adsAccountsService)
+        .addCommand(adsSpendService)
+        .addCommand(adsSyncsService)
+        .addCommand(adsLinksService)
+        .addCommand(adsRulesService)
+        .addCommand(adsConversionsService)
+        .addCommand(adsFeedsService)
+        .addCommand(adsJobsService)
+        .addCommand(adsVocabulariesService)
+        .addCommand(appsService)
+        .addCommand(audiencesAudiencesService)
+        .addCommand(audiencesMembersService)
+        .addCommand(audiencesRulesService)
+        .addCommand(auditService)
+        .addCommand(authService)
+        .addCommand(avatarsService)
+        .addCommand(campaignsAssetsService)
+        .addCommand(campaignsTasksService)
+        .addCommand(campaignsAttributionService)
+        .addCommand(campaignsBudgetsService)
+        .addCommand(campaignsCalendarService)
+        .addCommand(campaignsCampaignsService)
+        .addCommand(campaignsSpendService)
+        .addCommand(campaignsTouchesService)
+        .addCommand(campaignsVocabulariesService)
+        .addCommand(cartsService)
+        .addCommand(cartsIoService)
+        .addCommand(cartsItemsService)
+        .addCommand(channelsService)
+        .addCommand(companyService)
+        .addCommand(connectService)
+        .addCommand(consentManagerPolicyService)
+        .addCommand(consentManagerRegistryService)
+        .addCommand(consentManagerDeliveryService)
+        .addCommand(consentManagerRecordsService)
+        .addCommand(costCentersService)
+        .addCommand(cubesService)
+        .addCommand(customersOrganizationsService)
+        .addCommand(customersValueListsService)
+        .addCommand(customersService)
+        .addCommand(customersLeadsService)
+        .addCommand(customersContactsService)
+        .addCommand(customersFollowUpsService)
+        .addCommand(customersRolesService)
+        .addCommand(customersSegmentsService)
+        .addCommand(documentsRegisterService)
+        .addCommand(documentsKindsService)
+        .addCommand(eventsService)
+        .addCommand(formsService)
+        .addCommand(integrationsService)
+        .addCommand(inventoriesStockService)
+        .addCommand(inventoriesReservationsService)
+        .addCommand(inventoriesLocationsService)
+        .addCommand(ioService)
+        .addCommand(journeysTimelineService)
+        .addCommand(journeysEnrollmentsService)
+        .addCommand(journeysJourneysService)
+        .addCommand(journeysStatsService)
+        .addCommand(journeysStepsService)
+        .addCommand(journeysJobsService)
+        .addCommand(journeysWatchesService)
+        .addCommand(journeysTemplatesService)
+        .addCommand(journeysVersionsService)
+        .addCommand(journeysVocabulariesService)
+        .addCommand(linksService)
+        .addCommand(localeService)
+        .addCommand(loyaltyBonusService)
+        .addCommand(loyaltyMembershipsService)
+        .addCommand(loyaltyPointsService)
+        .addCommand(loyaltyProgramsService)
+        .addCommand(loyaltyJobsService)
+        .addCommand(loyaltyReferralsService)
+        .addCommand(loyaltyRewardsService)
+        .addCommand(loyaltyTiersService)
+        .addCommand(loyaltyVocabulariesService)
+        .addCommand(mailingsBlocksService)
+        .addCommand(mailingsAnalysisService)
+        .addCommand(mailingsHealthService)
+        .addCommand(mailingsMailingsService)
+        .addCommand(mailingsRecipientsService)
+        .addCommand(mailingsSendService)
+        .addCommand(mailingsTemplatesService)
+        .addCommand(mailingsVariantsService)
+        .addCommand(mailingsVocabulariesService)
+        .addCommand(marketingConsentsSubscriptionsService)
+        .addCommand(marketingConsentsEvidenceService)
+        .addCommand(marketingConsentsTypesService)
+        .addCommand(marketplaceService)
+        .addCommand(marketsService)
+        .addCommand(messagingService)
+        .addCommand(orderlistsService)
+        .addCommand(ordersService)
+        .addCommand(pagesDeliveryService)
+        .addCommand(pagesEditorService)
+        .addCommand(pagesCollaborationService)
+        .addCommand(pagesService)
+        .addCommand(paymentsLedgerService)
+        .addCommand(paymentsProvidersService)
+        .addCommand(paymentsMethodsService)
+        .addCommand(pricesService)
+        .addCommand(procurementService)
+        .addCommand(productsService)
+        .addCommand(productsDataModelService)
+        .addCommand(productsAssetsService)
+        .addCommand(productsBadgesService)
+        .addCommand(productsCategoriesService)
+        .addCommand(productsManufacturersService)
+        .addCommand(productsReferencesService)
+        .addCommand(promotionsEvaluationService)
+        .addCommand(promotionsVouchersService)
+        .addCommand(promotionsPromotionsService)
+        .addCommand(promotionsRedemptionsService)
+        .addCommand(punchoutService)
+        .addCommand(quotesPricingService)
+        .addCommand(quotesRangesService)
+        .addCommand(quotesQuotesService)
+        .addCommand(quotesAcceptanceService)
+        .addCommand(quotesTrailService)
+        .addCommand(quotesReleasesService)
+        .addCommand(reviewsAggregatesService)
+        .addCommand(reviewsPrivacyService)
+        .addCommand(reviewsJobsService)
+        .addCommand(reviewsProductsService)
+        .addCommand(reviewsRequestsService)
+        .addCommand(reviewsReviewsService)
+        .addCommand(reviewsModerationService)
+        .addCommand(reviewsVocabulariesService)
+        .addCommand(salesRepsPortalService)
+        .addCommand(salesRepsCoverageService)
+        .addCommand(salesRepsSignInService)
+        .addCommand(salesRepsActingForService)
+        .addCommand(salesRepsRightsService)
+        .addCommand(salesRepsRosterService)
+        .addCommand(searchService)
+        .addCommand(settingsService)
+        .addCommand(shippingCarriersService)
+        .addCommand(shippingMethodsService)
+        .addCommand(shippingValueListsService)
+        .addCommand(sitesService)
+        .addCommand(storageService)
+        .addCommand(tagManagerContainerService)
+        .addCommand(tagManagerDeliveryService)
+        .addCommand(tagManagerTagsService)
         .addCommand(about)
         .addCommand(create)
         .addCommand(deploy)
@@ -515,6 +518,17 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(cube)
         .addCommand(skills)
         .addCommand(client);
+
+    // A group only hand-written commands attach to (`apps generate` when the
+    // spec has no apps service) is registered here, after the spec's own.
+    for (const group of commandGroups()) {
+        if (!program.commands.includes(group)) {
+            if (!group.description()) {
+                group.description(`Manage ${group.name()} resources.`);
+            }
+            program.addCommand(group);
+        }
+    }
 
     // Route the root parser's own exits (bad global flags, unknown commands,
     // top-level --help) through our catch so usage errors surface exit code 2

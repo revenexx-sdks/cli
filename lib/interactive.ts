@@ -1,7 +1,7 @@
 import inquirer from "inquirer";
 import inquirerSearchList from "inquirer-search-list";
 import chalk from "chalk";
-import { cliConfig, parseInteger } from "./parser.js";
+import { cliConfig, parseInteger, parseNumber } from "./parser.js";
 
 // cli.ts registers this too, but lib consumers (and tests) may reach these
 // helpers without going through cli.ts — registering twice is harmless.
@@ -201,6 +201,15 @@ const validateInteger = (value: string): boolean | string => {
   }
 };
 
+const validateNumber = (value: string): boolean | string => {
+  try {
+    parseNumber(value);
+    return true;
+  } catch {
+    return "Not a number.";
+  }
+};
+
 const validateJson = (value: string): boolean | string => {
   try {
     JSON.parse(value);
@@ -340,8 +349,7 @@ export const promptForValue = async (spec: PromptSpec): Promise<unknown> => {
       ]);
       return answer.value;
     }
-    case "integer":
-    case "number": {
+    case "integer": {
       const answer = await inquirer.prompt([
         {
           type: "input",
@@ -351,6 +359,18 @@ export const promptForValue = async (spec: PromptSpec): Promise<unknown> => {
         },
       ]);
       return parseInteger(answer.value);
+    }
+    case "number": {
+      // A decimal keeps its fraction (parseInteger would cut 19.99 to 19).
+      const answer = await inquirer.prompt([
+        {
+          type: "input",
+          name: "value",
+          message: messageFor(spec),
+          validate: validateNumber,
+        },
+      ]);
+      return parseNumber(answer.value);
     }
     case "array": {
       const answer = await inquirer.prompt([

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const orders = new Command("orders")
+export const orders = commandGroup("orders")
   .description(
     commandDescriptions["orders"] ??
       `Commerce Studio Orders App — the Order Management core. Orders are snapshots (items, addresses, buyer, payment, shipping frozen at place-time) with three independent status dimensions: lifecycle (pending→placed→in_fulfillment→completed|cancelled, plus an orthogonal on_hold flag), payment_status (fed from payments), and a fulfillment_status DERIVED from quantity-based position bookkeeping (quantity_shipped/cancelled/returned per item — partial everything). Shipments with carrier/tracking, quantity-based cancellations, a FULL returns lifecycle (registered→received→completed|rejected with per-position restock flags), internal/customer comments, configurable number ranges (format {prefix}{counter:padding}{suffix}, configurable position numbering) and the order_events table: audit trail AND domain event feed in one — every action writes an event row, the manifest emits order_event.created on insert and the row name (order.placed, order.shipment.created, order.return.completed, …) is the domain event. Beside that raw feed the app fires 14 NAMED topics — order.placed/requested, acknowledged, cancelled, item_cancelled, shipment_created, completed, payment_status_changed, held/unheld and the four return topics — each keyed to the order id, so one realtime subscription hears an order's whole life. Subscribe to those OR to order_event.created, never to both. order.placed is the event to act on rather than the entity event order.created: that one fires on the orders INSERT, before any position row exists, and fires for a quote request too. Integration boundary: the event lands on the bus — ERP workflows live in Integration Studio. Revenue leaves the app only as an ANSWER: orders.reports.customer-rollup aggregates per-organization order count, revenue, first/last order date and 30/90/365-day windows in additive form (count/sum/min/max, so partial answers merge) — the customers app materializes it into a local projection its segment rules can query, because a cross-app join is forbidden (ADR-0055).`,
@@ -54,8 +58,10 @@ const listSpecs: PromptSpec[] = [
   { key: "paymentFeeAmount", option: "--payment-fee-amount <payment-fee-amount>", name: "payment_fee_amount", description: "Filter to rows whose `payment_fee_amount` is exactly this value. The payment surcharge this order was placed with, NET — what the payments app computed for the chosen method (a fixed amount, or a share of the order). Zero for a method that charges nothing, which is most of them. Passed in with the payment arrangement the way the shipping price is, and stored rather than folded into the `payment` blob: a grand_total that silently included a fee nobody could point at is a reconciliation nobody can finish.", type: "number", required: false },
   { key: "paymentFeeTaxRate", option: "--payment-fee-tax-rate <payment-fee-tax-rate>", name: "payment_fee_tax_rate", description: "Filter to rows whose `payment_fee_tax_rate` is exactly this value. The rate the payment surcharge was taxed at, frozen at place-time (19 means 19 %). A surcharge is a Nebenleistung and is taxed like one.", type: "number", required: false },
   { key: "paymentFeeTaxAmount", option: "--payment-fee-tax-amount <payment-fee-tax-amount>", name: "payment_fee_tax_amount", description: "Filter to rows whose `payment_fee_tax_amount` is exactly this value. Tax on the payment surcharge, part of tax_total and stored separately so the fee can be stated on its own line of an invoice or an export.", type: "number", required: false },
-  { key: "taxTotal", option: "--tax-total <tax-total>", name: "tax_total", description: "Filter to rows whose `tax_total` is exactly this value. All tax on this order: the positions' tax_amount plus the tax on shipping (shipping_total × shipping.tax_rate). COMPUTED here — a caller cannot set it.", type: "number", required: false },
-  { key: "grandTotal", option: "--grand-total <grand-total>", name: "grand_total", description: "Filter to rows whose `grand_total` is exactly this value. What the buyer owes: the positions' discounted totals plus the discounted shipping charge plus the payment surcharge plus tax_total, COMPUTED by this app and NEVER taken from the caller — trusting a supplied total is how inconsistent orders happened. This is the number the approval threshold is compared against and the number the revenue rollup sums.", type: "number", required: false },
+  { key: "surchargeTotal", option: "--surcharge-total <surcharge-total>", name: "surcharge_total", description: "Filter to rows whose `surcharge_total` is exactly this value. What promotions ADDED to this order, NET — an energy cost levy per order, a small-quantity fee (RAD-706). The sum of the `amount` of the order's discount components that were ADDED — effect_kind 'surcharge' with metadata.direction 'add' — each of which names its promotion and its own tax rate. Part of grand_total, never of discount_total and never of subtotal: it is no article's price. Zero on an order no surcharge reached, which is most of them.", type: "number", required: false },
+  { key: "surchargeTaxAmount", option: "--surcharge-tax-amount <surcharge-tax-amount>", name: "surcharge_tax_amount", description: "Filter to rows whose `surcharge_tax_amount` is exactly this value. Tax on the promotion surcharges, each taxed at the rate its component carries. Part of tax_total, and stored separately so a surcharge can be stated on its own line of an invoice or an export.", type: "number", required: false },
+  { key: "taxTotal", option: "--tax-total <tax-total>", name: "tax_total", description: "Filter to rows whose `tax_total` is exactly this value. All tax on this order: the positions' tax_amount plus the tax on shipping (shipping_total × shipping.tax_rate), on the payment surcharge and on the promotion surcharges. COMPUTED here — a caller cannot set it.", type: "number", required: false },
+  { key: "grandTotal", option: "--grand-total <grand-total>", name: "grand_total", description: "Filter to rows whose `grand_total` is exactly this value. What the buyer owes: the positions' discounted totals plus the discounted shipping charge plus the payment surcharge plus the promotion surcharges (surcharge_total) plus tax_total, COMPUTED by this app and NEVER taken from the caller — trusting a supplied total is how inconsistent orders happened. This is the number the approval threshold is compared against and the number the revenue rollup sums.", type: "number", required: false },
   { key: "placedAt", option: "--placed-at <placed-at>", name: "placed_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When the order was PLACED. Null while it is pending approval: an order awaiting sign-off exists but was never placed, and that is exactly the difference this field records.", type: "string", required: false },
   { key: "placedOn", option: "--placed-on <placed-on>", name: "placed_on", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. The UTC calendar day of placed_at, or of created_at while there is none. Generated by the database and never written: a request that sends it changes nothing. It is the column a report groups by to add orders up per day.", type: "string", required: false },
   { key: "completedAt", option: "--completed-at <completed-at>", name: "completed_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When the order was closed — by a full shipment, by payment or by hand, depending on the tenant's auto_complete_on. Null until then.", type: "string", required: false },
@@ -104,16 +110,18 @@ orders
   .option(`--hold-reason <hold-reason>`, `Filter to rows whose \`hold_reason\` is exactly this value. Why the order is held, in the words the shipping guard quotes back. Null when it is not held — releasing a hold clears it.`)
   .option(`--item-count <item-count>`, `Filter to rows whose \`item_count\` is exactly this value. The summed ORDERED quantity over all lines of goods — the units, rounded to a whole number; \`line_count\` counts the lines. A headline figure for a list, computed once at place-time. Since 3.26.0 a discount placed as a position of its own is not counted as a unit; an order stored before keeps the figure it was placed with, which counted such a position as one. It is deliberately not reduced when something is cancelled or returned; the positions carry that arithmetic.`, parseInteger)
   .option(`--line-count <line-count>`, `Filter to rows whose \`line_count\` is exactly this value. How many lines of goods the order holds — positions, not units (\`item_count\` is the units). Computed once at place-time and on import; a discount position is money, not goods, and is not counted. It is not reduced when a line is cancelled or returned. Null on an order stored before 3.26.0 until POST /orders/migrations/line-count has counted it.`, parseInteger)
-  .option(`--subtotal <subtotal>`, `Filter to rows whose \`subtotal\` is exactly this value. NET total of the positions (the sum of their line_total), COMPUTED here at place-time. In \`currency\`, four decimal places. A caller cannot set it.`, parseInteger)
-  .option(`--discount-total <discount-total>`, `Filter to rows whose \`discount_total\` is exactly this value. Every discount a promotion took off this order, summed: the positions' discounts, a head-level voucher distributed across them, a discount placed as its own position, and any reduction of the shipping charge. COMPUTED here from the components the caller evaluated — a caller cannot set it. \`subtotal\` stays the UNDISCOUNTED sum, so the two together say what was charged and what was given away.`, parseInteger)
-  .option(`--shipping-total <shipping-total>`, `Filter to rows whose \`shipping_total\` is exactly this value. NET shipping cost, taken from shipping.price or, when the snapshot carries no price, from the request's shipping_total. In \`currency\`. This is the price BEFORE any promotion reduced it; the reduction is a row in the discount components.`, parseInteger)
-  .option(`--shipping-tax-rate <shipping-tax-rate>`, `Filter to rows whose \`shipping_tax_rate\` is exactly this value. The tax percentage the shipping charge was taxed at, frozen at place-time (19 means 19 %). Stored rather than only used, because otherwise nobody could say afterwards how much of tax_total was shipping — which an ERP export of a discounted shipping charge needs.`, parseInteger)
-  .option(`--shipping-tax-amount <shipping-tax-amount>`, `Filter to rows whose \`shipping_tax_amount\` is exactly this value. Tax on the shipping charge, computed on what is OWED after any promotion reduced it. Part of tax_total, and stored separately so the shipping line can be stated on its own.`, parseInteger)
-  .option(`--payment-fee-amount <payment-fee-amount>`, `Filter to rows whose \`payment_fee_amount\` is exactly this value. The payment surcharge this order was placed with, NET — what the payments app computed for the chosen method (a fixed amount, or a share of the order). Zero for a method that charges nothing, which is most of them. Passed in with the payment arrangement the way the shipping price is, and stored rather than folded into the \`payment\` blob: a grand_total that silently included a fee nobody could point at is a reconciliation nobody can finish.`, parseInteger)
-  .option(`--payment-fee-tax-rate <payment-fee-tax-rate>`, `Filter to rows whose \`payment_fee_tax_rate\` is exactly this value. The rate the payment surcharge was taxed at, frozen at place-time (19 means 19 %). A surcharge is a Nebenleistung and is taxed like one.`, parseInteger)
-  .option(`--payment-fee-tax-amount <payment-fee-tax-amount>`, `Filter to rows whose \`payment_fee_tax_amount\` is exactly this value. Tax on the payment surcharge, part of tax_total and stored separately so the fee can be stated on its own line of an invoice or an export.`, parseInteger)
-  .option(`--tax-total <tax-total>`, `Filter to rows whose \`tax_total\` is exactly this value. All tax on this order: the positions' tax_amount plus the tax on shipping (shipping_total × shipping.tax_rate). COMPUTED here — a caller cannot set it.`, parseInteger)
-  .option(`--grand-total <grand-total>`, `Filter to rows whose \`grand_total\` is exactly this value. What the buyer owes: the positions' discounted totals plus the discounted shipping charge plus the payment surcharge plus tax_total, COMPUTED by this app and NEVER taken from the caller — trusting a supplied total is how inconsistent orders happened. This is the number the approval threshold is compared against and the number the revenue rollup sums.`, parseInteger)
+  .option(`--subtotal <subtotal>`, `Filter to rows whose \`subtotal\` is exactly this value. NET total of the positions (the sum of their line_total), COMPUTED here at place-time. In \`currency\`, four decimal places. A caller cannot set it.`, parseNumber)
+  .option(`--discount-total <discount-total>`, `Filter to rows whose \`discount_total\` is exactly this value. Every discount a promotion took off this order, summed: the positions' discounts, a head-level voucher distributed across them, a discount placed as its own position, and any reduction of the shipping charge. COMPUTED here from the components the caller evaluated — a caller cannot set it. \`subtotal\` stays the UNDISCOUNTED sum, so the two together say what was charged and what was given away.`, parseNumber)
+  .option(`--shipping-total <shipping-total>`, `Filter to rows whose \`shipping_total\` is exactly this value. NET shipping cost, taken from shipping.price or, when the snapshot carries no price, from the request's shipping_total. In \`currency\`. This is the price BEFORE any promotion reduced it; the reduction is a row in the discount components.`, parseNumber)
+  .option(`--shipping-tax-rate <shipping-tax-rate>`, `Filter to rows whose \`shipping_tax_rate\` is exactly this value. The tax percentage the shipping charge was taxed at, frozen at place-time (19 means 19 %). Stored rather than only used, because otherwise nobody could say afterwards how much of tax_total was shipping — which an ERP export of a discounted shipping charge needs.`, parseNumber)
+  .option(`--shipping-tax-amount <shipping-tax-amount>`, `Filter to rows whose \`shipping_tax_amount\` is exactly this value. Tax on the shipping charge, computed on what is OWED after any promotion reduced it. Part of tax_total, and stored separately so the shipping line can be stated on its own.`, parseNumber)
+  .option(`--payment-fee-amount <payment-fee-amount>`, `Filter to rows whose \`payment_fee_amount\` is exactly this value. The payment surcharge this order was placed with, NET — what the payments app computed for the chosen method (a fixed amount, or a share of the order). Zero for a method that charges nothing, which is most of them. Passed in with the payment arrangement the way the shipping price is, and stored rather than folded into the \`payment\` blob: a grand_total that silently included a fee nobody could point at is a reconciliation nobody can finish.`, parseNumber)
+  .option(`--payment-fee-tax-rate <payment-fee-tax-rate>`, `Filter to rows whose \`payment_fee_tax_rate\` is exactly this value. The rate the payment surcharge was taxed at, frozen at place-time (19 means 19 %). A surcharge is a Nebenleistung and is taxed like one.`, parseNumber)
+  .option(`--payment-fee-tax-amount <payment-fee-tax-amount>`, `Filter to rows whose \`payment_fee_tax_amount\` is exactly this value. Tax on the payment surcharge, part of tax_total and stored separately so the fee can be stated on its own line of an invoice or an export.`, parseNumber)
+  .option(`--surcharge-total <surcharge-total>`, `Filter to rows whose \`surcharge_total\` is exactly this value. What promotions ADDED to this order, NET — an energy cost levy per order, a small-quantity fee (RAD-706). The sum of the \`amount\` of the order's discount components that were ADDED — effect_kind 'surcharge' with metadata.direction 'add' — each of which names its promotion and its own tax rate. Part of grand_total, never of discount_total and never of subtotal: it is no article's price. Zero on an order no surcharge reached, which is most of them.`, parseNumber)
+  .option(`--surcharge-tax-amount <surcharge-tax-amount>`, `Filter to rows whose \`surcharge_tax_amount\` is exactly this value. Tax on the promotion surcharges, each taxed at the rate its component carries. Part of tax_total, and stored separately so a surcharge can be stated on its own line of an invoice or an export.`, parseNumber)
+  .option(`--tax-total <tax-total>`, `Filter to rows whose \`tax_total\` is exactly this value. All tax on this order: the positions' tax_amount plus the tax on shipping (shipping_total × shipping.tax_rate), on the payment surcharge and on the promotion surcharges. COMPUTED here — a caller cannot set it.`, parseNumber)
+  .option(`--grand-total <grand-total>`, `Filter to rows whose \`grand_total\` is exactly this value. What the buyer owes: the positions' discounted totals plus the discounted shipping charge plus the payment surcharge plus the promotion surcharges (surcharge_total) plus tax_total, COMPUTED by this app and NEVER taken from the caller — trusting a supplied total is how inconsistent orders happened. This is the number the approval threshold is compared against and the number the revenue rollup sums.`, parseNumber)
   .option(`--placed-at <placed-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the order was PLACED. Null while it is pending approval: an order awaiting sign-off exists but was never placed, and that is exactly the difference this field records.`)
   .option(`--placed-on <placed-on>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. The UTC calendar day of placed_at, or of created_at while there is none. Generated by the database and never written: a request that sends it changes nothing. It is the column a report groups by to add orders up per day.`)
   .option(`--completed-at <completed-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the order was closed — by a full shipment, by payment or by hand, depending on the tenant's auto_complete_on. Null until then.`)
@@ -144,173 +152,182 @@ orders
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, number, customerOrderNumber, externalRef, acknowledgedAt, cartId, contactId, organizationId, channelId, currency, status, paymentStatus, fulfillmentStatus, onHold, holdReason, itemCount, lineCount, subtotal, discountTotal, shippingTotal, shippingTaxRate, shippingTaxAmount, paymentFeeAmount, paymentFeeTaxRate, paymentFeeTaxAmount, taxTotal, grandTotal, placedAt, placedOn, completedAt, cancelledAt, cancellationKind, cancelledBy, cancellationReason, externalId, sourceSyncedAt, requestedDeliveryDate, utmCampaign, campaignRef, placedByRep, placedByRepName, placedByRepExternalId, importedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
+        const { id, number, customerOrderNumber, externalRef, acknowledgedAt, cartId, contactId, organizationId, channelId, currency, status, paymentStatus, fulfillmentStatus, onHold, holdReason, itemCount, lineCount, subtotal, discountTotal, shippingTotal, shippingTaxRate, shippingTaxAmount, paymentFeeAmount, paymentFeeTaxRate, paymentFeeTaxAmount, surchargeTotal, surchargeTaxAmount, taxTotal, grandTotal, placedAt, placedOn, completedAt, cancelledAt, cancellationKind, cancelledBy, cancellationReason, externalId, sourceSyncedAt, requestedDeliveryDate, utmCampaign, campaignRef, placedByRep, placedByRepName, placedByRepExternalId, importedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/orders";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          appendQuery(_query, "number", number, "form", true, false);
         }
         if (customerOrderNumber !== undefined) {
-          _payload[`customer_order_number`] = customerOrderNumber;
+          appendQuery(_query, "customer_order_number", customerOrderNumber, "form", true, false);
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          appendQuery(_query, "external_ref", externalRef, "form", true, false);
         }
         if (acknowledgedAt !== undefined) {
-          _payload[`acknowledged_at`] = acknowledgedAt;
+          appendQuery(_query, "acknowledged_at", acknowledgedAt, "form", true, false);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          appendQuery(_query, "cart_id", cartId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          appendQuery(_query, "channel_id", channelId, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (paymentStatus !== undefined) {
-          _payload[`payment_status`] = paymentStatus;
+          appendQuery(_query, "payment_status", paymentStatus, "form", true, false);
         }
         if (fulfillmentStatus !== undefined) {
-          _payload[`fulfillment_status`] = fulfillmentStatus;
+          appendQuery(_query, "fulfillment_status", fulfillmentStatus, "form", true, false);
         }
         if (onHold !== undefined) {
-          _payload[`on_hold`] = onHold;
+          appendQuery(_query, "on_hold", onHold, "form", true, false);
         }
         if (holdReason !== undefined) {
-          _payload[`hold_reason`] = holdReason;
+          appendQuery(_query, "hold_reason", holdReason, "form", true, false);
         }
         if (itemCount !== undefined) {
-          _payload[`item_count`] = itemCount;
+          appendQuery(_query, "item_count", itemCount, "form", true, false);
         }
         if (lineCount !== undefined) {
-          _payload[`line_count`] = lineCount;
+          appendQuery(_query, "line_count", lineCount, "form", true, false);
         }
         if (subtotal !== undefined) {
-          _payload[`subtotal`] = subtotal;
+          appendQuery(_query, "subtotal", subtotal, "form", true, false);
         }
         if (discountTotal !== undefined) {
-          _payload[`discount_total`] = discountTotal;
+          appendQuery(_query, "discount_total", discountTotal, "form", true, false);
         }
         if (shippingTotal !== undefined) {
-          _payload[`shipping_total`] = shippingTotal;
+          appendQuery(_query, "shipping_total", shippingTotal, "form", true, false);
         }
         if (shippingTaxRate !== undefined) {
-          _payload[`shipping_tax_rate`] = shippingTaxRate;
+          appendQuery(_query, "shipping_tax_rate", shippingTaxRate, "form", true, false);
         }
         if (shippingTaxAmount !== undefined) {
-          _payload[`shipping_tax_amount`] = shippingTaxAmount;
+          appendQuery(_query, "shipping_tax_amount", shippingTaxAmount, "form", true, false);
         }
         if (paymentFeeAmount !== undefined) {
-          _payload[`payment_fee_amount`] = paymentFeeAmount;
+          appendQuery(_query, "payment_fee_amount", paymentFeeAmount, "form", true, false);
         }
         if (paymentFeeTaxRate !== undefined) {
-          _payload[`payment_fee_tax_rate`] = paymentFeeTaxRate;
+          appendQuery(_query, "payment_fee_tax_rate", paymentFeeTaxRate, "form", true, false);
         }
         if (paymentFeeTaxAmount !== undefined) {
-          _payload[`payment_fee_tax_amount`] = paymentFeeTaxAmount;
+          appendQuery(_query, "payment_fee_tax_amount", paymentFeeTaxAmount, "form", true, false);
+        }
+        if (surchargeTotal !== undefined) {
+          appendQuery(_query, "surcharge_total", surchargeTotal, "form", true, false);
+        }
+        if (surchargeTaxAmount !== undefined) {
+          appendQuery(_query, "surcharge_tax_amount", surchargeTaxAmount, "form", true, false);
         }
         if (taxTotal !== undefined) {
-          _payload[`tax_total`] = taxTotal;
+          appendQuery(_query, "tax_total", taxTotal, "form", true, false);
         }
         if (grandTotal !== undefined) {
-          _payload[`grand_total`] = grandTotal;
+          appendQuery(_query, "grand_total", grandTotal, "form", true, false);
         }
         if (placedAt !== undefined) {
-          _payload[`placed_at`] = placedAt;
+          appendQuery(_query, "placed_at", placedAt, "form", true, false);
         }
         if (placedOn !== undefined) {
-          _payload[`placed_on`] = placedOn;
+          appendQuery(_query, "placed_on", placedOn, "form", true, false);
         }
         if (completedAt !== undefined) {
-          _payload[`completed_at`] = completedAt;
+          appendQuery(_query, "completed_at", completedAt, "form", true, false);
         }
         if (cancelledAt !== undefined) {
-          _payload[`cancelled_at`] = cancelledAt;
+          appendQuery(_query, "cancelled_at", cancelledAt, "form", true, false);
         }
         if (cancellationKind !== undefined) {
-          _payload[`cancellation_kind`] = cancellationKind;
+          appendQuery(_query, "cancellation_kind", cancellationKind, "form", true, false);
         }
         if (cancelledBy !== undefined) {
-          _payload[`cancelled_by`] = cancelledBy;
+          appendQuery(_query, "cancelled_by", cancelledBy, "form", true, false);
         }
         if (cancellationReason !== undefined) {
-          _payload[`cancellation_reason`] = cancellationReason;
+          appendQuery(_query, "cancellation_reason", cancellationReason, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (requestedDeliveryDate !== undefined) {
-          _payload[`requested_delivery_date`] = requestedDeliveryDate;
+          appendQuery(_query, "requested_delivery_date", requestedDeliveryDate, "form", true, false);
         }
         if (utmCampaign !== undefined) {
-          _payload[`utm_campaign`] = utmCampaign;
+          appendQuery(_query, "utm_campaign", utmCampaign, "form", true, false);
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          appendQuery(_query, "campaign_ref", campaignRef, "form", true, false);
         }
         if (placedByRep !== undefined) {
-          _payload[`placed_by_rep`] = placedByRep;
+          appendQuery(_query, "placed_by_rep", placedByRep, "form", true, false);
         }
         if (placedByRepName !== undefined) {
-          _payload[`placed_by_rep_name`] = placedByRepName;
+          appendQuery(_query, "placed_by_rep_name", placedByRepName, "form", true, false);
         }
         if (placedByRepExternalId !== undefined) {
-          _payload[`placed_by_rep_external_id`] = placedByRepExternalId;
+          appendQuery(_query, "placed_by_rep_external_id", placedByRepExternalId, "form", true, false);
         }
         if (importedAt !== undefined) {
-          _payload[`imported_at`] = importedAt;
+          appendQuery(_query, "imported_at", importedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -318,29 +335,36 @@ orders
   );
 registerPromptSpecs(orders.commands.at(-1)!, listSpecs, { method: "get" });
 const importSpecs: PromptSpec[] = [
-  { key: "rows", option: "--rows [rows...]", name: "rows", description: "The orders, answered in this order. What a row must carry and the rules it is held to are checked by the app per row, so a row that breaks one fails alone (outcome failed, with code and field) and the batch goes on.", type: "array", required: true },
+  { key: "rows", option: "--rows <rows>", name: "rows", description: "The orders, answered in this order. What a row must carry and the rules it is held to are checked by the app per row, so a row that breaks one fails alone (outcome failed, with code and field) and the batch goes on.", type: "object", required: true },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True: answer what would happen, write nothing.", type: "boolean", required: false, default: "false" },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`import`)
   .description(`Take over orders that already happened in another system — an ERP's order history, typically — with their own numbers, statuses, positions, booked quantities, totals and placement times, taken as sent. It is not a placement: no number is drawn from the tenant's range, no total is computed, and the only event is order.imported, marked imported: true — never order.placed, so nothing that reacts to a new order (stock, payment, mails, loyalty) reacts to history. placed_at is the source's and the day the order counts on follows it; created_at is when the record first arrived here, and imported_at when an import last wrote it. Repeatable by the source key: a row whose external_id an imported order carries corrects that order (positions matched by their number), a row whose source_synced_at is not newer is answered unchanged, an order placed here or moved here since its import is skipped and left alone. Each row is answered on its own, and a broken one fails alone with a code and the field; the batch frame (no rows, more than 100, a non-boolean dry_run) is the only 400. A call that runs out of time hands the rows it did not reach back as not_processed. dry_run: true judges and looks up every row exactly as a real run would and writes nothing. The platform's order.created row event still fires for an order an import founds; the row carries imported_at.`)
-  .option(`--rows [rows...]`, `The orders, answered in this order. What a row must carry and the rules it is held to are checked by the app per row, so a row that breaks one fails alone (outcome failed, with code and field) and the batch goes on.`)
+  .option(`--rows <rows>`, `The orders, answered in this order. What a row must carry and the rules it is held to are checked by the app per row, so a row that breaks one fails alone (outcome failed, with code and field) and the batch goes on.`)
   .option(
     `--dry-run [value]`,
     `True: answer what would happen, write nothing.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { rows, dryRun } = await promptForMissing(
+        const { rows, dryRun, idempotencyKey } = await promptForMissing(
           _options,
           importSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/import`;
+        const _apiPath = "\/orders\/import";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -350,19 +374,25 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          _payload["rows"] = resolveBodyParam(rows);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -372,22 +402,29 @@ registerPromptSpecs(orders.commands.at(-1)!, importSpecs, { method: "post" });
 const migrationsLineCountSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Continue an unfinished run: the exact value the previous call returned, the id of the last order it read. Omit it on the first call.", type: "string", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Orders read per page of the scan (default 200, clamped to 500). It is the page size, not a cap on the run.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`migrations-line-count`)
   .description(`A MIGRATION rather than a feature: an order counts its lines of goods in \`line_count\` since 3.26.0, beside \`item_count\`, which counts units. The orders stored before carry no count. This counts the order lines of every order still without one (a discount position is not counted) and writes the number. Only an order with no count is read and written, so a second call writes nothing (\`filled\` 0); the platform stamps \`updated_at\` on every order it counts. A count is written only from a read of ALL the order's lines, which is paged, so an order with many lines is never counted short. The scan stops itself before the gateway's timeout and hands back a \`cursor\`; send it back unchanged until \`done\` is true. A failure half way answers 500 with code \`backfill_failed\` and \`scanned\`, \`filled\` and \`cursor\` in its details: what was counted stays counted, an order whose lines were not read keeps no count, and the cursor resumes after the last order written.`)
   .option(`--cursor <cursor>`, `Continue an unfinished run: the exact value the previous call returned, the id of the last order it read. Omit it on the first call.`)
   .option(`--limit <limit>`, `Orders read per page of the scan (default 200, clamped to 500). It is the page size, not a cap on the run.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, limit } = await promptForMissing(
+        const { cursor, limit, idempotencyKey } = await promptForMissing(
           _options,
           migrationsLineCountSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/migrations/line-count`;
+        const _apiPath = "\/orders\/migrations\/line-count";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -397,19 +434,25 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -419,22 +462,29 @@ registerPromptSpecs(orders.commands.at(-1)!, migrationsLineCountSpecs, { method:
 const migrationsRequestedDeliveryDateSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Continue an unfinished run: the exact value the previous call returned, which is the id of the last order it read. Do not construct one — it is a resume point, not an offset. Omit it on the first call.", type: "string", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Orders read per page of the scan (default 500, clamped to 1000). It is the page size, not a cap on the run: the scan keeps paging until it finishes or runs out of time.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`migrations-requested-delivery-date`)
   .description(`A one-off per tenant, and a MIGRATION rather than a feature: the day a buyer asked to be delivered on was collected long before it had a field of its own, in \`user_data.requested_date\` — a free-form blob, so the date was present and neither filterable, sortable nor visible to any ERP mapping. This copies what is already there into \`requested_delivery_date\` on every order that carries no date yet, and it is safe to run again: a second call finds nothing to fill and says so. It reads only the orders with no date, so it is cheap; \`filled\` is what it changed and \`scanned\` what it had to look at, and \`scanned\` never falls to zero, because an order that genuinely asked for no day is read by every later run. THE JSONB KEY IS LEFT WHERE IT IS: \`user_data\` belongs to the caller and is handed back untouched, so the key stays as a deprecated echo of the column — the column is what is compared, sorted and mapped from here on. Only an order that receives a day is written, and the platform stamps its \`updated_at\` — a delta reader sees each filled order once as changed; an order with nothing to lift is not written at all. A value in the key that is not a calendar day is counted under \`skipped\` and left alone rather than refusing the run. The scan stops itself before the gateway's timeout and hands back a \`cursor\`; send it back unchanged until \`done\` is true.`)
   .option(`--cursor <cursor>`, `Continue an unfinished run: the exact value the previous call returned, which is the id of the last order it read. Do not construct one — it is a resume point, not an offset. Omit it on the first call.`)
   .option(`--limit <limit>`, `Orders read per page of the scan (default 500, clamped to 1000). It is the page size, not a cap on the run: the scan keeps paging until it finishes or runs out of time.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, limit } = await promptForMissing(
+        const { cursor, limit, idempotencyKey } = await promptForMissing(
           _options,
           migrationsRequestedDeliveryDateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/migrations/requested-delivery-date`;
+        const _apiPath = "\/orders\/migrations\/requested-delivery-date";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -444,19 +494,25 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -466,22 +522,29 @@ registerPromptSpecs(orders.commands.at(-1)!, migrationsRequestedDeliveryDateSpec
 const migrationsReturnPositionsSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Continue an unfinished run: the exact value the previous call returned, the id of the last return it read. Omit it on the first call.", type: "string", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Returns read per page of the scan (default 200, clamped to 500). It is the page size, not a cap on the run.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`migrations-return-positions`)
   .description(`A MIGRATION rather than a feature: a return position carries the SKU and name of its order line since 3.18.0, and the returns registered before carry only the line's id. This copies the SKU and name from the order line onto every position still missing them. Only an EMPTY field is filled and only from a non-empty value of its own order line, so a name a source sent is kept, and a position whose line has no SKU (or no longer exists) is left exactly as it is — a return nothing can improve is not written at all. The platform stamps \`updated_at\` on every return it writes. Safe to run again: a second call writes nothing (\`filled\` 0). The scan stops itself before the gateway's timeout and hands back a \`cursor\`; send it back unchanged until \`done\` is true. A failure half way answers 500 with code \`backfill_failed\` and \`scanned\`, \`filled\` and \`cursor\` in its details: what was named stays named, and the cursor resumes after the last return finished. Placing an order never runs it.`)
   .option(`--cursor <cursor>`, `Continue an unfinished run: the exact value the previous call returned, the id of the last return it read. Omit it on the first call.`)
   .option(`--limit <limit>`, `Returns read per page of the scan (default 200, clamped to 500). It is the page size, not a cap on the run.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, limit } = await promptForMissing(
+        const { cursor, limit, idempotencyKey } = await promptForMissing(
           _options,
           migrationsReturnPositionsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/migrations/return-positions`;
+        const _apiPath = "\/orders\/migrations\/return-positions";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -491,19 +554,25 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -568,71 +637,74 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/number-ranges`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/orders\/number-ranges";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (prefix !== undefined) {
-          _payload[`prefix`] = prefix;
+          appendQuery(_query, "prefix", prefix, "form", true, false);
         }
         if (suffix !== undefined) {
-          _payload[`suffix`] = suffix;
+          appendQuery(_query, "suffix", suffix, "form", true, false);
         }
         if (padding !== undefined) {
-          _payload[`padding`] = padding;
+          appendQuery(_query, "padding", padding, "form", true, false);
         }
         if (counter !== undefined) {
-          _payload[`counter`] = counter;
+          appendQuery(_query, "counter", counter, "form", true, false);
         }
         if (step !== undefined) {
-          _payload[`step`] = step;
+          appendQuery(_query, "step", step, "form", true, false);
         }
         if (positionStep !== undefined) {
-          _payload[`position_step`] = positionStep;
+          appendQuery(_query, "position_step", positionStep, "form", true, false);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          appendQuery(_query, "title", title, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          appendQuery(_query, "channel_id", channelId, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -652,6 +724,7 @@ const numberRangesCreateSpecs: PromptSpec[] = [
   { key: "step", option: "--step <step>", name: "step", description: "How far the counter moves per draw. 1 is consecutive numbering; a larger step is what a merchant chooses who does not want their order volume readable off an invoice. Defaults to 1.", type: "integer", required: false },
   { key: "suffix", option: "--suffix <suffix>", name: "suffix", description: "Literal text after the counter — a market or year marker on merchants who number that way. Empty by default, which is what most of them use. Defaults to ''.", type: "string", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "The range's name, what a list and a breadcrumb show: the fallback for every locale `labels` does not carry. The three standard ranges are named 'Order numbers', 'Delivery note numbers' and 'Return numbers'; a range of the merchant's own has none until they give it one, and a screen shows the code instead.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`number-ranges-create`)
@@ -673,16 +746,22 @@ orders
   .option(`--step <step>`, `How far the counter moves per draw. 1 is consecutive numbering; a larger step is what a merchant chooses who does not want their order volume readable off an invoice. Defaults to 1.`, parseInteger)
   .option(`--suffix <suffix>`, `Literal text after the counter — a market or year marker on merchants who number that way. Empty by default, which is what most of them use. Defaults to ''.`)
   .option(`--title <title>`, `The range's name, what a list and a breadcrumb show: the fallback for every locale \`labels\` does not carry. The three standard ranges are named 'Order numbers', 'Delivery note numbers' and 'Return numbers'; a range of the merchant's own has none until they give it one, and a screen shows the code instead.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, active, channelId, counter, labels, metadata, padding, positionStep, prefix, step, suffix, title } = await promptForMissing(
+        const { code, active, channelId, counter, labels, metadata, padding, positionStep, prefix, step, suffix, title, idempotencyKey } = await promptForMissing(
           _options,
           numberRangesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/number-ranges`;
+        const _apiPath = "\/orders\/number-ranges";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -692,104 +771,142 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (counter !== undefined) {
-          _payload[`counter`] = counter;
+          _payload["counter"] = counter;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (padding !== undefined) {
-          _payload[`padding`] = padding;
+          _payload["padding"] = padding;
         }
         if (positionStep !== undefined) {
-          _payload[`position_step`] = positionStep;
+          _payload["position_step"] = positionStep;
         }
         if (prefix !== undefined) {
-          _payload[`prefix`] = prefix;
+          _payload["prefix"] = prefix;
         }
         if (step !== undefined) {
-          _payload[`step`] = step;
+          _payload["step"] = step;
         }
         if (suffix !== undefined) {
-          _payload[`suffix`] = suffix;
+          _payload["suffix"] = suffix;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(orders.commands.at(-1)!, numberRangesCreateSpecs, { method: "post" });
+const numberRangesDefaultsSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 orders
   .command(`number-ranges-defaults`)
   .description(`Make sure the three codes this app draws from exist: 'order' (ORD-), 'delivery' (DEL-) and 'return' (RET-), each padded to six digits and stepping by one. The app runs it for you on install, so a fresh tenant needs nothing; call it by hand after a range was deleted, or to check what a tenant has. Idempotent: a code that already exists comes back under 'existing' and is left EXACTLY as it is, counter included, so a merchant who changed the prefix keeps their change. Answers 200, never 201 — it is a reconcile, not a create — and it never repairs or renames a range that is already there. It also runs one bounded pass of the return-position backfill (see return_positions); a pass that did not finish is continued with POST /orders/migrations/return-positions, and a failure of the backfill is reported there rather than failing the seed. Placing an order never runs the backfill.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          numberRangesDefaultsSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/number-ranges/defaults`;
+        const _apiPath = "\/orders\/number-ranges\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(orders.commands.at(-1)!, numberRangesDefaultsSpecs, { method: "post" });
 const numberRangesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The number range id (uuid).", type: "string", required: true, resource: { listPath: "/orders/number-ranges", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`number-ranges-delete`)
   .description(`Remove a counter a tenant no longer numbers anything from. It touches nothing that was numbered out of it: existing orders, delivery notes and returns keep the numbers they were given, because a number is copied onto the row at place-time and is not a reference to this table. Only a range that has never drawn a number can be removed: one whose counter is above 0 answers 409 range_in_use, because a standard code would come back at 0 on the next draw and hand out numbers that already exist.`)
   .option(`--id <id>`, `The number range id (uuid).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           numberRangesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`orders number-ranges-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/orders/number-ranges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/number-ranges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -812,16 +929,19 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/number-ranges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/number-ranges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -842,6 +962,7 @@ const numberRangesUpdateSpecs: PromptSpec[] = [
   { key: "step", option: "--step <step>", name: "step", description: "How far the counter moves per draw. 1 is consecutive numbering; a larger step is what a merchant chooses who does not want their order volume readable off an invoice. Defaults to 1.", type: "integer", required: false },
   { key: "suffix", option: "--suffix <suffix>", name: "suffix", description: "Literal text after the counter — a market or year marker on merchants who number that way. Empty by default, which is what most of them use. Defaults to ''.", type: "string", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "The range's name, what a list and a breadcrumb show: the fallback for every locale `labels` does not carry. The three standard ranges are named 'Order numbers', 'Delivery note numbers' and 'Return numbers'; a range of the merchant's own has none until they give it one, and a screen shows the code instead.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`number-ranges-update`)
@@ -864,16 +985,22 @@ orders
   .option(`--step <step>`, `How far the counter moves per draw. 1 is consecutive numbering; a larger step is what a merchant chooses who does not want their order volume readable off an invoice. Defaults to 1.`, parseInteger)
   .option(`--suffix <suffix>`, `Literal text after the counter — a market or year marker on merchants who number that way. Empty by default, which is what most of them use. Defaults to ''.`)
   .option(`--title <title>`, `The range's name, what a list and a breadcrumb show: the fallback for every locale \`labels\` does not carry. The three standard ranges are named 'Order numbers', 'Delivery note numbers' and 'Return numbers'; a range of the merchant's own has none until they give it one, and a screen shows the code instead.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, channelId, code, counter, labels, metadata, padding, positionStep, prefix, step, suffix, title } = await promptForMissing(
+        const { id, active, channelId, code, counter, labels, metadata, padding, positionStep, prefix, step, suffix, title, idempotencyKey } = await promptForMissing(
           _options,
           numberRangesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/number-ranges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/number-ranges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -883,49 +1010,55 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (counter !== undefined) {
-          _payload[`counter`] = counter;
+          _payload["counter"] = counter;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (padding !== undefined) {
-          _payload[`padding`] = padding;
+          _payload["padding"] = padding;
         }
         if (positionStep !== undefined) {
-          _payload[`position_step`] = positionStep;
+          _payload["position_step"] = positionStep;
         }
         if (prefix !== undefined) {
-          _payload[`prefix`] = prefix;
+          _payload["prefix"] = prefix;
         }
         if (step !== undefined) {
-          _payload[`step`] = step;
+          _payload["step"] = step;
         }
         if (suffix !== undefined) {
-          _payload[`suffix`] = suffix;
+          _payload["suffix"] = suffix;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -933,7 +1066,7 @@ orders
   );
 registerPromptSpecs(orders.commands.at(-1)!, numberRangesUpdateSpecs, { method: "put" });
 const placeSpecs: PromptSpec[] = [
-  { key: "items", option: "--items [items...]", name: "items", description: "The order positions — at least one, and at most the tenant's max_items_per_order (500 out of the box; a longer list is a 400 naming the limit).", type: "array", required: true },
+  { key: "items", option: "--items <items>", name: "items", description: "The order positions — at least one, and at most the tenant's max_items_per_order (500 out of the box; a longer list is a 400 naming the limit).", type: "object", required: true },
   { key: "attribution", option: "--attribution <attribution>", name: "attribution", description: "Where the order came from, as the cart carried it (see the column). Checked like the cart checks it: an unknown key or a malformed value is a 400 naming the field (`unknown_attribution_field`, `invalid_attribution`). The storefront sends the attribution of the cart it converts; omitted or null places the order without one.", type: "object", required: false },
   { key: "billingAddress", option: "--billing-address <billing-address>", name: "billing_address", description: "The invoice address, FROZEN at place-time with `formatted`, the lines it prints as, and the `source_address_id` the caller copied it from. Held to the platform address type on every write (400 naming the field otherwise); the old flat shape (street, zip, city, country) and the storefront's camelCase one are accepted and stored as the type. A read also answers the old flat keys beside the type, derived and never stored, until every client has moved. Changing the customer's address afterwards does not change what this order was billed to.", type: "object", required: false },
   { key: "buyer", option: "--buyer <buyer>", name: "buyer", description: "The ordering party as it was at place-time, FROZEN: a copy, not a reference, so the order still reads correctly after the customer record is renamed, merged or deleted. The caller decides what goes in; this app stores it and reads nothing out of it.", type: "object", required: false },
@@ -942,7 +1075,7 @@ const placeSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The PERSON who ordered — a contact in the customers app. Resolved from the acting principal whenever the caller carries one, and a body value that disagrees is refused rather than silently overridden. Null for a guest checkout. Ignored when the caller carries a principal — the RESOLVED contact wins, and a body value that disagrees is a 400 rather than a silent override.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code of EVERY amount on this order. Frozen at place-time from the market's default_currency unless the caller named one. Nothing on this order is ever converted, and the approval threshold is read in this currency — which is why the threshold is a per-market setting. Defaults to the market's default_currency setting.", type: "string", required: false },
   { key: "customerOrderNumber", option: "--customer-order-number <customer-order-number>", name: "customer_order_number", description: "The BUYER's own reference — their purchase-order number. Free text, not unique, never generated here: it exists so the paperwork can carry the number the buyer's accounts payable will look for. One of the few fields PUT /orders/{id} may still change.", type: "string", required: false },
-  { key: "discounts", option: "--discounts [discounts...]", name: "discounts", description: "What the promotions did to this order, step by step — the caller's evaluation, frozen onto it. At most 200 entries. Omitted or null places the order undiscounted.", type: "array", required: false },
+  { key: "discounts", option: "--discounts <discounts>", name: "discounts", description: "What the promotions did to this order, step by step — the caller's evaluation, frozen onto it. At most 200 entries. Omitted or null places the order undiscounted.", type: "object", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this order has in the system that OWNS it — the ERP's own handle on the sales order, which is what a write-back addresses. Distinct from `external_ref`, which is the readable ORDER NUMBER that system quotes at a human, and from `number`, which is the one this app issued. Unique per tenant where set, so a retried import that sends the same key again is refused rather than founding a second order. Null for an order the shop owns. Sending it a second time is a 409, not a second order: the key is unique per tenant, which is what makes a retried import safe to run. Recover by reading the order back with GET /orders?external_id=… and correcting that one.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this order, keyed by system name — a second ERP, a procurement platform, a portal. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by `external_id` and read this off the answer.", type: "object", required: false },
   { key: "grandTotal", option: "--grand-total <grand-total>", name: "grand_total", description: "Optional, and CHECKED rather than used: the order always computes its own total from the positions, the shipping cost and the tax. Under on_unorderable_position = drop it is the total of the positions that remain. Send it as a checksum on that arithmetic — if it agrees the order is placed, and if it disagrees the call is refused with 400 naming both numbers, yours and the computed one. The comparison is at 2 decimal places (this app stores 4, ERPs work to 2, so a difference below a cent is agreement). It is never taken as the order value: the approval threshold and the revenue rollup read the computed number, which is why a total that disagrees is an error rather than an override.", type: "number", required: false },
@@ -957,12 +1090,14 @@ const placeSpecs: PromptSpec[] = [
   { key: "shippingTotal", option: "--shipping-total <shipping-total>", name: "shipping_total", description: "NET shipping cost, taken from shipping.price or, when the snapshot carries no price, from the request's shipping_total. In `currency`. This is the price BEFORE any promotion reduced it; the reduction is a row in the discount components. Only read when the shipping snapshot carries no 'price'. Below zero is a 400, and so is a 'shipping.price' below zero or a 'shipping.tax_rate' outside 0–100.", type: "number", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this order was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a order no source owns.", type: "string", required: false },
+  { key: "surcharges", option: "--surcharges <surcharges>", name: "surcharges", description: "What the promotions ADDED to this order, one entry per surcharge, each with its own tax rate (RAD-706). Added to tax_total and grand_total and kept as surcharge_total; never part of subtotal or discount_total. At most 200 entries. Omitted or null places the order with none, every total exactly as before.", type: "object", required: false },
   { key: "userData", option: "--user-data <user-data>", name: "user_data", description: "Free-form data belonging to the ORDERING side — carried through from the storefront or the cart and handed back untouched. One of the few fields PUT /orders/{id} may still change. One key of it is read: `requested_date`, which is where the wanted delivery date was collected before it had a column, and which is taken as the date only when `requested_delivery_date` names none. The blob itself is never rewritten by that reading.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`place`)
   .description(`The way an order comes into existence — the call a checkout, a punch-out or an ERP import makes once the basket is final. The body is a SNAPSHOT: items with their product copies, plus the buyer, the addresses and the payment and shipping choices frozen as they were at this moment, so the order stays readable when the catalogue or the customer changes underneath it. The app draws the order number from the tenant's order range, numbers the positions, computes subtotal, tax and grand_total from the lines, and writes the order.placed event that carries the order onto the bus. It does not reserve stock, take payment or talk to an ERP: those are separate capabilities, and this route's job ends when the event is on the bus. Two things can turn a placement into a REQUEST awaiting approval, and both still answer 201 — with status='pending' and no placed_at: a principal holding only revenexx.orders.request, and an order worth more than the tenant's require_approval_above_value (a principal holding revenexx.orders.approve is exempt from the threshold). The order.requested event says which, in 'approval_reason'. The currency defaults to the market's default_currency setting and the position cap is the tenant's max_items_per_order. PRICES ARE THE CALLER'S: this app reads no price list, so the unit price, the tax rate, the shipping charge and the promotions a caller evaluated are taken as sent — refused only when they cannot be money (a negative price or shipping charge, a tax rate outside 0–100). Totals, tax amounts and the discount split are computed here.`)
-  .option(`--items [items...]`, `The order positions — at least one, and at most the tenant's max_items_per_order (500 out of the box; a longer list is a 400 naming the limit).`)
+  .option(`--items <items>`, `The order positions — at least one, and at most the tenant's max_items_per_order (500 out of the box; a longer list is a 400 naming the limit).`)
   .option(`--attribution <attribution>`, `Where the order came from, as the cart carried it (see the column). Checked like the cart checks it: an unknown key or a malformed value is a 400 naming the field (\`unknown_attribution_field\`, \`invalid_attribution\`). The storefront sends the attribution of the cart it converts; omitted or null places the order without one.`)
   .option(`--billing-address <billing-address>`, `The invoice address, FROZEN at place-time with \`formatted\`, the lines it prints as, and the \`source_address_id\` the caller copied it from. Held to the platform address type on every write (400 naming the field otherwise); the old flat shape (street, zip, city, country) and the storefront's camelCase one are accepted and stored as the type. A read also answers the old flat keys beside the type, derived and never stored, until every client has moved. Changing the customer's address afterwards does not change what this order was billed to.`)
   .option(`--buyer <buyer>`, `The ordering party as it was at place-time, FROZEN: a copy, not a reference, so the order still reads correctly after the customer record is renamed, merged or deleted. The caller decides what goes in; this app stores it and reads nothing out of it.`)
@@ -971,10 +1106,10 @@ orders
   .option(`--contact-id <contact-id>`, `The PERSON who ordered — a contact in the customers app. Resolved from the acting principal whenever the caller carries one, and a body value that disagrees is refused rather than silently overridden. Null for a guest checkout. Ignored when the caller carries a principal — the RESOLVED contact wins, and a body value that disagrees is a 400 rather than a silent override.`)
   .option(`--currency <currency>`, `ISO 4217 code of EVERY amount on this order. Frozen at place-time from the market's default_currency unless the caller named one. Nothing on this order is ever converted, and the approval threshold is read in this currency — which is why the threshold is a per-market setting. Defaults to the market's default_currency setting.`)
   .option(`--customer-order-number <customer-order-number>`, `The BUYER's own reference — their purchase-order number. Free text, not unique, never generated here: it exists so the paperwork can carry the number the buyer's accounts payable will look for. One of the few fields PUT /orders/{id} may still change.`)
-  .option(`--discounts [discounts...]`, `What the promotions did to this order, step by step — the caller's evaluation, frozen onto it. At most 200 entries. Omitted or null places the order undiscounted.`)
+  .option(`--discounts <discounts>`, `What the promotions did to this order, step by step — the caller's evaluation, frozen onto it. At most 200 entries. Omitted or null places the order undiscounted.`)
   .option(`--external-id <external-id>`, `The key this order has in the system that OWNS it — the ERP's own handle on the sales order, which is what a write-back addresses. Distinct from \`external_ref\`, which is the readable ORDER NUMBER that system quotes at a human, and from \`number\`, which is the one this app issued. Unique per tenant where set, so a retried import that sends the same key again is refused rather than founding a second order. Null for an order the shop owns. Sending it a second time is a 409, not a second order: the key is unique per tenant, which is what makes a retried import safe to run. Recover by reading the order back with GET /orders?external_id=… and correcting that one.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this order, keyed by system name — a second ERP, a procurement platform, a portal. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by \`external_id\` and read this off the answer.`)
-  .option(`--grand-total <grand-total>`, `Optional, and CHECKED rather than used: the order always computes its own total from the positions, the shipping cost and the tax. Under on_unorderable_position = drop it is the total of the positions that remain. Send it as a checksum on that arithmetic — if it agrees the order is placed, and if it disagrees the call is refused with 400 naming both numbers, yours and the computed one. The comparison is at 2 decimal places (this app stores 4, ERPs work to 2, so a difference below a cent is agreement). It is never taken as the order value: the approval threshold and the revenue rollup read the computed number, which is why a total that disagrees is an error rather than an override.`, parseInteger)
+  .option(`--grand-total <grand-total>`, `Optional, and CHECKED rather than used: the order always computes its own total from the positions, the shipping cost and the tax. Under on_unorderable_position = drop it is the total of the positions that remain. Send it as a checksum on that arithmetic — if it agrees the order is placed, and if it disagrees the call is refused with 400 naming both numbers, yours and the computed one. The comparison is at 2 decimal places (this app stores 4, ERPs work to 2, so a difference below a cent is agreement). It is never taken as the order value: the approval threshold and the revenue rollup read the computed number, which is why a total that disagrees is an error rather than an override.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form data belonging to the INTEGRATION side — an ERP's own bookkeeping about this order. Stored and returned untouched; nothing here reads it.`)
   .option(`--organization-id <organization-id>`, `The COMPANY the order is booked on — an organization in the customers app, and the B2B half of who ordered. This is what orders.reports.customer-rollup aggregates by and what makes an order visible to a buyer's colleagues. Null on a private or guest order, which the rollup counts separately because it cannot attribute it. A principal's own organization wins over this when it has one.`)
   .option(`--payment <payment>`, `The payment arrangement as it was chosen, FROZEN. This app reads exactly two keys and stores the rest untouched: 'status' seeds payment_status at place-time when it names one of the permitted values (anything else is ignored and the order starts 'open'; a buyer's own call may only send 'open'), and 'payment_id' is merged in by POST /orders/{id}/payment-status. The method itself, its provider fields and any redirect state belong to the payments app.`)
@@ -983,20 +1118,27 @@ orders
   .option(`--sender-country <sender-country>`, `The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the frozen address lines print in capitals: a destination's capitalised fields when the order goes abroad, none at home. Omit it and the request's market counts when its code is a country's code (de, at); otherwise nothing but the country line is in capitals. Used to print, never stored. Anything that is not a country's code is a 400.`)
   .option(`--shipping <shipping>`, `The shipping arrangement as it was chosen, FROZEN. Two keys are READ at place-time and feed the totals: 'price' becomes shipping_total (the shipping_total field is only the fallback when this is absent) and 'tax_rate' is what shipping is taxed at, because shipping is a Nebenleistung and is taxed too. Everything else — the carrier product, the delivery window, the pickup point — is stored untouched and belongs to the shipping app.`)
   .option(`--shipping-address <shipping-address>`, `The delivery address, FROZEN at place-time with \`formatted\` — the lines on the label of every shipment of this order — and held to the platform address type like the billing address. Null on an order that is never delivered (a service, a digital item, a collection).`)
-  .option(`--shipping-total <shipping-total>`, `NET shipping cost, taken from shipping.price or, when the snapshot carries no price, from the request's shipping_total. In \`currency\`. This is the price BEFORE any promotion reduced it; the reduction is a row in the discount components. Only read when the shipping snapshot carries no 'price'. Below zero is a 400, and so is a 'shipping.price' below zero or a 'shipping.tax_rate' outside 0–100.`, parseInteger)
+  .option(`--shipping-total <shipping-total>`, `NET shipping cost, taken from shipping.price or, when the snapshot carries no price, from the request's shipping_total. In \`currency\`. This is the price BEFORE any promotion reduced it; the reduction is a row in the discount components. Only read when the shipping snapshot carries no 'price'. Below zero is a 400, and so is a 'shipping.price' below zero or a 'shipping.tax_rate' outside 0–100.`, parseNumber)
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it.`)
   .option(`--source-synced-at <source-synced-at>`, `When this order was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a order no source owns.`)
+  .option(`--surcharges <surcharges>`, `What the promotions ADDED to this order, one entry per surcharge, each with its own tax rate (RAD-706). Added to tax_total and grand_total and kept as surcharge_total; never part of subtotal or discount_total. At most 200 entries. Omitted or null places the order with none, every total exactly as before.`)
   .option(`--user-data <user-data>`, `Free-form data belonging to the ORDERING side — carried through from the storefront or the cart and handed back untouched. One of the few fields PUT /orders/{id} may still change. One key of it is read: \`requested_date\`, which is where the wanted delivery date was collected before it had a column, and which is taken as the date only when \`requested_delivery_date\` names none. The blob itself is never rewritten by that reading.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { items, attribution, billingAddress, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discounts, externalId, externalRefs, grandTotal, metadata, organizationId, payment, placedByRep, requestedDeliveryDate, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, userData } = await promptForMissing(
+        const { items, attribution, billingAddress, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discounts, externalId, externalRefs, grandTotal, metadata, organizationId, payment, placedByRep, requestedDeliveryDate, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, surcharges, userData, idempotencyKey } = await promptForMissing(
           _options,
           placeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/place`;
+        const _apiPath = "\/orders\/place";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1006,88 +1148,97 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (attribution !== undefined) {
-          _payload[`attribution`] = resolveBodyParam(attribution);
+          _payload["attribution"] = resolveBodyParam(attribution);
         }
         if (billingAddress !== undefined) {
-          _payload[`billing_address`] = resolveBodyParam(billingAddress);
+          _payload["billing_address"] = resolveBodyParam(billingAddress);
         }
         if (buyer !== undefined) {
-          _payload[`buyer`] = resolveBodyParam(buyer);
+          _payload["buyer"] = resolveBodyParam(buyer);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (customerOrderNumber !== undefined) {
-          _payload[`customer_order_number`] = customerOrderNumber;
+          _payload["customer_order_number"] = customerOrderNumber;
         }
         if (discounts !== undefined) {
-          _payload[`discounts`] = discounts;
+          _payload["discounts"] = resolveBodyParam(discounts);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (grandTotal !== undefined) {
-          _payload[`grand_total`] = grandTotal;
+          _payload["grand_total"] = grandTotal;
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (payment !== undefined) {
-          _payload[`payment`] = resolveBodyParam(payment);
+          _payload["payment"] = resolveBodyParam(payment);
         }
         if (placedByRep !== undefined) {
-          _payload[`placed_by_rep`] = placedByRep;
+          _payload["placed_by_rep"] = placedByRep;
         }
         if (requestedDeliveryDate !== undefined) {
-          _payload[`requested_delivery_date`] = requestedDeliveryDate;
+          _payload["requested_delivery_date"] = requestedDeliveryDate;
         }
         if (senderCountry !== undefined) {
-          _payload[`sender_country`] = senderCountry;
+          _payload["sender_country"] = senderCountry;
         }
         if (shipping !== undefined) {
-          _payload[`shipping`] = resolveBodyParam(shipping);
+          _payload["shipping"] = resolveBodyParam(shipping);
         }
         if (shippingAddress !== undefined) {
-          _payload[`shipping_address`] = resolveBodyParam(shippingAddress);
+          _payload["shipping_address"] = resolveBodyParam(shippingAddress);
         }
         if (shippingTotal !== undefined) {
-          _payload[`shipping_total`] = shippingTotal;
+          _payload["shipping_total"] = shippingTotal;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
+        }
+        if (surcharges !== undefined) {
+          _payload["surcharges"] = resolveBodyParam(surcharges);
         }
         if (userData !== undefined) {
-          _payload[`user_data`] = resolveBodyParam(userData);
+          _payload["user_data"] = resolveBodyParam(userData);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1100,6 +1251,7 @@ const reportsCustomerRollupSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Continue an unfinished scan: the exact value the previous call returned, which is the id of the last order it read. Do not construct one — it is a resume point, not an offset. Omit it on the first call. It is honoured in BOTH call shapes, organization_ids included: send the whole batch again alongside it whenever `done` came back false, or the part of the batch after the cursor is simply never read.", type: "string", required: false },
   { key: "organizationIds", option: "--organization-ids [organization-ids...]", name: "organization_ids", description: "Roll up exactly these organizations and no others — at most 200, because the ids travel to the data plane as one in.() filter. Naming them does NOT make the answer complete by itself: the scan is the same paged, time-budgeted loop either way, so a batch with more orders than one page can still stop early with `done: false` and a cursor. Small batches finish in one call, which is the normal case, but check `done` rather than assume it. Omitted = scan every order and answer for every organization that appears on one.", type: "array", required: false },
   { key: "statuses", option: "--statuses [statuses...]", name: "statuses", description: "Which lifecycle statuses count as revenue. Defaults to placed, in_fulfillment and completed: a pending order was never placed, and a cancelled one is not revenue. Widening this is how a merchant who books on approval gets their own definition of the same numbers.", type: "array", required: false, enum: ["pending","placed","in_fulfillment","completed","cancelled"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`reports-customer-rollup`)
@@ -1109,16 +1261,22 @@ orders
   .option(`--cursor <cursor>`, `Continue an unfinished scan: the exact value the previous call returned, which is the id of the last order it read. Do not construct one — it is a resume point, not an offset. Omit it on the first call. It is honoured in BOTH call shapes, organization_ids included: send the whole batch again alongside it whenever \`done\` came back false, or the part of the batch after the cursor is simply never read.`)
   .option(`--organization-ids [organization-ids...]`, `Roll up exactly these organizations and no others — at most 200, because the ids travel to the data plane as one in.() filter. Naming them does NOT make the answer complete by itself: the scan is the same paged, time-budgeted loop either way, so a batch with more orders than one page can still stop early with \`done: false\` and a cursor. Small batches finish in one call, which is the normal case, but check \`done\` rather than assume it. Omitted = scan every order and answer for every organization that appears on one.`)
   .option(`--statuses [statuses...]`, `Which lifecycle statuses count as revenue. Defaults to placed, in_fulfillment and completed: a pending order was never placed, and a cancelled one is not revenue. Widening this is how a merchant who books on approval gets their own definition of the same numbers.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { asOf, contactIds, cursor, organizationIds, statuses } = await promptForMissing(
+        const { asOf, contactIds, cursor, organizationIds, statuses, idempotencyKey } = await promptForMissing(
           _options,
           reportsCustomerRollupSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/reports/customer-rollup`;
+        const _apiPath = "\/orders\/reports\/customer-rollup";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1128,28 +1286,34 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (asOf !== undefined) {
-          _payload[`as_of`] = asOf;
+          _payload["as_of"] = asOf;
         }
         if (contactIds !== undefined) {
-          _payload[`contact_ids`] = contactIds;
+          _payload["contact_ids"] = contactIds;
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (organizationIds !== undefined) {
-          _payload[`organization_ids`] = organizationIds;
+          _payload["organization_ids"] = organizationIds;
         }
         if (statuses !== undefined) {
-          _payload[`statuses`] = statuses;
+          _payload["statuses"] = statuses;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1220,65 +1384,68 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/return-reasons`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/orders\/return-reasons";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          appendQuery(_query, "title", title, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          appendQuery(_query, "is_default", isDefault, "form", true, false);
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          appendQuery(_query, "tone", tone, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          appendQuery(_query, "is_system", isSystem, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1301,16 +1468,19 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/return-reasons/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/return-reasons\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1357,8 +1527,8 @@ orders
   .option(`--rejected-at <rejected-at>`, `One bound in the data plane's own grammar — \`gte.2026-10-01T00:00:00Z\` (also gt., lt., lte.) — or an exact moment. The bound is an ISO 8601 moment WITH its offset (Z or ±hh:mm), or a calendar day read as UTC midnight; anything else is 400 invalid_value. One bound per column: sending the key twice is 400 invalid_value rather than a window, and an operator on any other column is 400 unsupported_filter_operator. When the return was refused. Null unless it was.`)
   .option(`--resolution <resolution>`, `Filter to rows whose \`resolution\` is exactly this value. How it ended, in one of the words this app publishes — the settlement words on a completion (refund, partial_refund, replacement, repair, store_credit), the refusal words on a rejection (wear_and_tear, not_returnable); GET /orders/vocabularies/return-resolutions carries both sets with the stage that accepts each. The column carries no database constraint; the ROUTES enforce the set, which is what stopped a client settling returns with a word nobody else knew. On a rejection that named no resolution, the free-text reason is stored here instead — which is the one case a value outside the two sets appears.`)
   .option(`--refund-mode <refund-mode>`, `Filter to rows whose \`refund_mode\` is exactly this value. How the money was decided: 'proportional' — the buyer gets back the share of what THEY paid, discount and all, which is what this app computes; 'recomputed' — the merchant re-decided what the kept goods are worth and sent the figures with the call. The second exists because "buy three pay two" with one piece returned is a judgement about the offer, and that judgement is the promotions app's, not this one's.`)
-  .option(`--refund-total <refund-total>`, `Filter to rows whose \`refund_total\` is exactly this value. What is owed back, in the order currency. Computed from what the buyer actually paid for the returned quantities — line_total_discounted, not line_total, because refunding a share of the list price on a discounted order hands the buyer money the promotion already took off. This app states the figure; it moves no money.`, parseInteger)
-  .option(`--discount-returned <discount-returned>`, `Filter to rows whose \`discount_returned\` is exactly this value. How much of the order's discount went back with these goods, included in refund_total rather than added to it. Stated on its own because an ERP reconciling a promotion's cost needs to know what was given back as well as what was given.`, parseInteger)
+  .option(`--refund-total <refund-total>`, `Filter to rows whose \`refund_total\` is exactly this value. What is owed back, in the order currency. Computed from what the buyer actually paid for the returned quantities — line_total_discounted, not line_total, because refunding a share of the list price on a discounted order hands the buyer money the promotion already took off. This app states the figure; it moves no money.`, parseNumber)
+  .option(`--discount-returned <discount-returned>`, `Filter to rows whose \`discount_returned\` is exactly this value. How much of the order's discount went back with these goods, included in refund_total rather than added to it. Stated on its own because an ERP reconciling a promotion's cost needs to know what was given back as well as what was given.`, parseNumber)
   .option(`--external-id <external-id>`, `Filter to rows whose \`external_id\` is exactly this value. The key this return case has in the system that owns it — an ERP return order, an RMA portal's case handle. \`number\` beside it is the return number the customer writes on the parcel; this is what a write-back addresses. Unique per tenant where set. Null for a return registered here.`)
   .option(`--source-synced-at <source-synced-at>`, `One bound in the data plane's own grammar — \`gte.2026-10-01T00:00:00Z\` (also gt., lt., lte.) — or an exact moment. The bound is an ISO 8601 moment WITH its offset (Z or ±hh:mm), or a calendar day read as UTC midnight; anything else is 400 invalid_value. One bound per column: sending the key twice is 400 invalid_value rather than a window, and an operator on any other column is 400 unsupported_filter_operator. When this return was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a return no source owns.`)
   .option(`--created-at <created-at>`, `One bound in the data plane's own grammar — \`gte.2026-10-01T00:00:00Z\` (also gt., lt., lte.) — or an exact moment. The bound is an ISO 8601 moment WITH its offset (Z or ±hh:mm), or a calendar day read as UTC midnight; anything else is 400 invalid_value. One bound per column: sending the key twice is 400 invalid_value rather than a window, and an operator on any other column is 400 unsupported_filter_operator. When the return row was written.`)
@@ -1382,89 +1552,92 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/returns`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/orders\/returns";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          appendQuery(_query, "number", number, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (reasonCode !== undefined) {
-          _payload[`reason_code`] = reasonCode;
+          appendQuery(_query, "reason_code", reasonCode, "form", true, false);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          appendQuery(_query, "reason", reason, "form", true, false);
         }
         if (registeredAt !== undefined) {
-          _payload[`registered_at`] = registeredAt;
+          appendQuery(_query, "registered_at", registeredAt, "form", true, false);
         }
         if (receivedAt !== undefined) {
-          _payload[`received_at`] = receivedAt;
+          appendQuery(_query, "received_at", receivedAt, "form", true, false);
         }
         if (completedAt !== undefined) {
-          _payload[`completed_at`] = completedAt;
+          appendQuery(_query, "completed_at", completedAt, "form", true, false);
         }
         if (rejectedAt !== undefined) {
-          _payload[`rejected_at`] = rejectedAt;
+          appendQuery(_query, "rejected_at", rejectedAt, "form", true, false);
         }
         if (resolution !== undefined) {
-          _payload[`resolution`] = resolution;
+          appendQuery(_query, "resolution", resolution, "form", true, false);
         }
         if (refundMode !== undefined) {
-          _payload[`refund_mode`] = refundMode;
+          appendQuery(_query, "refund_mode", refundMode, "form", true, false);
         }
         if (refundTotal !== undefined) {
-          _payload[`refund_total`] = refundTotal;
+          appendQuery(_query, "refund_total", refundTotal, "form", true, false);
         }
         if (discountReturned !== undefined) {
-          _payload[`discount_returned`] = discountReturned;
+          appendQuery(_query, "discount_returned", discountReturned, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1495,31 +1668,34 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/savings`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/orders\/savings";
+        const _query: QueryPair[] = [];
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
         if (reasons !== undefined) {
-          _payload[`reasons`] = reasons;
+          appendQuery(_query, "reasons", reasons, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1530,6 +1706,7 @@ const shipmentsMarkDeliveredSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The shipment id (uuid).", type: "string", required: true },
   { key: "deliveredAt", option: "--delivered-at <delivered-at>", name: "delivered_at", description: "When the parcel arrived, if not now.", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", description: "A sentence about the delivery, e.g. who signed for it.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`shipments-mark-delivered`)
@@ -1537,16 +1714,22 @@ orders
   .option(`--id <id>`, `The shipment id (uuid).`)
   .option(`--delivered-at <delivered-at>`, `When the parcel arrived, if not now.`)
   .option(`--note <note>`, `A sentence about the delivery, e.g. who signed for it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, deliveredAt, note } = await promptForMissing(
+        const { id, deliveredAt, note, idempotencyKey } = await promptForMissing(
           _options,
           shipmentsMarkDeliveredSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/shipments/{id}/mark-delivered`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/shipments\/{id}\/mark-delivered".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1556,19 +1739,25 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (deliveredAt !== undefined) {
-          _payload[`delivered_at`] = deliveredAt;
+          _payload["delivered_at"] = deliveredAt;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1596,23 +1785,26 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/vocabularies`;
+        const _apiPath = "\/orders\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1635,16 +1827,19 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/orders\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1667,16 +1862,19 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1697,6 +1895,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it. Replaced wholesale, which is how a fresh ETag arrives: send what the source said THIS time, not a patch of what it said last time.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this order was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a order no source owns. This is where a delta run stamps the run it confirmed the order in.", type: "string", required: false },
   { key: "userData", option: "--user-data <user-data>", name: "user_data", description: "Free-form data belonging to the ORDERING side — carried through from the storefront or the cart and handed back untouched. One of the few fields PUT /orders/{id} may still change. One key of it is read: `requested_date`, which is where the wanted delivery date was collected before it had a column, and which is taken as the date only when `requested_delivery_date` names none. The blob itself is never rewritten by that reading. Replaced wholesale — the `requested_date` key included, so a body that rewrites this blob without it drops that echo. The typed column is unaffected either way.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`update`)
@@ -1714,16 +1913,22 @@ orders
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it. Replaced wholesale, which is how a fresh ETag arrives: send what the source said THIS time, not a patch of what it said last time.`)
   .option(`--source-synced-at <source-synced-at>`, `When this order was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a order no source owns. This is where a delta run stamps the run it confirmed the order in.`)
   .option(`--user-data <user-data>`, `Free-form data belonging to the ORDERING side — carried through from the storefront or the cart and handed back untouched. One of the few fields PUT /orders/{id} may still change. One key of it is read: \`requested_date\`, which is where the wanted delivery date was collected before it had a column, and which is taken as the date only when \`requested_delivery_date\` names none. The blob itself is never rewritten by that reading. Replaced wholesale — the \`requested_date\` key included, so a body that rewrites this blob without it drops that echo. The typed column is unaffected either way.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, billingAddress, buyer, customerOrderNumber, externalId, externalRefs, metadata, requestedDeliveryDate, senderCountry, shippingAddress, sourceData, sourceSyncedAt, userData } = await promptForMissing(
+        const { id, billingAddress, buyer, customerOrderNumber, externalId, externalRefs, metadata, requestedDeliveryDate, senderCountry, shippingAddress, sourceData, sourceSyncedAt, userData, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1733,49 +1938,55 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (billingAddress !== undefined) {
-          _payload[`billing_address`] = resolveBodyParam(billingAddress);
+          _payload["billing_address"] = resolveBodyParam(billingAddress);
         }
         if (buyer !== undefined) {
-          _payload[`buyer`] = resolveBodyParam(buyer);
+          _payload["buyer"] = resolveBodyParam(buyer);
         }
         if (customerOrderNumber !== undefined) {
-          _payload[`customer_order_number`] = customerOrderNumber;
+          _payload["customer_order_number"] = customerOrderNumber;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (requestedDeliveryDate !== undefined) {
-          _payload[`requested_delivery_date`] = requestedDeliveryDate;
+          _payload["requested_delivery_date"] = requestedDeliveryDate;
         }
         if (senderCountry !== undefined) {
-          _payload[`sender_country`] = senderCountry;
+          _payload["sender_country"] = senderCountry;
         }
         if (shippingAddress !== undefined) {
-          _payload[`shipping_address`] = resolveBodyParam(shippingAddress);
+          _payload["shipping_address"] = resolveBodyParam(shippingAddress);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (userData !== undefined) {
-          _payload[`user_data`] = resolveBodyParam(userData);
+          _payload["user_data"] = resolveBodyParam(userData);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1789,6 +2000,7 @@ const acknowledgeSpecs: PromptSpec[] = [
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this order, keyed by system name — a second ERP, a procurement platform, a portal. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by `external_id` and read this off the answer. Keeps the existing value when omitted.", type: "object", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it. Where the ETag of the handover belongs. Keeps the existing value when omitted.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this order was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a order no source owns. Keeps the existing value when omitted — the acknowledgement itself is stamped in acknowledged_at, which is a different fact.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`acknowledge`)
@@ -1799,16 +2011,22 @@ orders
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this order, keyed by system name — a second ERP, a procurement platform, a portal. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by \`external_id\` and read this off the answer. Keeps the existing value when omitted.`)
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it. Where the ETag of the handover belongs. Keeps the existing value when omitted.`)
   .option(`--source-synced-at <source-synced-at>`, `When this order was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a order no source owns. Keeps the existing value when omitted — the acknowledgement itself is stamped in acknowledged_at, which is a different fact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, externalId, externalRef, externalRefs, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { id, externalId, externalRef, externalRefs, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
           _options,
           acknowledgeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/acknowledge`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/acknowledge".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1818,28 +2036,34 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1848,30 +2072,42 @@ orders
 registerPromptSpecs(orders.commands.at(-1)!, acknowledgeSpecs, { method: "post" });
 const approveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`approve`)
   .description(`The way out of the approval queue: a pending order becomes 'placed', placed_at is stamped now, and order.placed goes onto the bus carrying exactly what a direct placement carries, plus approved_by and the approval_reason (and threshold) the order.requested event named. approved_by is who the platform says is acting — the buyer's contact, or the operator the gateway names — and null for a system calling as itself; there is no body, and one sent is not read. Downstream sees one order.placed per order either way. A retry is safe: when an approval died after placing the order but before it was announced, the retry announces it and answers 200 rather than 422 — the event id is derived from the order, so a second publish is absorbed. Rejecting is POST /orders/{id}/reject. A hold survives approval: it stops fulfilment, not placement. The back office approves any pending order. A buyer's own call needs revenexx.orders.approve, reaches only orders of the buyer's own organization, and never the buyer's own order. There is no amount limit per approver — tiered sign-off is procurement's.`)
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           approveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/approve`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/approve".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1882,25 +2118,39 @@ const cancelSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
   { key: "cancelledBy", option: "--cancelled-by <cancelled-by>", name: "cancelled_by", description: "Who cancelled, as the caller reported it. The Cockpit writes one of 'customer', 'merchant' or 'support', or the text of cancelled_by_other; an API caller may send any text, and this app does not resolve it against a user directory. On a rejection it is NOT the caller's word but the platform's: the approver's contact id on a buyer's own call, the operator's user id when the gateway names one, otherwise null.", type: "string", required: false },
   { key: "cancelledByOther", option: "--cancelled-by-other <cancelled-by-other>", name: "cancelled_by_other", description: "Who cancelled, in words, when none of the Cockpit's three fits. Filled, it wins over cancelled_by and is stored as written; cancelled_by 'other' without it is a 400.", type: "string", required: false },
+  { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True runs every check of the cancellation and answers what it would do, writing nothing: no order, position, cancellation or trail row, no event, and no unfinished cancellation finished. It refuses exactly where the cancellation refuses. Anything but true or false is a 400.", type: "boolean", required: false, default: "false" },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why it was cancelled, free text. Mandatory when the tenant sets cancel_requires_reason — for those merchants an unexplained cancellation is refused with a 400.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`cancel`)
-  .description(`Call the whole order off: every position's full quantity is booked as cancelled, the order moves to 'cancelled', a cancellation record is written with the reason and who gave it, and an order.cancelled event goes onto the bus. Only while NOTHING has shipped — once a single position has gone out the order is partly real and this answers 422; take the remaining quantities off with POST /orders/{id}/items/cancel instead, and handle what already shipped as a return. It refunds nothing and returns nothing to stock: payment travels through /payment-status and restocking is an explicit inventories call by the orchestrator. A tenant may require a reason (cancel_requires_reason), and a hold may block it (on_hold_blocks = 'shipping_and_cancel'). A pending order may be cancelled. A BUYER's own call reaches further back only: the buyer cancels while the order is pending or placed, not acknowledged by a fulfilling system and with nothing shipped — otherwise 422 order_not_cancellable, and the merchant decides.`)
+  .description(`Call the whole order off: every position's full quantity is booked as cancelled, the order moves to 'cancelled', a cancellation record is written with the reason and who gave it, and an order.cancelled event goes onto the bus. Only while NOTHING has shipped — once a single position has gone out the order is partly real and this answers 422; take the remaining quantities off with POST /orders/{id}/items/cancel instead, and handle what already shipped as a return. It refunds nothing and returns nothing to stock: payment travels through /payment-status and restocking is an explicit inventories call by the orchestrator. The answer names what it took off (cancellation). With dry_run true it writes and sends nothing and answers what it would do, without cancelled_at and updated_at. A tenant may require a reason (cancel_requires_reason), and a hold may block it (on_hold_blocks = 'shipping_and_cancel'). A pending order may be cancelled. A BUYER's own call reaches further back only: the buyer cancels while the order is pending or placed, not acknowledged by a fulfilling system and with nothing shipped — otherwise 422 order_not_cancellable, and the merchant decides.`)
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
   .option(`--cancelled-by <cancelled-by>`, `Who cancelled, as the caller reported it. The Cockpit writes one of 'customer', 'merchant' or 'support', or the text of cancelled_by_other; an API caller may send any text, and this app does not resolve it against a user directory. On a rejection it is NOT the caller's word but the platform's: the approver's contact id on a buyer's own call, the operator's user id when the gateway names one, otherwise null.`)
   .option(`--cancelled-by-other <cancelled-by-other>`, `Who cancelled, in words, when none of the Cockpit's three fits. Filled, it wins over cancelled_by and is stored as written; cancelled_by 'other' without it is a 400.`)
+  .option(
+    `--dry-run [value]`,
+    `True runs every check of the cancellation and answers what it would do, writing nothing: no order, position, cancellation or trail row, no event, and no unfinished cancellation finished. It refuses exactly where the cancellation refuses. Anything but true or false is a 400.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--reason <reason>`, `Why it was cancelled, free text. Mandatory when the tenant sets cancel_requires_reason — for those merchants an unexplained cancellation is refused with a 400.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, cancelledBy, cancelledByOther, reason } = await promptForMissing(
+        const { id, cancelledBy, cancelledByOther, dryRun, reason, idempotencyKey } = await promptForMissing(
           _options,
           cancelSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/cancel`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/cancel".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1910,22 +2160,31 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (cancelledBy !== undefined) {
-          _payload[`cancelled_by`] = cancelledBy;
+          _payload["cancelled_by"] = cancelledBy;
         }
         if (cancelledByOther !== undefined) {
-          _payload[`cancelled_by_other`] = cancelledByOther;
+          _payload["cancelled_by_other"] = cancelledByOther;
+        }
+        if (dryRun !== undefined) {
+          _payload["dry_run"] = dryRun;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1971,47 +2230,50 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/comments`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/orders\/{id}\/comments".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (idQuery !== undefined) {
-          _payload[`id`] = idQuery;
+          appendQuery(_query, "id", idQuery, "form", true, false);
         }
         if (body !== undefined) {
-          _payload[`body`] = body;
+          appendQuery(_query, "body", body, "form", true, false);
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          appendQuery(_query, "visibility", visibility, "form", true, false);
         }
         if (author !== undefined) {
-          _payload[`author`] = author;
+          appendQuery(_query, "author", author, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2023,6 +2285,7 @@ const commentsCreateSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "body", description: "The comment itself. Plain text; this app neither renders nor sanitizes it.", type: "string", required: true },
   { key: "author", option: "--author <author>", name: "author", description: "Who wrote it, as the caller reported it. Free text; not resolved against a user directory.", type: "string", required: false },
   { key: "visibility", option: "--visibility <visibility>", name: "visibility", description: "Who may see it: 'internal' is a note between operators, 'customer' is meant to be shown in the customer's order view. Nothing here enforces that — this app labels the comment and the client showing it decides. Defaults to the tenant's default_comment_visibility. Defaults to the tenant's default_comment_visibility setting, which is 'internal' out of the box.", type: "string", required: false, enum: ["internal","customer"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`comments-create`)
@@ -2031,16 +2294,22 @@ orders
   .option(`--body <body>`, `The comment itself. Plain text; this app neither renders nor sanitizes it.`)
   .option(`--author <author>`, `Who wrote it, as the caller reported it. Free text; not resolved against a user directory.`)
   .option(`--visibility <visibility>`, `Who may see it: 'internal' is a note between operators, 'customer' is meant to be shown in the customer's order view. Nothing here enforces that — this app labels the comment and the client showing it decides. Defaults to the tenant's default_comment_visibility. Defaults to the tenant's default_comment_visibility setting, which is 'internal' out of the box.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, body, author, visibility } = await promptForMissing(
+        const { id, body, author, visibility, idempotencyKey } = await promptForMissing(
           _options,
           commentsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/comments`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/comments".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2050,22 +2319,28 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (author !== undefined) {
-          _payload[`author`] = author;
+          _payload["author"] = author;
         }
         if (body !== undefined) {
-          _payload[`body`] = body;
+          _payload["body"] = body;
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          _payload["visibility"] = visibility;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2076,6 +2351,7 @@ const completeSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
   { key: "checkOpen", option: "--check-open <check-open>", name: "check_open", description: "Ask before closing: true refuses with 409 `order_not_fulfilled` while positions are not shipped in full or the payment is not settled (paid or refunded), with a sentence naming what is open and the counts in `details`. Left out or false, the order is closed as it stands — the answer to that question.", type: "boolean", required: false },
   { key: "completedBy", option: "--completed-by <completed-by>", name: "completed_by", description: "Who closed the order, as the caller reports it. Not stored on the order: it is carried in the order.completed event's payload, which is where the audit trail keeps who did what. Free text, not resolved against a user directory.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`complete`)
@@ -2088,16 +2364,22 @@ orders
       value === undefined ? true : parseBool(value),
   )
   .option(`--completed-by <completed-by>`, `Who closed the order, as the caller reports it. Not stored on the order: it is carried in the order.completed event's payload, which is where the audit trail keeps who did what. Free text, not resolved against a user directory.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, checkOpen, completedBy } = await promptForMissing(
+        const { id, checkOpen, completedBy, idempotencyKey } = await promptForMissing(
           _options,
           completeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/complete`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/complete".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2107,19 +2389,25 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (checkOpen !== undefined) {
-          _payload[`check_open`] = checkOpen;
+          _payload["check_open"] = checkOpen;
         }
         if (completedBy !== undefined) {
-          _payload[`completed_by`] = completedBy;
+          _payload["completed_by"] = completedBy;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2165,47 +2453,50 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/events`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/orders\/{id}\/events".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (idQuery !== undefined) {
-          _payload[`id`] = idQuery;
+          appendQuery(_query, "id", idQuery, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          appendQuery(_query, "actor", actor, "form", true, false);
         }
         if (idempotencyKey !== undefined) {
-          _payload[`idempotency_key`] = idempotencyKey;
+          appendQuery(_query, "idempotency_key", idempotencyKey, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2215,22 +2506,29 @@ registerPromptSpecs(orders.commands.at(-1)!, eventsListSpecs, { method: "get" })
 const holdSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the order is held, in the words the shipping guard quotes back. Null when it is not held — releasing a hold clears it.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`hold`)
   .description(`Stop an order from moving while a human sorts something out — a credit check, a suspected fraud, an address nobody can deliver to. It sets a flag with the reason attached, and the flag is deliberately ORTHOGONAL to the lifecycle: the order keeps its status, its payment status and its quantities, and appears on a worklist as 'held' rather than being pushed into a state it will have to come back out of. How far the hold reaches is the tenant's setting on_hold_blocks: shipping only, shipping and cancellation (the credit-check case, where the order must move in neither direction), or nothing at all, which leaves the flag advisory. Holding an order twice is allowed and simply replaces the reason; releasing it is POST /orders/{id}/unhold.`)
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
   .option(`--reason <reason>`, `Why the order is held, in the words the shipping guard quotes back. Null when it is not held — releasing a hold clears it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           holdSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/hold`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/hold".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2240,16 +2538,22 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2258,29 +2562,36 @@ orders
 registerPromptSpecs(orders.commands.at(-1)!, holdSpecs, { method: "post" });
 const itemsCancelSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
-  { key: "positions", option: "--positions [positions...]", name: "positions", description: "The quantities to take off the order. Required here, unlike on /ship and /return: cancelling everything by default is not a thing anybody should be able to do by omission — that is what /cancel is for.", type: "array", required: true },
+  { key: "positions", option: "--positions <positions>", name: "positions", description: "The quantities to take off the order. Required here, unlike on /ship and /return: cancelling everything by default is not a thing anybody should be able to do by omission — that is what /cancel is for.", type: "object", required: true },
   { key: "cancelledBy", option: "--cancelled-by <cancelled-by>", name: "cancelled_by", description: "Who cancelled, as the caller reported it. The Cockpit writes one of 'customer', 'merchant' or 'support', or the text of cancelled_by_other; an API caller may send any text, and this app does not resolve it against a user directory. On a rejection it is NOT the caller's word but the platform's: the approver's contact id on a buyer's own call, the operator's user id when the gateway names one, otherwise null.", type: "string", required: false },
   { key: "cancelledByOther", option: "--cancelled-by-other <cancelled-by-other>", name: "cancelled_by_other", description: "Who cancelled, in words, when none of the Cockpit's three fits. Filled, it wins over cancelled_by and is stored as written; cancelled_by 'other' without it is a 400.", type: "string", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why it was cancelled, free text. Mandatory when the tenant sets cancel_requires_reason — for those merchants an unexplained cancellation is refused with a 400.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`items-cancel`)
   .description(`Take quantities off an order that is otherwise going ahead — three of the ten are discontinued, one line is out of stock and the customer would rather not wait. Each named quantity is booked onto its position as cancelled and guarded against the OPEN quantity (ordered − shipped − cancelled), so nothing already shipped can be cancelled away underneath a shipment. The order's fulfillment_status is re-derived afterwards, and when every position ends up fully cancelled the order itself moves to 'cancelled' — which is how this becomes a full cancel by arithmetic rather than by a second call. Positions are REQUIRED here, unlike on /ship and /return: cancelling an entire order by omitting a field is not something anybody should be able to do by accident; that is what POST /orders/{id}/cancel is for. Read GET /orders/{id}/shippable for the open quantity per position before calling.`)
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
-  .option(`--positions [positions...]`, `The quantities to take off the order. Required here, unlike on /ship and /return: cancelling everything by default is not a thing anybody should be able to do by omission — that is what /cancel is for.`)
+  .option(`--positions <positions>`, `The quantities to take off the order. Required here, unlike on /ship and /return: cancelling everything by default is not a thing anybody should be able to do by omission — that is what /cancel is for.`)
   .option(`--cancelled-by <cancelled-by>`, `Who cancelled, as the caller reported it. The Cockpit writes one of 'customer', 'merchant' or 'support', or the text of cancelled_by_other; an API caller may send any text, and this app does not resolve it against a user directory. On a rejection it is NOT the caller's word but the platform's: the approver's contact id on a buyer's own call, the operator's user id when the gateway names one, otherwise null.`)
   .option(`--cancelled-by-other <cancelled-by-other>`, `Who cancelled, in words, when none of the Cockpit's three fits. Filled, it wins over cancelled_by and is stored as written; cancelled_by 'other' without it is a 400.`)
   .option(`--reason <reason>`, `Why it was cancelled, free text. Mandatory when the tenant sets cancel_requires_reason — for those merchants an unexplained cancellation is refused with a 400.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, positions, cancelledBy, cancelledByOther, reason } = await promptForMissing(
+        const { id, positions, cancelledBy, cancelledByOther, reason, idempotencyKey } = await promptForMissing(
           _options,
           itemsCancelSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/items/cancel`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/items\/cancel".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2290,25 +2601,31 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (cancelledBy !== undefined) {
-          _payload[`cancelled_by`] = cancelledBy;
+          _payload["cancelled_by"] = cancelledBy;
         }
         if (cancelledByOther !== undefined) {
-          _payload[`cancelled_by_other`] = cancelledByOther;
+          _payload["cancelled_by_other"] = cancelledByOther;
         }
         if (positions !== undefined) {
-          _payload[`positions`] = positions;
+          _payload["positions"] = resolveBodyParam(positions);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2320,6 +2637,7 @@ const paymentStatusUpdateSpecs: PromptSpec[] = [
   { key: "status", option: "--status <status>", name: "status", description: "The new value of the payment dimension. Whether the order is PAID, and the dimension this app does not decide: it is fed from outside through POST /orders/{id}/payment-status (the payments app or an ERP), and only seeded at place-time from payment.status. Orthogonal to the lifecycle — a completed order can still be open, and a paid one can still be pending.", type: "string", required: true, enum: ["open","pending","authorized","paid","partially_paid","refunded","failed"] },
   { key: "paymentId", option: "--payment-id <payment-id>", name: "payment_id", description: "The older name of 'transaction_reference', still accepted and treated the same. Sending both with different values is a 400.", type: "string", required: false },
   { key: "transactionReference", option: "--transaction-reference <transaction-reference>", name: "transaction_reference", description: "The payment provider's reference for the payment, e.g. its transaction number. MERGED into the order's payment snapshot under 'payment_id' — the rest of the snapshot is left alone — and carried in the order.payment_status.changed event as 'payment_id'. Omitted leaves the snapshot untouched.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`payment-status-update`)
@@ -2328,16 +2646,22 @@ orders
   .option(`--status <status>`, `The new value of the payment dimension. Whether the order is PAID, and the dimension this app does not decide: it is fed from outside through POST /orders/{id}/payment-status (the payments app or an ERP), and only seeded at place-time from payment.status. Orthogonal to the lifecycle — a completed order can still be open, and a paid one can still be pending.`)
   .option(`--payment-id <payment-id>`, `The older name of 'transaction_reference', still accepted and treated the same. Sending both with different values is a 400.`)
   .option(`--transaction-reference <transaction-reference>`, `The payment provider's reference for the payment, e.g. its transaction number. MERGED into the order's payment snapshot under 'payment_id' — the rest of the snapshot is left alone — and carried in the order.payment_status.changed event as 'payment_id'. Omitted leaves the snapshot untouched.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, status, paymentId, transactionReference } = await promptForMissing(
+        const { id, status, paymentId, transactionReference, idempotencyKey } = await promptForMissing(
           _options,
           paymentStatusUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/payment-status`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/payment-status".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2347,22 +2671,28 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (paymentId !== undefined) {
-          _payload[`payment_id`] = paymentId;
+          _payload["payment_id"] = paymentId;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (transactionReference !== undefined) {
-          _payload[`transaction_reference`] = transactionReference;
+          _payload["transaction_reference"] = transactionReference;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2372,22 +2702,29 @@ registerPromptSpecs(orders.commands.at(-1)!, paymentStatusUpdateSpecs, { method:
 const rejectSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the order is not approved, for the requester to read. Blank is a 400.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`reject`)
   .description(`The other way out of the approval queue, and not a cancellation by another name: /cancel is a buyer or the merchant withdrawing an order, this is an approver saying no to one that waited. A pending order becomes 'cancelled' with every position cancelled in full, a cancellation record of kind 'rejection' is written with the reason and the rejecting person, and order.cancelled goes onto the bus with rejected_by and rejection_reason added. The reason is required. Who rejected is the platform's to state — the buyer's contact, or the operator the gateway names, or null for a system calling as itself — and is never read from the body. The same people may reject as may approve: the back office any pending order; a buyer's own call needs revenexx.orders.approve, reaches only orders of the buyer's own organization, and never the buyer's own order (that one they cancel). A hold does not stop it, and it freezes the addresses as an approval does. A retry is safe: one that died after the order was cancelled but before it was announced finishes the announcement and answers 200, naming whoever rejected it; any caller allowed to reject finishes such an order from what it says, and only its rejecter is then answered 200 — anybody else gets 422 order_not_pending. A second click by the same rejecter while the first is still finishing is answered 200; once finished, rejecting again is 422 order_not_pending. Only an order this route cancelled is finished that way — the order's cancellation_kind says so, written in the same step as the status — and one withdrawn through /cancel or cut down position by position is 422 order_not_pending.`)
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
   .option(`--reason <reason>`, `Why the order is not approved, for the requester to read. Blank is a 400.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           rejectSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/reject`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/reject".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2397,16 +2734,22 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2418,12 +2761,13 @@ const returnSpecs: PromptSpec[] = [
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "The key this return case has in the system that owns it — an ERP return order, an RMA portal's case handle. `number` beside it is the return number the customer writes on the parcel; this is what a write-back addresses. Unique per tenant where set. Null for a return registered here. Send it when the case was opened in an RMA portal or an ERP — that system then finds this return again by its own key. The three transitions below do not take it: a return is registered once, and its provenance is set there.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this return, keyed by system name — a second ERP, a procurement platform, a portal. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by `external_id` and read this off the answer.", type: "object", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data for the caller — the returns portal's own reference. Stored and returned untouched.", type: "object", required: false },
-  { key: "positions", option: "--positions [positions...]", name: "positions", description: "What is coming back. Omitted = every position with a returnable (shipped, not yet returned) quantity, in full.", type: "array", required: false },
+  { key: "positions", option: "--positions <positions>", name: "positions", description: "What is coming back. Omitted = every position with a returnable (shipped, not yet returned) quantity, in full.", type: "object", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the goods are coming back, free text as the customer or the desk stated it — the sentence beside the code, not a replacement for it. Also what /reject stores when it is given no resolution out of the published set.", type: "string", required: false },
   { key: "reasonCode", option: "--reason-code <reason-code>", name: "reason_code", description: "Why the goods are coming back, as a code out of the set THIS TENANT keeps — GET /orders/return-reasons lists them. This is the field a report groups by; `reason` beside it is the sentence somebody wrote about this one return, and the two are separate because 'Damaged', 'damaged' and 'arrived broken' were one reason counted three times. Null on a return registered without one, which is allowed. There is no foreign key behind it: the registration refuses a code the tenant does not keep, and a code retired afterwards leaves the return carrying it rather than breaking it. Read the codes from GET /orders/return-reasons. Lowercased on the way in. A code this tenant does not keep is a 400 that names the ones it does; omit it and the return is registered without a code, which is allowed. Send `reason` beside it for the sentence — the two are not alternatives.", type: "string", required: false },
   { key: "restock", option: "--restock <restock>", name: "restock", description: "The default restock flag for positions that carry none of their own — and the only way to say \"put it all back into stock\" when the positions are defaulted. It does not restock anything itself: it decides what the completion REPORTS for the orchestrator's inventories.restock call.", type: "boolean", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this return was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a return no source owns.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`return`)
@@ -2432,7 +2776,7 @@ orders
   .option(`--external-id <external-id>`, `The key this return case has in the system that owns it — an ERP return order, an RMA portal's case handle. \`number\` beside it is the return number the customer writes on the parcel; this is what a write-back addresses. Unique per tenant where set. Null for a return registered here. Send it when the case was opened in an RMA portal or an ERP — that system then finds this return again by its own key. The three transitions below do not take it: a return is registered once, and its provenance is set there.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this return, keyed by system name — a second ERP, a procurement platform, a portal. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by \`external_id\` and read this off the answer.`)
   .option(`--metadata <metadata>`, `Free-form data for the caller — the returns portal's own reference. Stored and returned untouched.`)
-  .option(`--positions [positions...]`, `What is coming back. Omitted = every position with a returnable (shipped, not yet returned) quantity, in full.`)
+  .option(`--positions <positions>`, `What is coming back. Omitted = every position with a returnable (shipped, not yet returned) quantity, in full.`)
   .option(`--reason <reason>`, `Why the goods are coming back, free text as the customer or the desk stated it — the sentence beside the code, not a replacement for it. Also what /reject stores when it is given no resolution out of the published set.`)
   .option(`--reason-code <reason-code>`, `Why the goods are coming back, as a code out of the set THIS TENANT keeps — GET /orders/return-reasons lists them. This is the field a report groups by; \`reason\` beside it is the sentence somebody wrote about this one return, and the two are separate because 'Damaged', 'damaged' and 'arrived broken' were one reason counted three times. Null on a return registered without one, which is allowed. There is no foreign key behind it: the registration refuses a code the tenant does not keep, and a code retired afterwards leaves the return carrying it rather than breaking it. Read the codes from GET /orders/return-reasons. Lowercased on the way in. A code this tenant does not keep is a 400 that names the ones it does; omit it and the return is registered without a code, which is allowed. Send \`reason\` beside it for the sentence — the two are not alternatives.`)
   .option(
@@ -2443,16 +2787,22 @@ orders
   )
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it.`)
   .option(`--source-synced-at <source-synced-at>`, `When this return was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a return no source owns.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, externalId, externalRefs, metadata, positions, reason, reasonCode, restock, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { id, externalId, externalRefs, metadata, positions, reason, reasonCode, restock, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
           _options,
           returnSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/return`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/return".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2462,40 +2812,46 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (positions !== undefined) {
-          _payload[`positions`] = positions;
+          _payload["positions"] = resolveBodyParam(positions);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (reasonCode !== undefined) {
-          _payload[`reason_code`] = reasonCode;
+          _payload["reason_code"] = reasonCode;
         }
         if (restock !== undefined) {
-          _payload[`restock`] = restock;
+          _payload["restock"] = restock;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2518,16 +2874,19 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/returnable`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/returnable".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2538,6 +2897,7 @@ const returnsCompleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
   { key: "rid", option: "--rid <rid>", name: "rid", description: "The return id (uuid). It must belong to the order in {id} — a return of another order is a 404, not a cross-order write.", type: "string", required: true },
   { key: "resolution", option: "--resolution <resolution>", name: "resolution", description: "How the return was settled. Omitted = settled without recording how.", type: "string", required: false, enum: ["refund","partial_refund","replacement","repair","store_credit"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`returns-complete`)
@@ -2545,16 +2905,22 @@ orders
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
   .option(`--rid <rid>`, `The return id (uuid). It must belong to the order in {id} — a return of another order is a 404, not a cross-order write.`)
   .option(`--resolution <resolution>`, `How the return was settled. Omitted = settled without recording how.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, rid, resolution } = await promptForMissing(
+        const { id, rid, resolution, idempotencyKey } = await promptForMissing(
           _options,
           returnsCompleteSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/returns/{rid}/complete`.replace(`{id}`, id).replace(`{rid}`, rid);
+        const _apiPath = "\/orders\/{id}\/returns\/{rid}\/complete".replace("{id}", encodeURIComponent(simpleValue(id, false, false))).replace("{rid}", encodeURIComponent(simpleValue(rid, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2564,16 +2930,22 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (resolution !== undefined) {
-          _payload[`resolution`] = resolution;
+          _payload["resolution"] = resolution;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2584,6 +2956,7 @@ const returnsReceiveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
   { key: "rid", option: "--rid <rid>", name: "rid", description: "The return id (uuid). It must belong to the order in {id} — a return of another order is a 404, not a cross-order write.", type: "string", required: true },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`returns-receive`)
@@ -2591,33 +2964,45 @@ orders
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
   .option(`--rid <rid>`, `The return id (uuid). It must belong to the order in {id} — a return of another order is a 404, not a cross-order write.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, rid, body } = await promptForMissing(
+        const { id, rid, body, idempotencyKey } = await promptForMissing(
           _options,
           returnsReceiveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/returns/{rid}/receive`.replace(`{id}`, id).replace(`{rid}`, rid);
+        const _apiPath = "\/orders\/{id}\/returns\/{rid}\/receive".replace("{id}", encodeURIComponent(simpleValue(id, false, false))).replace("{rid}", encodeURIComponent(simpleValue(rid, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2629,6 +3014,7 @@ const returnsRejectSpecs: PromptSpec[] = [
   { key: "rid", option: "--rid <rid>", name: "rid", description: "The return id (uuid). It must belong to the order in {id} — a return of another order is a 404, not a cross-order write.", type: "string", required: true },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Free-text fallback for 'resolution' — a sentence about this one return, not a value out of the set.", type: "string", required: false },
   { key: "resolution", option: "--resolution <resolution>", name: "resolution", description: "Why the return was refused.", type: "string", required: false, enum: ["wear_and_tear","not_returnable"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`returns-reject`)
@@ -2637,16 +3023,22 @@ orders
   .option(`--rid <rid>`, `The return id (uuid). It must belong to the order in {id} — a return of another order is a 404, not a cross-order write.`)
   .option(`--reason <reason>`, `Free-text fallback for 'resolution' — a sentence about this one return, not a value out of the set.`)
   .option(`--resolution <resolution>`, `Why the return was refused.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, rid, reason, resolution } = await promptForMissing(
+        const { id, rid, reason, resolution, idempotencyKey } = await promptForMissing(
           _options,
           returnsRejectSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/returns/{rid}/reject`.replace(`{id}`, id).replace(`{rid}`, rid);
+        const _apiPath = "\/orders\/{id}\/returns\/{rid}\/reject".replace("{id}", encodeURIComponent(simpleValue(id, false, false))).replace("{rid}", encodeURIComponent(simpleValue(rid, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2656,19 +3048,25 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (resolution !== undefined) {
-          _payload[`resolution`] = resolution;
+          _payload["resolution"] = resolution;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2683,12 +3081,13 @@ const shipSpecs: PromptSpec[] = [
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this shipment, keyed by system name — a second ERP, a procurement platform, a portal. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by `external_id` and read this off the answer.", type: "object", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data for the caller — the warehouse system's own reference for this handover. Stored and returned untouched.", type: "object", required: false },
   { key: "number", option: "--number <number>", name: "number", description: "The DELIVERY NOTE number — drawn from the tenant's delivery range, unique per tenant, and a different series from the order number. A caller may supply its own when the number is issued by the warehouse system instead. Drawn from the 'delivery' range when omitted; supply one only when the number is issued elsewhere.", type: "string", required: false },
-  { key: "positions", option: "--positions [positions...]", name: "positions", description: "What this shipment carries. Omitted = every position with an open quantity, in full. GET /orders/{id}/shippable answers exactly the budget each one is guarded against.", type: "array", required: false },
+  { key: "positions", option: "--positions <positions>", name: "positions", description: "What this shipment carries. Omitted = every position with an open quantity, in full. GET /orders/{id}/shippable answers exactly the budget each one is guarded against.", type: "object", required: false },
   { key: "shippedAt", option: "--shipped-at <shipped-at>", name: "shipped_at", description: "When the goods actually left. Defaults to now, and a caller may backdate it — a shipment booked on Monday for a Friday handover says Friday.", type: "string", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this shipment was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a shipment no source owns.", type: "string", required: false },
   { key: "trackingCode", option: "--tracking-code <tracking-code>", name: "tracking_code", description: "The consignment number the carrier issued. Free text: every carrier formats it differently and this app stores whatever it is given.", type: "string", required: false },
   { key: "trackingUrl", option: "--tracking-url <tracking-url>", name: "tracking_url", description: "Where a human can follow the parcel. Supplied by the caller — this app does not build it, because only the caller knows the carrier's tracking address.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`ship`)
@@ -2700,22 +3099,28 @@ orders
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this shipment, keyed by system name — a second ERP, a procurement platform, a portal. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document, so look the row up by \`external_id\` and read this off the answer.`)
   .option(`--metadata <metadata>`, `Free-form data for the caller — the warehouse system's own reference for this handover. Stored and returned untouched.`)
   .option(`--number <number>`, `The DELIVERY NOTE number — drawn from the tenant's delivery range, unique per tenant, and a different series from the order number. A caller may supply its own when the number is issued by the warehouse system instead. Drawn from the 'delivery' range when omitted; supply one only when the number is issued elsewhere.`)
-  .option(`--positions [positions...]`, `What this shipment carries. Omitted = every position with an open quantity, in full. GET /orders/{id}/shippable answers exactly the budget each one is guarded against.`)
+  .option(`--positions <positions>`, `What this shipment carries. Omitted = every position with an open quantity, in full. GET /orders/{id}/shippable answers exactly the budget each one is guarded against.`)
   .option(`--shipped-at <shipped-at>`, `When the goods actually left. Defaults to now, and a caller may backdate it — a shipment booked on Monday for a Friday handover says Friday.`)
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model, so they survive a round trip instead of being lost on the first edit. Nothing here reads it, and no transition clears it.`)
   .option(`--source-synced-at <source-synced-at>`, `When this shipment was last confirmed against its source. What a delta run asks for changes since, and what tells an operator that a feed has gone quiet — an edit made here does not touch it, because it says when the SOURCE was last seen, not when the row changed. Null for a shipment no source owns.`)
   .option(`--tracking-code <tracking-code>`, `The consignment number the carrier issued. Free text: every carrier formats it differently and this app stores whatever it is given.`)
   .option(`--tracking-url <tracking-url>`, `Where a human can follow the parcel. Supplied by the caller — this app does not build it, because only the caller knows the carrier's tracking address.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, carrier, carrierCode, externalId, externalRefs, metadata, number, positions, shippedAt, sourceData, sourceSyncedAt, trackingCode, trackingUrl } = await promptForMissing(
+        const { id, carrier, carrierCode, externalId, externalRefs, metadata, number, positions, shippedAt, sourceData, sourceSyncedAt, trackingCode, trackingUrl, idempotencyKey } = await promptForMissing(
           _options,
           shipSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/ship`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/ship".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2725,49 +3130,55 @@ orders
           Object.assign(_payload, body as RequestParams);
         }
         if (carrier !== undefined) {
-          _payload[`carrier`] = carrier;
+          _payload["carrier"] = carrier;
         }
         if (carrierCode !== undefined) {
-          _payload[`carrier_code`] = carrierCode;
+          _payload["carrier_code"] = carrierCode;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          _payload["number"] = number;
         }
         if (positions !== undefined) {
-          _payload[`positions`] = positions;
+          _payload["positions"] = resolveBodyParam(positions);
         }
         if (shippedAt !== undefined) {
-          _payload[`shipped_at`] = shippedAt;
+          _payload["shipped_at"] = shippedAt;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (trackingCode !== undefined) {
-          _payload[`tracking_code`] = trackingCode;
+          _payload["tracking_code"] = trackingCode;
         }
         if (trackingUrl !== undefined) {
-          _payload[`tracking_url`] = trackingUrl;
+          _payload["tracking_url"] = trackingUrl;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2790,16 +3201,19 @@ orders
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/shippable`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/shippable".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2809,39 +3223,52 @@ registerPromptSpecs(orders.commands.at(-1)!, shippableSpecs, { method: "get" });
 const unholdSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.", type: "string", required: true, resource: { listPath: "/orders", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 orders
   .command(`unhold`)
   .description(`The whole of the release: the flag comes off, the reason is cleared, and an order.unheld event says the order may move again. Whatever the hold was blocking — shipping, and cancellation on tenants configured that way — is accepted from this call on. It restores nothing else and skips nothing: the order continues from exactly the status and quantities it had when it was held, and any shipping that was due meanwhile still has to be done by hand. An order that is not on hold answers 422 rather than pretending to release one, so this is safe to give to a worklist and not to a loop that calls it blindly.`)
   .option(`--id <id>`, `The order id (uuid). This segment reaches a uuid column: an order NUMBER is not accepted here — filter GET /orders by ?number= to resolve one.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           unholdSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/orders/{id}/unhold`.replace(`{id}`, id);
+        const _apiPath = "\/orders\/{id}\/unhold".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

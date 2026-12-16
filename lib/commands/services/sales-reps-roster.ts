@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const salesRepsRoster = new Command("sales-reps-roster")
+export const salesRepsRoster = commandGroup("sales-reps-roster")
   .description(
     commandDescriptions["salesRepsRoster"] ??
       `The field sales reps a merchant employs, as records this platform owns. The column that matters is \`code\`: a short identifier the ERP already holds (\`salespersonCode\` on a Business Central customer, \`Representative_Code_RAITS\` on the customer row), unique per tenant and FIXED once created, because every assignment and every impersonation entry stores it and neither has a reference this app could follow to rename. It is the deliberate difference from the IntelliShop package this replaces, where a rep is identified by their EMAIL — so an ERP import there loses the record the moment somebody changes the address and files the same person again as a stranger with no customers. Here the address is an ordinary nullable attribute two reps may share. A rep who leaves is DEACTIVATED and not deleted: the record and its assignments stay standing, because the history points at them. Nothing in this group is secret — no credential, no password and no session token is stored in this app at all — and \`platform_user_id\` is the login a rep signs in with, set by the invitation (see the sign-in group).`,
@@ -39,6 +43,8 @@ const repsListSpecs: PromptSpec[] = [
   { key: "teamCode", option: "--team-code <team-code>", name: "team_code", description: "Filter to rows whose `team_code` is exactly this value. The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope `team` reaches: the customers every member of the team carries. Without a team, `team` reaches only the person's own customers. A code naming no team is refused on a write (400 `unknown_team`).", type: "string", required: false },
   { key: "showsEmail", option: "--shows-email <shows-email>", name: "shows_email", description: "Filter to rows whose `shows_email` is exactly this value. Whether a buyer of a customer this rep carries is shown the rep's `email` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown.", type: "boolean", required: false },
   { key: "showsPhone", option: "--shows-phone <shows-phone>", name: "shows_phone", description: "Filter to rows whose `shows_phone` is exactly this value. Whether a buyer of a customer this rep carries is shown the rep's `phone` (GET /sales-reps/my/reps). False by default, for the same reason as `shows_email`.", type: "boolean", required: false },
+  { key: "photoPath", option: "--photo-path <photo-path>", name: "photo_path", description: "Filter to rows whose `photo_path` is exactly this value. The rep's photo, as a path on the merchant's own domain: `/cdn/…`, served there by the edge for every domain of the tenant. Resolve it against the domain the surface runs on and add the delivery's resize parameters (`?w=96&h=96&fit=cover`). It is never a storage address. Null without a photo, and every surface then shows the initials. The path changes with every new photo, so a cached old picture never stands in for a new one. Set and cleared ONLY by PUT and DELETE /sales-reps/my/photo (the rep) and /sales-reps/reps/{id}/photo (an administrator); an edit of the record that sends it is applied without it.", type: "string", required: false },
+  { key: "photoAssetId", option: "--photo-asset-id <photo-asset-id>", name: "photo_asset_id", description: "Filter to rows whose `photo_asset_id` is exactly this value. The stored file behind `photo_path`, as the platform's media storage knows it (`ast_…`). Removing or replacing the photo removes that file. Written only by the photo routes, like `photo_path`. An id and not an address: nothing fetches a photo by it.", type: "string", required: false },
   { key: "platformUserId", option: "--platform-user-id <platform-user-id>", name: "platform_user_id", description: "Find the rep behind a platform login — the reverse lookup every sign-in makes. One login is one rep, so this answers at most one.", type: "string", required: false },
   { key: "hasLogin", option: "--has-login <has-login>", name: "has_login", description: "Filter to rows whose `has_login` is exactly this value. Whether this rep has a login: true exactly when `platform_user_id` is set. Generated by the database from that column, so it cannot disagree with it, and never written. It is what the roster filters on to answer \"who can sign in\".", type: "boolean", required: false },
   { key: "customerCount", option: "--customer-count <customer-count>", name: "customer_count", description: "Filter to rows whose `customer_count` is exactly this value. How many customers this rep carries: the number of coverage rows naming their code. Derived and never written — every coverage write of this app recounts the reps it touched, and POST /sales-reps/reps/recount recounts the whole roster after coverage arrived by import. 0 for a rep with no coverage.", type: "integer", required: false },
@@ -81,6 +87,8 @@ salesRepsRoster
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--photo-path <photo-path>`, `Filter to rows whose \`photo_path\` is exactly this value. The rep's photo, as a path on the merchant's own domain: \`/cdn/…\`, served there by the edge for every domain of the tenant. Resolve it against the domain the surface runs on and add the delivery's resize parameters (\`?w=96&h=96&fit=cover\`). It is never a storage address. Null without a photo, and every surface then shows the initials. The path changes with every new photo, so a cached old picture never stands in for a new one. Set and cleared ONLY by PUT and DELETE /sales-reps/my/photo (the rep) and /sales-reps/reps/{id}/photo (an administrator); an edit of the record that sends it is applied without it.`)
+  .option(`--photo-asset-id <photo-asset-id>`, `Filter to rows whose \`photo_asset_id\` is exactly this value. The stored file behind \`photo_path\`, as the platform's media storage knows it (\`ast_…\`). Removing or replacing the photo removes that file. Written only by the photo routes, like \`photo_path\`. An id and not an address: nothing fetches a photo by it.`)
   .option(`--platform-user-id <platform-user-id>`, `Find the rep behind a platform login — the reverse lookup every sign-in makes. One login is one rep, so this answers at most one.`)
   .option(
     `--has-login [value]`,
@@ -106,92 +114,101 @@ salesRepsRoster
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, name, email, phone, territory, active, teamCode, showsEmail, showsPhone, platformUserId, hasLogin, customerCount, primaryCount, externalId, sourceSyncedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
+        const { id, code, name, email, phone, territory, active, teamCode, showsEmail, showsPhone, photoPath, photoAssetId, platformUserId, hasLogin, customerCount, primaryCount, externalId, sourceSyncedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
           _options,
           repsListSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sales-reps\/reps";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          appendQuery(_query, "email", email, "form", true, false);
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          appendQuery(_query, "phone", phone, "form", true, false);
         }
         if (territory !== undefined) {
-          _payload[`territory`] = territory;
+          appendQuery(_query, "territory", territory, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (teamCode !== undefined) {
-          _payload[`team_code`] = teamCode;
+          appendQuery(_query, "team_code", teamCode, "form", true, false);
         }
         if (showsEmail !== undefined) {
-          _payload[`shows_email`] = showsEmail;
+          appendQuery(_query, "shows_email", showsEmail, "form", true, false);
         }
         if (showsPhone !== undefined) {
-          _payload[`shows_phone`] = showsPhone;
+          appendQuery(_query, "shows_phone", showsPhone, "form", true, false);
+        }
+        if (photoPath !== undefined) {
+          appendQuery(_query, "photo_path", photoPath, "form", true, false);
+        }
+        if (photoAssetId !== undefined) {
+          appendQuery(_query, "photo_asset_id", photoAssetId, "form", true, false);
         }
         if (platformUserId !== undefined) {
-          _payload[`platform_user_id`] = platformUserId;
+          appendQuery(_query, "platform_user_id", platformUserId, "form", true, false);
         }
         if (hasLogin !== undefined) {
-          _payload[`has_login`] = hasLogin;
+          appendQuery(_query, "has_login", hasLogin, "form", true, false);
         }
         if (customerCount !== undefined) {
-          _payload[`customer_count`] = customerCount;
+          appendQuery(_query, "customer_count", customerCount, "form", true, false);
         }
         if (primaryCount !== undefined) {
-          _payload[`primary_count`] = primaryCount;
+          appendQuery(_query, "primary_count", primaryCount, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -215,6 +232,7 @@ const repsCreateSpecs: PromptSpec[] = [
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.", type: "string", required: false },
   { key: "teamCode", option: "--team-code <team-code>", name: "team_code", description: "The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope `team` reaches: the customers every member of the team carries. Without a team, `team` reaches only the person's own customers. A code naming no team is refused on a write (400 `unknown_team`).", type: "string", required: false },
   { key: "territory", option: "--territory <territory>", name: "territory", description: "The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsRoster
   .command(`reps-create`)
@@ -251,16 +269,22 @@ salesRepsRoster
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.`)
   .option(`--team-code <team-code>`, `The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope \`team\` reaches: the customers every member of the team carries. Without a team, \`team\` reaches only the person's own customers. A code naming no team is refused on a write (400 \`unknown_team\`).`)
   .option(`--territory <territory>`, `The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, active, email, externalId, externalRefs, metadata, phone, platformUserId, roles, showsEmail, showsPhone, sourceData, sourceSyncedAt, teamCode, territory } = await promptForMissing(
+        const { code, name, active, email, externalId, externalRefs, metadata, phone, platformUserId, roles, showsEmail, showsPhone, sourceData, sourceSyncedAt, teamCode, territory, idempotencyKey } = await promptForMissing(
           _options,
           repsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps`;
+        const _apiPath = "\/sales-reps\/reps";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -270,118 +294,156 @@ salesRepsRoster
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (platformUserId !== undefined) {
-          _payload[`platform_user_id`] = platformUserId;
+          _payload["platform_user_id"] = platformUserId;
         }
         if (roles !== undefined) {
-          _payload[`roles`] = roles;
+          _payload["roles"] = roles;
         }
         if (showsEmail !== undefined) {
-          _payload[`shows_email`] = showsEmail;
+          _payload["shows_email"] = showsEmail;
         }
         if (showsPhone !== undefined) {
-          _payload[`shows_phone`] = showsPhone;
+          _payload["shows_phone"] = showsPhone;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (teamCode !== undefined) {
-          _payload[`team_code`] = teamCode;
+          _payload["team_code"] = teamCode;
         }
         if (territory !== undefined) {
-          _payload[`territory`] = territory;
+          _payload["territory"] = territory;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(salesRepsRoster.commands.at(-1)!, repsCreateSpecs, { method: "post" });
+const repsRecountSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 salesRepsRoster
   .command(`reps-recount`)
   .description(`A rep is one field sales person, as a record this platform owns. They are identified by a \`code\` an ERP already holds — never by their email address, which is an ordinary nullable attribute here — and that code is fixed once created, because every assignment and every impersonation entry stores it. \`customer_count\` and \`primary_count\` on a rep follow every coverage write this app makes. Coverage that arrived another way — an import straight into the table — is not seen by those writes, so this call recounts every rep of the tenant from the coverage as it stands. Writing only the reps whose counts changed, it is free to repeat. It is also what fills the counts once after the columns arrive.`)
   .alias("sales-reps-reps-recount")
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          repsRecountSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps/recount`;
+        const _apiPath = "\/sales-reps\/reps\/recount";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(salesRepsRoster.commands.at(-1)!, repsRecountSpecs, { method: "post" });
 const repsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The rep to remove.", type: "string", required: true, resource: { listPath: "/sales-reps/reps", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsRoster
   .command(`reps-delete`)
   .description(`A rep is one field sales person, as a record this platform owns. They are identified by a \`code\` an ERP already holds — never by their email address, which is an ordinary nullable attribute here — and that code is fixed once created, because every assignment and every impersonation entry stores it. Almost always the wrong call, and the refusals say so. A rep who still carries customers is a 409 naming how many, and a rep who has ever acted for a buyer is a 409 too — the log references them by code and has no reference this app could cascade, so deleting them would leave the only record that a person acted for a buyer pointing at nobody. \`PUT\` with \`active: false\` is what "this person has left" means, and it keeps everything the history needs. What this route is for is a row created by mistake: a typo in a code, a duplicate an import filed before it was fixed. A rep with a login takes it along when no contact of the customers app uses it: the login is deleted, sessions and all, and the answer carries \`login\`. A login a shop buyer shares is left as it is. When that cannot be settled — the customers app unreachable, the identity service refusing the delete — nothing is removed and the answer is a 502, so the call can simply be repeated.`)
   .alias("sales-reps-reps-delete")
   .option(`--id <id>`, `The rep to remove.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           repsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`sales-reps-roster reps-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/reps\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -405,16 +467,19 @@ salesRepsRoster
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/reps\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -439,6 +504,7 @@ const repsUpdateSpecs: PromptSpec[] = [
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.", type: "string", required: false },
   { key: "teamCode", option: "--team-code <team-code>", name: "team_code", description: "The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope `team` reaches: the customers every member of the team carries. Without a team, `team` reaches only the person's own customers. A code naming no team is refused on a write (400 `unknown_team`).", type: "string", required: false },
   { key: "territory", option: "--territory <territory>", name: "territory", description: "The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsRoster
   .command(`reps-update`)
@@ -476,16 +542,22 @@ salesRepsRoster
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.`)
   .option(`--team-code <team-code>`, `The team this sales user belongs to, by its code (GET /sales-reps/teams), or null for none — a person belongs to at most one. It decides what the scope \`team\` reaches: the customers every member of the team carries. Without a team, \`team\` reaches only the person's own customers. A code naming no team is refused on a write (400 \`unknown_team\`).`)
   .option(`--territory <territory>`, `The patch this rep covers, as ONE piece of text and not a tree. A hierarchy of territories is deliberately out of scope: the rows that decide what a rep actually sees are the assignments, and a territory here is a label an operator groups a list by. Nothing in this app branches on it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, email, externalId, externalRefs, metadata, name, phone, platformUserId, roles, showsEmail, showsPhone, sourceData, sourceSyncedAt, teamCode, territory } = await promptForMissing(
+        const { id, active, code, email, externalId, externalRefs, metadata, name, phone, platformUserId, roles, showsEmail, showsPhone, sourceData, sourceSyncedAt, teamCode, territory, idempotencyKey } = await promptForMissing(
           _options,
           repsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/reps/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/reps\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -495,61 +567,67 @@ salesRepsRoster
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (platformUserId !== undefined) {
-          _payload[`platform_user_id`] = platformUserId;
+          _payload["platform_user_id"] = platformUserId;
         }
         if (roles !== undefined) {
-          _payload[`roles`] = roles;
+          _payload["roles"] = roles;
         }
         if (showsEmail !== undefined) {
-          _payload[`shows_email`] = showsEmail;
+          _payload["shows_email"] = showsEmail;
         }
         if (showsPhone !== undefined) {
-          _payload[`shows_phone`] = showsPhone;
+          _payload["shows_phone"] = showsPhone;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (teamCode !== undefined) {
-          _payload[`team_code`] = teamCode;
+          _payload["team_code"] = teamCode;
         }
         if (territory !== undefined) {
-          _payload[`territory`] = territory;
+          _payload["territory"] = territory;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

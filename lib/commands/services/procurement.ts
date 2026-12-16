@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const procurement = new Command("procurement")
+export const procurement = commandGroup("procurement")
   .description(
     commandDescriptions["procurement"] ??
       `Commerce Studio E-Procurement App — the approval-workflow half of B2B e-procurement (ADR-0097). Owns approval rules (global or cost-centre-scoped), purchase requests (order-shaped, with their own pending→approved→ordered lifecycle) and pending approvals. Cart → Purchase Request → Order, with the Order created only at final approval; spend with no applicable rule goes Cart → Order directly. Authoritative checkout-submit entry for approval-enabled tenants. Calls the cost-centers app for budget-aware condition evaluation and budget movement, and the orders app to create the placed Order. Ports the approval-workflow parts of IntelliShop V8 module-booking-accounts.`,
@@ -55,32 +59,35 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/approval-rules`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/approval-rules";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -101,6 +108,7 @@ const approvalRulesCreateSpecs: PromptSpec[] = [
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", type: "object", required: false },
   { key: "sequence", option: "--sequence <sequence>", name: "sequence", type: "integer", required: false },
   { key: "showCondition", option: "--show-condition <show-condition>", name: "show_condition", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`approval-rules-create`)
@@ -128,16 +136,22 @@ procurement
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { condition, effect, name, active, approverContactId, approverRole, approverType, conditionParameters, costCenterId, effectParameters, metadata, sequence, showCondition } = await promptForMissing(
+        const { condition, effect, name, active, approverContactId, approverRole, approverType, conditionParameters, costCenterId, effectParameters, metadata, sequence, showCondition, idempotencyKey } = await promptForMissing(
           _options,
           approvalRulesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/approval-rules`;
+        const _apiPath = "\/procurement\/approval-rules";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -147,52 +161,58 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (approverContactId !== undefined) {
-          _payload[`approver_contact_id`] = approverContactId;
+          _payload["approver_contact_id"] = approverContactId;
         }
         if (approverRole !== undefined) {
-          _payload[`approver_role`] = approverRole;
+          _payload["approver_role"] = approverRole;
         }
         if (approverType !== undefined) {
-          _payload[`approver_type`] = approverType;
+          _payload["approver_type"] = approverType;
         }
         if (condition !== undefined) {
-          _payload[`condition`] = condition;
+          _payload["condition"] = condition;
         }
         if (conditionParameters !== undefined) {
-          _payload[`condition_parameters`] = resolveBodyParam(conditionParameters);
+          _payload["condition_parameters"] = resolveBodyParam(conditionParameters);
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (effect !== undefined) {
-          _payload[`effect`] = effect;
+          _payload["effect"] = effect;
         }
         if (effectParameters !== undefined) {
-          _payload[`effect_parameters`] = resolveBodyParam(effectParameters);
+          _payload["effect_parameters"] = resolveBodyParam(effectParameters);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (sequence !== undefined) {
-          _payload[`sequence`] = sequence;
+          _payload["sequence"] = sequence;
         }
         if (showCondition !== undefined) {
-          _payload[`show_condition`] = showCondition;
+          _payload["show_condition"] = showCondition;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -201,31 +221,43 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, approvalRulesCreateSpecs, { method: "post" });
 const approvalRulesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/approval-rules", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`approval-rules-delete`)
   .description(`Delete a approval rule`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           approvalRulesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`procurement approval-rules-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/approval-rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/approval-rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -248,16 +280,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/approval-rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/approval-rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -279,6 +314,7 @@ const approvalRulesUpdateSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", type: "string", required: false },
   { key: "sequence", option: "--sequence <sequence>", name: "sequence", type: "integer", required: false },
   { key: "showCondition", option: "--show-condition <show-condition>", name: "show_condition", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`approval-rules-update`)
@@ -307,16 +343,22 @@ procurement
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, approverContactId, approverRole, approverType, condition, conditionParameters, costCenterId, effect, effectParameters, metadata, name, sequence, showCondition } = await promptForMissing(
+        const { id, active, approverContactId, approverRole, approverType, condition, conditionParameters, costCenterId, effect, effectParameters, metadata, name, sequence, showCondition, idempotencyKey } = await promptForMissing(
           _options,
           approvalRulesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/approval-rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/approval-rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -326,52 +368,58 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (approverContactId !== undefined) {
-          _payload[`approver_contact_id`] = approverContactId;
+          _payload["approver_contact_id"] = approverContactId;
         }
         if (approverRole !== undefined) {
-          _payload[`approver_role`] = approverRole;
+          _payload["approver_role"] = approverRole;
         }
         if (approverType !== undefined) {
-          _payload[`approver_type`] = approverType;
+          _payload["approver_type"] = approverType;
         }
         if (condition !== undefined) {
-          _payload[`condition`] = condition;
+          _payload["condition"] = condition;
         }
         if (conditionParameters !== undefined) {
-          _payload[`condition_parameters`] = resolveBodyParam(conditionParameters);
+          _payload["condition_parameters"] = resolveBodyParam(conditionParameters);
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (effect !== undefined) {
-          _payload[`effect`] = effect;
+          _payload["effect"] = effect;
         }
         if (effectParameters !== undefined) {
-          _payload[`effect_parameters`] = resolveBodyParam(effectParameters);
+          _payload["effect_parameters"] = resolveBodyParam(effectParameters);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (sequence !== undefined) {
-          _payload[`sequence`] = sequence;
+          _payload["sequence"] = sequence;
         }
         if (showCondition !== undefined) {
-          _payload[`show_condition`] = showCondition;
+          _payload["show_condition"] = showCondition;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -405,32 +453,35 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/budget-releases`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/budget-releases";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -453,16 +504,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/budget-releases/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/budget-releases\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -471,30 +525,42 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, budgetReleasesGetSpecs, { method: "get" });
 const budgetReleasesRetrySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/budget-releases", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`budget-releases-retry`)
   .description(`Retry giving back a cancelled order's budget — from pending or refused (409 otherwise)`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           budgetReleasesRetrySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/budget-releases/{id}/retry`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/budget-releases\/{id}\/retry".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -504,22 +570,29 @@ registerPromptSpecs(procurement.commands.at(-1)!, budgetReleasesRetrySpecs, { me
 const budgetReleasesSettleSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/budget-releases", hasLimit: true } },
   { key: "note", option: "--note <note>", name: "note", description: "Required free-text reason, kept on the record.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`budget-releases-settle`)
   .description(`Settle a refused budget release by hand, with a note — the budget then stays booked for that order (administrator; 409 unless refused)`)
   .option(`--id <id>`, ``)
   .option(`--note <note>`, `Required free-text reason, kept on the record.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, note } = await promptForMissing(
+        const { id, note, idempotencyKey } = await promptForMissing(
           _options,
           budgetReleasesSettleSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/budget-releases/{id}/settle`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/budget-releases\/{id}\/settle".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -529,16 +602,22 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -572,32 +651,35 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/direct-orders`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/direct-orders";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -620,16 +702,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/direct-orders/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/direct-orders\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -638,30 +723,42 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, directOrdersGetSpecs, { method: "get" });
 const directOrdersCommitSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/direct-orders", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`direct-orders-commit`)
   .description(`Retry a direct order's budget commit from the movement recorded at submit — from commit_pending or commit_refused (409 otherwise)`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           directOrdersCommitSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/direct-orders/{id}/commit`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/direct-orders\/{id}\/commit".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -671,22 +768,29 @@ registerPromptSpecs(procurement.commands.at(-1)!, directOrdersCommitSpecs, { met
 const directOrdersSettleSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/direct-orders", hasLimit: true } },
   { key: "note", option: "--note <note>", name: "note", description: "Required free-text reason, kept on the record.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`direct-orders-settle`)
   .description(`Settle a refused budget commit by hand, with a note — the budget is then never booked for that order (administrator; 409 unless commit_refused)`)
   .option(`--id <id>`, ``)
   .option(`--note <note>`, `Required free-text reason, kept on the record.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, note } = await promptForMissing(
+        const { id, note, idempotencyKey } = await promptForMissing(
           _options,
           directOrdersSettleSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/direct-orders/{id}/settle`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/direct-orders\/{id}\/settle".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -696,16 +800,22 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -734,28 +844,31 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/open-request-items`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/open-request-items";
+        const _query: QueryPair[] = [];
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -789,32 +902,35 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/pending-approvals`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/pending-approvals";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -837,16 +953,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/pending-approvals/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/pending-approvals\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -856,22 +975,29 @@ registerPromptSpecs(procurement.commands.at(-1)!, pendingApprovalsGetSpecs, { me
 const pendingApprovalsApproveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/pending-approvals", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Free-text note (decline/cancel reason, approval remark).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`pending-approvals-approve`)
   .description(`Approve one pending approval layer; unlocks the next, or approves the PR when all chains clear`)
   .option(`--id <id>`, ``)
   .option(`--reason <reason>`, `Free-text note (decline/cancel reason, approval remark).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           pendingApprovalsApproveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/pending-approvals/{id}/approve`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/pending-approvals\/{id}\/approve".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -881,16 +1007,22 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -900,22 +1032,29 @@ registerPromptSpecs(procurement.commands.at(-1)!, pendingApprovalsApproveSpecs, 
 const pendingApprovalsDeclineSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/pending-approvals", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Free-text note (decline/cancel reason, approval remark).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`pending-approvals-decline`)
   .description(`Decline one pending approval — terminates the whole purchase request and withdraws its budget`)
   .option(`--id <id>`, ``)
   .option(`--reason <reason>`, `Free-text note (decline/cancel reason, approval remark).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           pendingApprovalsDeclineSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/pending-approvals/{id}/decline`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/pending-approvals\/{id}\/decline".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -925,16 +1064,22 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -968,32 +1113,35 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-request-events`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/purchase-request-events";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1016,16 +1164,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-request-events/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-request-events\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1061,35 +1212,38 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-request-items`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/purchase-request-items";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1119,18 +1273,19 @@ const purchaseRequestItemsCreateSpecs: PromptSpec[] = [
   { key: "unit", option: "--unit <unit>", name: "unit", type: "string", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", type: "number", required: false },
   { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-request-items-create`)
   .description(`Create a purchase request item`)
   .option(`--name <name>`, ``)
   .option(`--purchase-request-id <purchase-request-id>`, ``)
-  .option(`--quantity <quantity>`, ``, parseInteger)
+  .option(`--quantity <quantity>`, ``, parseNumber)
   .option(`--configuration <configuration>`, ``)
   .option(`--cost-center <cost-center>`, ``)
   .option(`--external-id <external-id>`, `The key this purchase request line has in the system that OWNS or mirrors it — rarely this app's own number. Unique per tenant where it is set (a second purchase request line with the same key is a 409), so a repeated import finds the row it wrote instead of opening another; \`?external_id=\` on the list is how it finds it. Not \`external_ref\`, which is the readable document number. Writable in every state of the request: it describes the purchase request line, not the spend.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this purchase request line, keyed by system name. \`external_id\` names the leading system; this is the rest, and the next one costs no column. Answered on read and carrying no query parameter: the store compares such a field as a WHOLE document, so a filter over part of one is refused. Look the row up by \`external_id\` and read this off the answer.`)
-  .option(`--line-total <line-total>`, ``, parseInteger)
+  .option(`--line-total <line-total>`, ``, parseNumber)
   .option(`--metadata <metadata>`, ``)
   .option(`--position <position>`, ``, parseInteger)
   .option(`--position-text <position-text>`, ``)
@@ -1139,22 +1294,28 @@ procurement
   .option(`--sku <sku>`, ``)
   .option(`--source-data <source-data>`, `What the source said about this purchase request line, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
   .option(`--source-synced-at <source-synced-at>`, `When this purchase request line was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.`)
-  .option(`--tax-amount <tax-amount>`, ``, parseInteger)
-  .option(`--tax-rate <tax-rate>`, ``, parseInteger)
+  .option(`--tax-amount <tax-amount>`, ``, parseNumber)
+  .option(`--tax-rate <tax-rate>`, ``, parseNumber)
   .option(`--type <type>`, ``)
   .option(`--unit <unit>`, ``)
-  .option(`--unit-price <unit-price>`, ``, parseInteger)
+  .option(`--unit-price <unit-price>`, ``, parseNumber)
   .option(`--user-data <user-data>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, purchaseRequestId, quantity, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, position, positionText, product, productId, sku, sourceData, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, userData } = await promptForMissing(
+        const { name, purchaseRequestId, quantity, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, position, positionText, product, productId, sku, sourceData, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, userData, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestItemsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-request-items`;
+        const _apiPath = "\/procurement\/purchase-request-items";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1164,79 +1325,85 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (configuration !== undefined) {
-          _payload[`configuration`] = resolveBodyParam(configuration);
+          _payload["configuration"] = resolveBodyParam(configuration);
         }
         if (costCenter !== undefined) {
-          _payload[`cost_center`] = costCenter;
+          _payload["cost_center"] = costCenter;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (lineTotal !== undefined) {
-          _payload[`line_total`] = lineTotal;
+          _payload["line_total"] = lineTotal;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (positionText !== undefined) {
-          _payload[`position_text`] = positionText;
+          _payload["position_text"] = positionText;
         }
         if (product !== undefined) {
-          _payload[`product`] = resolveBodyParam(product);
+          _payload["product"] = resolveBodyParam(product);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+          _payload["purchase_request_id"] = purchaseRequestId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (taxAmount !== undefined) {
-          _payload[`tax_amount`] = taxAmount;
+          _payload["tax_amount"] = taxAmount;
         }
         if (taxRate !== undefined) {
-          _payload[`tax_rate`] = taxRate;
+          _payload["tax_rate"] = taxRate;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         if (userData !== undefined) {
-          _payload[`user_data`] = resolveBodyParam(userData);
+          _payload["user_data"] = resolveBodyParam(userData);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1245,31 +1412,43 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestItemsCreateSpecs, { method: "post" });
 const purchaseRequestItemsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/purchase-request-items", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-request-items-delete`)
   .description(`Delete a purchase request item`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestItemsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`procurement purchase-request-items-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-request-items/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-request-items\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1292,16 +1471,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-request-items/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-request-items\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1332,6 +1514,7 @@ const purchaseRequestItemsUpdateSpecs: PromptSpec[] = [
   { key: "unit", option: "--unit <unit>", name: "unit", type: "string", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", type: "number", required: false },
   { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-request-items-update`)
@@ -1341,7 +1524,7 @@ procurement
   .option(`--cost-center <cost-center>`, ``)
   .option(`--external-id <external-id>`, `The key this purchase request line has in the system that OWNS or mirrors it — rarely this app's own number. Unique per tenant where it is set (a second purchase request line with the same key is a 409), so a repeated import finds the row it wrote instead of opening another; \`?external_id=\` on the list is how it finds it. Not \`external_ref\`, which is the readable document number. Writable in every state of the request: it describes the purchase request line, not the spend.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this purchase request line, keyed by system name. \`external_id\` names the leading system; this is the rest, and the next one costs no column. Answered on read and carrying no query parameter: the store compares such a field as a WHOLE document, so a filter over part of one is refused. Look the row up by \`external_id\` and read this off the answer.`)
-  .option(`--line-total <line-total>`, ``, parseInteger)
+  .option(`--line-total <line-total>`, ``, parseNumber)
   .option(`--metadata <metadata>`, ``)
   .option(`--name <name>`, ``)
   .option(`--position <position>`, ``, parseInteger)
@@ -1349,26 +1532,32 @@ procurement
   .option(`--product <product>`, ``)
   .option(`--product-id <product-id>`, ``)
   .option(`--purchase-request-id <purchase-request-id>`, ``)
-  .option(`--quantity <quantity>`, ``, parseInteger)
+  .option(`--quantity <quantity>`, ``, parseNumber)
   .option(`--sku <sku>`, ``)
   .option(`--source-data <source-data>`, `What the source said about this purchase request line, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
   .option(`--source-synced-at <source-synced-at>`, `When this purchase request line was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.`)
-  .option(`--tax-amount <tax-amount>`, ``, parseInteger)
-  .option(`--tax-rate <tax-rate>`, ``, parseInteger)
+  .option(`--tax-amount <tax-amount>`, ``, parseNumber)
+  .option(`--tax-rate <tax-rate>`, ``, parseNumber)
   .option(`--type <type>`, ``)
   .option(`--unit <unit>`, ``)
-  .option(`--unit-price <unit-price>`, ``, parseInteger)
+  .option(`--unit-price <unit-price>`, ``, parseNumber)
   .option(`--user-data <user-data>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, name, position, positionText, product, productId, purchaseRequestId, quantity, sku, sourceData, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, userData } = await promptForMissing(
+        const { id, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, name, position, positionText, product, productId, purchaseRequestId, quantity, sku, sourceData, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, userData, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestItemsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-request-items/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-request-items\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1378,79 +1567,85 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (configuration !== undefined) {
-          _payload[`configuration`] = resolveBodyParam(configuration);
+          _payload["configuration"] = resolveBodyParam(configuration);
         }
         if (costCenter !== undefined) {
-          _payload[`cost_center`] = costCenter;
+          _payload["cost_center"] = costCenter;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (lineTotal !== undefined) {
-          _payload[`line_total`] = lineTotal;
+          _payload["line_total"] = lineTotal;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (positionText !== undefined) {
-          _payload[`position_text`] = positionText;
+          _payload["position_text"] = positionText;
         }
         if (product !== undefined) {
-          _payload[`product`] = resolveBodyParam(product);
+          _payload["product"] = resolveBodyParam(product);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+          _payload["purchase_request_id"] = purchaseRequestId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (taxAmount !== undefined) {
-          _payload[`tax_amount`] = taxAmount;
+          _payload["tax_amount"] = taxAmount;
         }
         if (taxRate !== undefined) {
-          _payload[`tax_rate`] = taxRate;
+          _payload["tax_rate"] = taxRate;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         if (userData !== undefined) {
-          _payload[`user_data`] = resolveBodyParam(userData);
+          _payload["user_data"] = resolveBodyParam(userData);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1486,35 +1681,38 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/procurement\/purchase-requests";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1522,14 +1720,15 @@ procurement
   );
 registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsListSpecs, { method: "get" });
 const purchaseRequestsImportSpecs: PromptSpec[] = [
-  { key: "rows", option: "--rows [rows...]", name: "rows", description: "The rows, answered in this order. A row is an object of purchase-request columns as a file carries them: an empty cell keeps the stored value, a jsonb column is its JSON text, a boolean is true or false. A column the request has not got fails the row (unknown_field); `updated_at` is ignored.", type: "array", required: true },
+  { key: "rows", option: "--rows <rows>", name: "rows", description: "The rows, answered in this order. A row is an object of purchase-request columns as a file carries them: an empty cell keeps the stored value, a jsonb column is its JSON text, a boolean is true or false. A column the request has not got fails the row (unknown_field); `updated_at` is ignored.", type: "object", required: true },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True: answer what would happen, write nothing.", type: "boolean", required: false, default: "false" },
   { key: "unmatched", option: "--unmatched <unmatched>", name: "unmatched", description: "What a row whose key names no request does. reject: it fails with request_not_found. history: it is taken over as a request that ended in another system — status ordered, declined or cancelled, its number required — written with its own number, stamps and totals and marked imported_at. A request from history reserves no budget, opens no approval, places no order, announces nothing, and the reconciliation sweep passes it by.", type: "string", required: false, default: "reject", enum: ["reject","history"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-requests-import`)
   .description(`What the Cockpit's CSV import of purchase requests calls (RAD-433). Each row finds a request by the first of \`id\`, \`number\`, \`external_id\` it carries and is held to every rule of the correction address: the state columns and their stamps, what the request was submitted for, the settled spend of a decided request and the addresses of an ordered one are refused with that address's codes. A row whose key names no request fails with \`request_not_found\` (a purchase request is created by submitting a cart, where its rules, approvals and budget are decided), unless the run sends \`unmatched: "history"\`: then it is taken over as a request that ended in another system — ordered, declined or cancelled, with its own number, stamps and totals, marked \`imported_at\` — and nothing a submission or a decision does follows (no budget, no approval, no order, no announcement). A row that says what is stored is \`unchanged\`. One row per request per batch (\`duplicate_in_batch\`). 1 to 100 rows per call (400 \`batch_too_large\` / \`invalid_batch\`); rows the call has no time left for are answered \`not_processed\`.`)
-  .option(`--rows [rows...]`, `The rows, answered in this order. A row is an object of purchase-request columns as a file carries them: an empty cell keeps the stored value, a jsonb column is its JSON text, a boolean is true or false. A column the request has not got fails the row (unknown_field); \`updated_at\` is ignored.`)
+  .option(`--rows <rows>`, `The rows, answered in this order. A row is an object of purchase-request columns as a file carries them: an empty cell keeps the stored value, a jsonb column is its JSON text, a boolean is true or false. A column the request has not got fails the row (unknown_field); \`updated_at\` is ignored.`)
   .option(
     `--dry-run [value]`,
     `True: answer what would happen, write nothing.`,
@@ -1537,16 +1736,22 @@ procurement
       value === undefined ? true : parseBool(value),
   )
   .option(`--unmatched <unmatched>`, `What a row whose key names no request does. reject: it fails with request_not_found. history: it is taken over as a request that ended in another system — status ordered, declined or cancelled, its number required — written with its own number, stamps and totals and marked imported_at. A request from history reserves no budget, opens no approval, places no order, announces nothing, and the reconciliation sweep passes it by.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { rows, dryRun, unmatched } = await promptForMissing(
+        const { rows, dryRun, unmatched, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestsImportSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests/import`;
+        const _apiPath = "\/procurement\/purchase-requests\/import";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1556,22 +1761,28 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          _payload["rows"] = resolveBodyParam(rows);
         }
         if (unmatched !== undefined) {
-          _payload[`unmatched`] = unmatched;
+          _payload["unmatched"] = unmatched;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1580,31 +1791,43 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsImportSpecs, { method: "post" });
 const purchaseRequestsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/purchase-requests", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-requests-delete`)
   .description(`Removes a request that holds no lines and no approvals — one nothing was submitted, reserved or signed for (RAD-427). A request with lines or approvals is refused with 409 \`request_has_lines\` / \`request_has_approvals\`, \`details: { lines, approvals }\`: cancel it instead. Answers \`{ deleted: true, id }\`.`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`procurement purchase-requests-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-requests\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1627,16 +1850,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-requests\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1674,6 +1900,7 @@ const purchaseRequestsUpdateSpecs: PromptSpec[] = [
   { key: "subtotal", option: "--subtotal <subtotal>", name: "subtotal", type: "number", required: false },
   { key: "taxTotal", option: "--tax-total <tax-total>", name: "tax_total", type: "number", required: false },
   { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-requests-update`)
@@ -1697,7 +1924,7 @@ procurement
   .option(`--external-id <external-id>`, `The key this purchase request has in the system that OWNS or mirrors it — rarely this app's own number. Unique per tenant where it is set (a second purchase request with the same key is a 409), so a repeated import finds the row it wrote instead of opening another; \`?external_id=\` on the list is how it finds it. Not \`external_ref\`, which is the readable document number. Writable in every state of the request: it describes the purchase request, not the spend.`)
   .option(`--external-ref <external-ref>`, ``)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this purchase request, keyed by system name. \`external_id\` names the leading system; this is the rest, and the next one costs no column. Answered on read and carrying no query parameter: the store compares such a field as a WHOLE document, so a filter over part of one is refused. Look the row up by \`external_id\` and read this off the answer.`)
-  .option(`--grand-total <grand-total>`, ``, parseInteger)
+  .option(`--grand-total <grand-total>`, ``, parseNumber)
   .option(`--imported-at <imported-at>`, ``)
   .option(`--item-count <item-count>`, ``, parseInteger)
   .option(`--metadata <metadata>`, ``)
@@ -1707,22 +1934,28 @@ procurement
   .option(`--sender-country <sender-country>`, `The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the frozen address lines print in capitals: a destination's capitalised fields when the request goes abroad, none at home. Omit it and the sender country the request was submitted for counts (for a request stored without one, the market's). Used to print, not stored. Anything that is not a country's code is a 400.`)
   .option(`--shipping <shipping>`, ``)
   .option(`--shipping-address <shipping-address>`, `An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an \`id\` becomes \`source_address_id\`; an invalid address is refused (400) naming the field. From submission on it carries \`formatted\` (the lines as printed) and \`source_address_id\`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).`)
-  .option(`--shipping-total <shipping-total>`, ``, parseInteger)
+  .option(`--shipping-total <shipping-total>`, ``, parseNumber)
   .option(`--source-data <source-data>`, `What the source said about this purchase request, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
   .option(`--source-synced-at <source-synced-at>`, `When this purchase request was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.`)
-  .option(`--subtotal <subtotal>`, ``, parseInteger)
-  .option(`--tax-total <tax-total>`, ``, parseInteger)
+  .option(`--subtotal <subtotal>`, ``, parseNumber)
+  .option(`--tax-total <tax-total>`, ``, parseNumber)
   .option(`--user-data <user-data>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, billingAddress, budgetBasis, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discountIncludesZeroRated, discounts, externalId, externalRef, externalRefs, grandTotal, importedAt, itemCount, metadata, number, organizationId, payment, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, subtotal, taxTotal, userData } = await promptForMissing(
+        const { id, billingAddress, budgetBasis, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discountIncludesZeroRated, discounts, externalId, externalRef, externalRefs, grandTotal, importedAt, itemCount, metadata, number, organizationId, payment, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, subtotal, taxTotal, userData, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-requests\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1732,100 +1965,106 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (billingAddress !== undefined) {
-          _payload[`billing_address`] = resolveBodyParam(billingAddress);
+          _payload["billing_address"] = resolveBodyParam(billingAddress);
         }
         if (budgetBasis !== undefined) {
-          _payload[`budget_basis`] = budgetBasis;
+          _payload["budget_basis"] = budgetBasis;
         }
         if (buyer !== undefined) {
-          _payload[`buyer`] = resolveBodyParam(buyer);
+          _payload["buyer"] = resolveBodyParam(buyer);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (customerOrderNumber !== undefined) {
-          _payload[`customer_order_number`] = customerOrderNumber;
+          _payload["customer_order_number"] = customerOrderNumber;
         }
         if (discountIncludesZeroRated !== undefined) {
-          _payload[`discount_includes_zero_rated`] = discountIncludesZeroRated;
+          _payload["discount_includes_zero_rated"] = discountIncludesZeroRated;
         }
         if (discounts !== undefined) {
-          _payload[`discounts`] = resolveBodyParam(discounts);
+          _payload["discounts"] = resolveBodyParam(discounts);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (grandTotal !== undefined) {
-          _payload[`grand_total`] = grandTotal;
+          _payload["grand_total"] = grandTotal;
         }
         if (importedAt !== undefined) {
-          _payload[`imported_at`] = importedAt;
+          _payload["imported_at"] = importedAt;
         }
         if (itemCount !== undefined) {
-          _payload[`item_count`] = itemCount;
+          _payload["item_count"] = itemCount;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          _payload["number"] = number;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (payment !== undefined) {
-          _payload[`payment`] = resolveBodyParam(payment);
+          _payload["payment"] = resolveBodyParam(payment);
         }
         if (senderCountry !== undefined) {
-          _payload[`sender_country`] = senderCountry;
+          _payload["sender_country"] = senderCountry;
         }
         if (shipping !== undefined) {
-          _payload[`shipping`] = resolveBodyParam(shipping);
+          _payload["shipping"] = resolveBodyParam(shipping);
         }
         if (shippingAddress !== undefined) {
-          _payload[`shipping_address`] = resolveBodyParam(shippingAddress);
+          _payload["shipping_address"] = resolveBodyParam(shippingAddress);
         }
         if (shippingTotal !== undefined) {
-          _payload[`shipping_total`] = shippingTotal;
+          _payload["shipping_total"] = shippingTotal;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (subtotal !== undefined) {
-          _payload[`subtotal`] = subtotal;
+          _payload["subtotal"] = subtotal;
         }
         if (taxTotal !== undefined) {
-          _payload[`tax_total`] = taxTotal;
+          _payload["tax_total"] = taxTotal;
         }
         if (userData !== undefined) {
-          _payload[`user_data`] = resolveBodyParam(userData);
+          _payload["user_data"] = resolveBodyParam(userData);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1835,22 +2074,29 @@ registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsUpdateSpecs, {
 const purchaseRequestsApproveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/purchase-requests", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Free-text note (decline/cancel reason, approval remark).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-requests-approve`)
   .description(`Super-approve — clear all outstanding approval layers at once and drive the PR to ordered`)
   .option(`--id <id>`, ``)
   .option(`--reason <reason>`, `Free-text note (decline/cancel reason, approval remark).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestsApproveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests/{id}/approve`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-requests\/{id}\/approve".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1860,16 +2106,22 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1879,22 +2131,29 @@ registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsApproveSpecs, 
 const purchaseRequestsCancelSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/purchase-requests", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Free-text note (decline/cancel reason, approval remark).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-requests-cancel`)
   .description(`Cancel a pending purchase request (admin) and withdraw its budget`)
   .option(`--id <id>`, ``)
   .option(`--reason <reason>`, `Free-text note (decline/cancel reason, approval remark).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestsCancelSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests/{id}/cancel`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-requests\/{id}\/cancel".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1904,16 +2163,22 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1922,30 +2187,42 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsCancelSpecs, { method: "post" });
 const purchaseRequestsOrderSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/procurement/purchase-requests", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`purchase-requests-order`)
   .description(`Retry-safe approved→ordered: idempotently place the Order and confirm the budget`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           purchaseRequestsOrderSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/purchase-requests/{id}/order`.replace(`{id}`, id);
+        const _apiPath = "\/procurement\/purchase-requests\/{id}\/order".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1954,21 +2231,28 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, purchaseRequestsOrderSpecs, { method: "post" });
 const reconcileSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Records examined per status (default 50, max 200).", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`reconcile`)
   .description(`Reconciliation sweep — complete stuck approved→ordered promotions, release orphaned budget reservations, record any outcome whose write failed, finish direct orders whose budget commit is owed, and retry budget releases of cancelled orders`)
   .option(`--limit <limit>`, `Records examined per status (default 50, max 200).`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit } = await promptForMissing(
+        const { limit, idempotencyKey } = await promptForMissing(
           _options,
           reconcileSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/reconcile`;
+        const _apiPath = "\/procurement\/reconcile";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1978,16 +2262,22 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1996,7 +2286,7 @@ procurement
 registerPromptSpecs(procurement.commands.at(-1)!, reconcileSpecs, { method: "post" });
 const submitSpecs: PromptSpec[] = [
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", description: "Idempotency key — a re-submit for the same cart returns the existing PR/Order; a cart whose request was declined or cancelled is refused (409).", type: "string", required: true },
-  { key: "items", option: "--items [items...]", name: "items", type: "array", required: true },
+  { key: "items", option: "--items <items>", name: "items", type: "object", required: true },
   { key: "billingAddress", option: "--billing-address <billing-address>", name: "billing_address", description: "An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an `id` becomes `source_address_id`; an invalid address is refused (400) naming the field. From submission on it carries `formatted` (the lines as printed) and `source_address_id`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).", type: "object", required: false },
   { key: "buyer", option: "--buyer <buyer>", name: "buyer", type: "object", required: false },
   { key: "channelId", option: "--channel-id <channel-id>", name: "channel_id", type: "string", required: false },
@@ -2011,12 +2301,13 @@ const submitSpecs: PromptSpec[] = [
   { key: "shipping", option: "--shipping <shipping>", name: "shipping", type: "object", required: false },
   { key: "shippingAddress", option: "--shipping-address <shipping-address>", name: "shipping_address", description: "An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an `id` becomes `source_address_id`; an invalid address is refused (400) naming the field. From submission on it carries `formatted` (the lines as printed) and `source_address_id`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).", type: "object", required: false },
   { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`submit`)
   .description(`Authoritative checkout submit — evaluate approval rules and create a direct Order, a Purchase Request, or block (409)`)
   .option(`--cart-id <cart-id>`, `Idempotency key — a re-submit for the same cart returns the existing PR/Order; a cart whose request was declined or cancelled is refused (409).`)
-  .option(`--items [items...]`, ``)
+  .option(`--items <items>`, ``)
   .option(`--billing-address <billing-address>`, `An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an \`id\` becomes \`source_address_id\`; an invalid address is refused (400) naming the field. From submission on it carries \`formatted\` (the lines as printed) and \`source_address_id\`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).`)
   .option(`--buyer <buyer>`, ``)
   .option(`--channel-id <channel-id>`, ``)
@@ -2031,16 +2322,22 @@ procurement
   .option(`--shipping <shipping>`, ``)
   .option(`--shipping-address <shipping-address>`, `An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an \`id\` becomes \`source_address_id\`; an invalid address is refused (400) naming the field. From submission on it carries \`formatted\` (the lines as printed) and \`source_address_id\`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).`)
   .option(`--user-data <user-data>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, items, billingAddress, buyer, channelId, contactId, currency, customerOrderNumber, externalRef, metadata, organizationId, payment, senderCountry, shipping, shippingAddress, userData } = await promptForMissing(
+        const { cartId, items, billingAddress, buyer, channelId, contactId, currency, customerOrderNumber, externalRef, metadata, organizationId, payment, senderCountry, shipping, shippingAddress, userData, idempotencyKey } = await promptForMissing(
           _options,
           submitSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/submit`;
+        const _apiPath = "\/procurement\/submit";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2050,61 +2347,67 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (billingAddress !== undefined) {
-          _payload[`billing_address`] = resolveBodyParam(billingAddress);
+          _payload["billing_address"] = resolveBodyParam(billingAddress);
         }
         if (buyer !== undefined) {
-          _payload[`buyer`] = resolveBodyParam(buyer);
+          _payload["buyer"] = resolveBodyParam(buyer);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (customerOrderNumber !== undefined) {
-          _payload[`customer_order_number`] = customerOrderNumber;
+          _payload["customer_order_number"] = customerOrderNumber;
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (payment !== undefined) {
-          _payload[`payment`] = resolveBodyParam(payment);
+          _payload["payment"] = resolveBodyParam(payment);
         }
         if (senderCountry !== undefined) {
-          _payload[`sender_country`] = senderCountry;
+          _payload["sender_country"] = senderCountry;
         }
         if (shipping !== undefined) {
-          _payload[`shipping`] = resolveBodyParam(shipping);
+          _payload["shipping"] = resolveBodyParam(shipping);
         }
         if (shippingAddress !== undefined) {
-          _payload[`shipping_address`] = resolveBodyParam(shippingAddress);
+          _payload["shipping_address"] = resolveBodyParam(shippingAddress);
         }
         if (userData !== undefined) {
-          _payload[`user_data`] = resolveBodyParam(userData);
+          _payload["user_data"] = resolveBodyParam(userData);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2115,6 +2418,7 @@ const submitCartSpecs: PromptSpec[] = [
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", description: "The cart to check out. It must be active (409 `cart_not_active` otherwise); a re-submit answers the order or request already made for it.", type: "string", required: true },
   { key: "costCenterId", option: "--cost-center-id <cost-center-id>", name: "cost_center_id", description: "The cost centre every line books to. A cart line names none, so without one no budget moves.", type: "string", required: false },
   { key: "customerOrderNumber", option: "--customer-order-number <customer-order-number>", name: "customer_order_number", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 procurement
   .command(`submit-cart`)
@@ -2122,16 +2426,22 @@ procurement
   .option(`--cart-id <cart-id>`, `The cart to check out. It must be active (409 \`cart_not_active\` otherwise); a re-submit answers the order or request already made for it.`)
   .option(`--cost-center-id <cost-center-id>`, `The cost centre every line books to. A cart line names none, so without one no budget moves.`)
   .option(`--customer-order-number <customer-order-number>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, costCenterId, customerOrderNumber } = await promptForMissing(
+        const { cartId, costCenterId, customerOrderNumber, idempotencyKey } = await promptForMissing(
           _options,
           submitCartSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/submit-cart`;
+        const _apiPath = "\/procurement\/submit-cart";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2141,22 +2451,28 @@ procurement
           Object.assign(_payload, body as RequestParams);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (customerOrderNumber !== undefined) {
-          _payload[`customer_order_number`] = customerOrderNumber;
+          _payload["customer_order_number"] = customerOrderNumber;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2184,23 +2500,26 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/vocabularies`;
+        const _apiPath = "\/procurement\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2223,16 +2542,19 @@ procurement
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/procurement/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/procurement\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const cartsIo = new Command("carts-io")
+export const cartsIo = commandGroup("carts-io")
   .description(
     commandDescriptions["cartsIo"] ??
       `Moving carts in and out as JSON, CSV or Excel — the bulk data plane, which a storefront checkout never touches. An import/export profile (Baseline-IO-compatible) declares which direction it runs in, whether it carries whole carts or bare lines, the format, how the external columns are named, and what an import does with the lines a target cart already has; six templates ship with the app and are seeded idempotently by name. The two routes that actually move data are here as well: export one cart through an export profile or ad hoc, and import a payload into a new cart or an existing one. A profile only ever runs in the direction it declares — handing an import profile to the export route is a 400.`,
@@ -37,7 +41,8 @@ const exportAllSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Carts scanned per call. Default 50.", type: "integer", required: false },
   { key: "market", option: "--market <market>", name: "market", description: "Only carts assigned to this market, by its code (case does not matter). A cart in no market is left out.", type: "string", required: false },
   { key: "profileId", option: "--profile-id <profile-id>", name: "profile_id", description: "The export profile every cart runs through — one of the ids `GET /carts/io/profiles?direction=export&active=true` lists, the same profile carts.export takes. Omit it for the canonical shape in `format`.", type: "string", required: false },
-  { key: "status", option: "--status <status>", name: "status", description: "Only carts in these states — one status, an array, or a comma-separated list. An unknown status is a 400.", type: "any", required: false },
+  { key: "status", option: "--status <status>", name: "status", description: "Only carts in these states — one status, an array, or a comma-separated list. An unknown status is a 400.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsIo
   .command(`export-all`)
@@ -52,16 +57,22 @@ cartsIo
   .option(`--market <market>`, `Only carts assigned to this market, by its code (case does not matter). A cart in no market is left out.`)
   .option(`--profile-id <profile-id>`, `The export profile every cart runs through — one of the ids \`GET /carts/io/profiles?direction=export&active=true\` lists, the same profile carts.export takes. Omit it for the canonical shape in \`format\`.`)
   .option(`--status <status>`, `Only carts in these states — one status, an array, or a comma-separated list. An unknown status is a 400.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, createdFrom, createdTo, cursor, format, limit, market, profileId, status } = await promptForMissing(
+        const { contactId, createdFrom, createdTo, cursor, format, limit, market, profileId, status, idempotencyKey } = await promptForMissing(
           _options,
           exportAllSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/export`;
+        const _apiPath = "\/carts\/export";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -71,40 +82,46 @@ cartsIo
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (createdFrom !== undefined) {
-          _payload[`created_from`] = createdFrom;
+          _payload["created_from"] = createdFrom;
         }
         if (createdTo !== undefined) {
-          _payload[`created_to`] = createdTo;
+          _payload["created_to"] = createdTo;
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (profileId !== undefined) {
-          _payload[`profile_id`] = profileId;
+          _payload["profile_id"] = profileId;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = resolveLooseParam(status);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -122,6 +139,7 @@ const importSpecs: PromptSpec[] = [
   { key: "sessionKeyBody", option: "--session-key-body <session-key-body>", name: "session_key_body", description: "Guest owner of the cart this import creates — the storefront's own session key. Ignored when target_cart_id is sent.", type: "string", required: false },
   { key: "targetCartId", option: "--target-cart-id <target-cart-id>", name: "target_cart_id", description: "An existing ACTIVE cart to import into. The lines are added to it (merging identical product lines), unless the profile says `apply_mode: replace`, which clears it first. Without this a new cart is created and an owner is required.", type: "string", required: false },
   { key: "xlsx", option: "--xlsx <xlsx>", name: "xlsx", description: "An Excel workbook (.xlsx), base64-encoded — read when the profile is an xlsx one, or ad hoc when no profile is named. The first sheet is read: its first non-empty row is the header, named as the profile's mapping expects (the bundled template reads sku, name, quantity, unit_price); empty rows are skipped, number cells stay numbers and date cells become ISO dates. A file that is not an .xlsx workbook, or cannot be opened, is a 400 `invalid_xlsx`.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsIo
   .command(`import`)
@@ -137,16 +155,25 @@ cartsIo
   .option(`--session-key-body <session-key-body>`, `Guest owner of the cart this import creates — the storefront's own session key. Ignored when target_cart_id is sent.`)
   .option(`--target-cart-id <target-cart-id>`, `An existing ACTIVE cart to import into. The lines are added to it (merging identical product lines), unless the profile says \`apply_mode: replace\`, which clears it first. Without this a new cart is created and an owner is required.`)
   .option(`--xlsx <xlsx>`, `An Excel workbook (.xlsx), base64-encoded — read when the profile is an xlsx one, or ad hoc when no profile is named. The first sheet is read: its first non-empty row is the header, named as the profile's mapping expects (the bundled template reads sku, name, quantity, unit_price); empty rows are skipped, number cells stay numbers and date cells become ISO dates. A file that is not an .xlsx workbook, or cannot be opened, is a 400 \`invalid_xlsx\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { sessionKey, contactId, csvRows, name, organizationId, payload, profileId, sessionKeyBody, targetCartId, xlsx } = await promptForMissing(
+        const { sessionKey, contactId, csvRows, name, organizationId, payload, profileId, sessionKeyBody, targetCartId, xlsx, idempotencyKey } = await promptForMissing(
           _options,
           importSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/import`;
+        const _apiPath = "\/carts\/import";
+        const _query: QueryPair[] = [];
+        if (sessionKey !== undefined) {
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -155,44 +182,47 @@ cartsIo
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
-        }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (csvRows !== undefined) {
-          _payload[`csv`] = csvRows;
+          _payload["csv"] = csvRows;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (payload !== undefined) {
-          _payload[`payload`] = resolveBodyParam(payload);
+          _payload["payload"] = resolveLooseParam(payload);
         }
         if (profileId !== undefined) {
-          _payload[`profile_id`] = profileId;
+          _payload["profile_id"] = profileId;
         }
         if (sessionKeyBody !== undefined) {
-          _payload[`session_key`] = sessionKeyBody;
+          _payload["session_key"] = sessionKeyBody;
         }
         if (targetCartId !== undefined) {
-          _payload[`target_cart_id`] = targetCartId;
+          _payload["target_cart_id"] = targetCartId;
         }
         if (xlsx !== undefined) {
-          _payload[`xlsx`] = xlsx;
+          _payload["xlsx"] = xlsx;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -217,22 +247,25 @@ cartsIo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/fields`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/carts\/io\/fields";
+        const _query: QueryPair[] = [];
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          appendQuery(_query, "entity", entity, "form", true, false);
         }
         if (role !== undefined) {
-          _payload[`role`] = role;
+          appendQuery(_query, "role", role, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -296,62 +329,65 @@ cartsIo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/profiles`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/carts\/io\/profiles";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          appendQuery(_query, "direction", direction, "form", true, false);
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          appendQuery(_query, "entity", entity, "form", true, false);
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          appendQuery(_query, "format", format, "form", true, false);
         }
         if (applyMode !== undefined) {
-          _payload[`apply_mode`] = applyMode;
+          appendQuery(_query, "apply_mode", applyMode, "form", true, false);
         }
         if (isTemplate !== undefined) {
-          _payload[`is_template`] = isTemplate;
+          appendQuery(_query, "is_template", isTemplate, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -368,6 +404,7 @@ const profilesCreateSpecs: PromptSpec[] = [
   { key: "isTemplate", option: "--is-template <is-template>", name: "is_template", description: "One of the bundled templates. Set by carts.io.profiles.defaults; a profile a merchant writes is not one.", type: "boolean", required: false },
   { key: "mapping", option: "--mapping <mapping>", name: "mapping", description: "Baseline-IO-compatible column mapping. An empty object (or null) is identity: the full canonical shape, every field under its own name.", type: "object", required: false },
   { key: "options", option: "--options <options>", name: "options", description: "Free-form options carried with the profile. The six bundled templates put one human sentence under `description` and nothing else; no other key is read by this app, so anything a merchant needs alongside a profile can live here.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsIo
   .command(`profiles-create`)
@@ -391,16 +428,22 @@ cartsIo
   )
   .option(`--mapping <mapping>`, `Baseline-IO-compatible column mapping. An empty object (or null) is identity: the full canonical shape, every field under its own name.`)
   .option(`--options <options>`, `Free-form options carried with the profile. The six bundled templates put one human sentence under \`description\` and nothing else; no other key is read by this app, so anything a merchant needs alongside a profile can live here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { direction, name, active, applyMode, entity, format, isTemplate, mapping, options } = await promptForMissing(
+        const { direction, name, active, applyMode, entity, format, isTemplate, mapping, options, idempotencyKey } = await promptForMissing(
           _options,
           profilesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/profiles`;
+        const _apiPath = "\/carts\/io\/profiles";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -410,95 +453,133 @@ cartsIo
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (applyMode !== undefined) {
-          _payload[`apply_mode`] = applyMode;
+          _payload["apply_mode"] = applyMode;
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          _payload["direction"] = direction;
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          _payload["entity"] = entity;
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (isTemplate !== undefined) {
-          _payload[`is_template`] = isTemplate;
+          _payload["is_template"] = isTemplate;
         }
         if (mapping !== undefined) {
-          _payload[`mapping`] = resolveBodyParam(mapping);
+          _payload["mapping"] = resolveBodyParam(mapping);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (options !== undefined) {
-          _payload[`options`] = resolveBodyParam(options);
+          _payload["options"] = resolveBodyParam(options);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(cartsIo.commands.at(-1)!, profilesCreateSpecs, { method: "post" });
+const profilesDefaultsSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 cartsIo
   .command(`profiles-defaults`)
   .description(`Seeds the 6 bundled templates and reports which of them it had to create — the call that gives a fresh tenant something to export through before anybody has written a profile. Idempotent and matched by NAME, so a second call answers with everything under 'existing' and writes nothing, and a template a merchant has edited is left exactly as they left it rather than reset. It also runs by itself on app.installed; call it by hand where that event cannot be relied on, and after deleting a template to get it back.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          profilesDefaultsSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/profiles/defaults`;
+        const _apiPath = "\/carts\/io\/profiles\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(cartsIo.commands.at(-1)!, profilesDefaultsSpecs, { method: "post" });
 const profilesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The import/export profile, by its id — one of the ids `GET /carts/io/profiles` lists.", type: "string", required: true, resource: { listPath: "/carts/io/profiles", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsIo
   .command(`profiles-delete`)
   .description(`Removes a profile. Nothing in this app points at one — no cart and no line stores the profile it was imported through — so no foreign key holds the delete up and nothing is orphaned by it; what breaks is the caller still holding that \`profile_id\`, which answers 404 on its next run. Deleting one of the six bundled templates is not permanent either: the next carts.io.profiles.defaults, and the next install of this app, seeds it again by name, in the shape it ships with rather than the shape a merchant had edited it into.`)
   .option(`--id <id>`, `The import/export profile, by its id — one of the ids \`GET /carts/io/profiles\` lists.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           profilesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`carts-io profiles-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/profiles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/carts\/io\/profiles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -521,16 +602,19 @@ cartsIo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/profiles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/carts\/io\/profiles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -548,6 +632,7 @@ const profilesUpdateSpecs: PromptSpec[] = [
   { key: "mapping", option: "--mapping <mapping>", name: "mapping", description: "Baseline-IO-compatible column mapping. An empty object (or null) is identity: the full canonical shape, every field under its own name.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What a merchant picks this profile by. Unique within the tenant — reusing a name is a 409.", type: "string", required: false },
   { key: "options", option: "--options <options>", name: "options", description: "Free-form options carried with the profile. The six bundled templates put one human sentence under `description` and nothing else; no other key is read by this app, so anything a merchant needs alongside a profile can live here.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsIo
   .command(`profiles-update`)
@@ -572,16 +657,22 @@ cartsIo
   .option(`--mapping <mapping>`, `Baseline-IO-compatible column mapping. An empty object (or null) is identity: the full canonical shape, every field under its own name.`)
   .option(`--name <name>`, `What a merchant picks this profile by. Unique within the tenant — reusing a name is a 409.`)
   .option(`--options <options>`, `Free-form options carried with the profile. The six bundled templates put one human sentence under \`description\` and nothing else; no other key is read by this app, so anything a merchant needs alongside a profile can live here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, applyMode, direction, entity, format, isTemplate, mapping, name, options } = await promptForMissing(
+        const { id, active, applyMode, direction, entity, format, isTemplate, mapping, name, options, idempotencyKey } = await promptForMissing(
           _options,
           profilesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/profiles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/carts\/io\/profiles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -591,40 +682,46 @@ cartsIo
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (applyMode !== undefined) {
-          _payload[`apply_mode`] = applyMode;
+          _payload["apply_mode"] = applyMode;
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          _payload["direction"] = direction;
         }
         if (entity !== undefined) {
-          _payload[`entity`] = entity;
+          _payload["entity"] = entity;
         }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (isTemplate !== undefined) {
-          _payload[`is_template`] = isTemplate;
+          _payload["is_template"] = isTemplate;
         }
         if (mapping !== undefined) {
-          _payload[`mapping`] = resolveBodyParam(mapping);
+          _payload["mapping"] = resolveBodyParam(mapping);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (options !== undefined) {
-          _payload[`options`] = resolveBodyParam(options);
+          _payload["options"] = resolveBodyParam(options);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -635,6 +732,7 @@ const profilesCopySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The import/export profile, by its id — one of the ids `GET /carts/io/profiles` lists.", type: "string", required: true, resource: { listPath: "/carts/io/profiles", hasLimit: true } },
   { key: "name", option: "--name <name>", name: "name", description: "The name the copy is stored under. Unique within the tenant, so it cannot be the source's own name or any other profile's.", type: "string", required: true },
   { key: "parts", option: "--parts [parts...]", name: "parts", description: "Accepted for the Cockpit's copy dialog, which always sends it. A profile is copied whole.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsIo
   .command(`profiles-copy`)
@@ -642,16 +740,22 @@ cartsIo
   .option(`--id <id>`, `The import/export profile, by its id — one of the ids \`GET /carts/io/profiles\` lists.`)
   .option(`--name <name>`, `The name the copy is stored under. Unique within the tenant, so it cannot be the source's own name or any other profile's.`)
   .option(`--parts [parts...]`, `Accepted for the Cockpit's copy dialog, which always sends it. A profile is copied whole.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, name, parts } = await promptForMissing(
+        const { id, name, parts, idempotencyKey } = await promptForMissing(
           _options,
           profilesCopySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/io/profiles/{id}/copy`.replace(`{id}`, id);
+        const _apiPath = "\/carts\/io\/profiles\/{id}\/copy".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -661,19 +765,25 @@ cartsIo
           Object.assign(_payload, body as RequestParams);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (parts !== undefined) {
-          _payload[`parts`] = parts;
+          _payload["parts"] = parts;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -685,6 +795,7 @@ const exportSpecs: PromptSpec[] = [
   { key: "sessionKey", option: "--session-key <session-key>", name: "session_key", description: "For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.", type: "string", required: false },
   { key: "format", option: "--format <format>", name: "format", description: "Format of an ad-hoc export, read only when no profile_id is sent. 'json' returns the whole `{cart, items}` document, 'csv' the lines alone, 'xlsx' the lines as an Excel workbook (base64). Default 'json'.", type: "string", required: false, enum: ["json","csv","xlsx"] },
   { key: "profileId", option: "--profile-id <profile-id>", name: "profile_id", description: "The export profile to run — one of the ids `GET /carts/io/profiles?direction=export&active=true` lists. Omit it for an ad-hoc export in the canonical shape, which is what `format` is for.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsIo
   .command(`export`)
@@ -694,16 +805,25 @@ cartsIo
   .option(`--session-key <session-key>`, `For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.`)
   .option(`--format <format>`, `Format of an ad-hoc export, read only when no profile_id is sent. 'json' returns the whole \`{cart, items}\` document, 'csv' the lines alone, 'xlsx' the lines as an Excel workbook (base64). Default 'json'.`)
   .option(`--profile-id <profile-id>`, `The export profile to run — one of the ids \`GET /carts/io/profiles?direction=export&active=true\` lists. Omit it for an ad-hoc export in the canonical shape, which is what \`format\` is for.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, sessionKey, format, profileId } = await promptForMissing(
+        const { id, sessionKey, format, profileId, idempotencyKey } = await promptForMissing(
           _options,
           exportSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{id}/export`.replace(`{id}`, id);
+        const _apiPath = "\/carts\/{id}\/export".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        if (sessionKey !== undefined) {
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -712,23 +832,26 @@ cartsIo
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
-        }
         if (format !== undefined) {
-          _payload[`format`] = format;
+          _payload["format"] = format;
         }
         if (profileId !== undefined) {
-          _payload[`profile_id`] = profileId;
+          _payload["profile_id"] = profileId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

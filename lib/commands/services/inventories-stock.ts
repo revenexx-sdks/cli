@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const inventoriesStock = new Command("inventories-stock")
+export const inventoriesStock = commandGroup("inventories-stock")
   .description(
     commandDescriptions["inventoriesStock"] ??
       `How much is there, what may still be sold, and every call that changes the number. A stock level is one item at one location and it carries two figures, neither of which is the sellable one: \`on_hand\` counts what is physically there INCLUDING everything already promised, \`reserved\` counts the promises and never reduces \`on_hand\`, and what a shop may sell is the difference, \`available\`, which the database works out from the two on every write (a generated column) — readable, filterable and sortable, never writable. The balance is not editable either: every change is a booking in the movements ledger, which is why \`receive\` (goods in), \`adjust\` (a signed correction with a reason), \`restock\` (a return coming back) and the row-scoped adjust are the only things that move a number, and why the ledger reads sit in this same group rather than a section of their own — a movement is the receipt for the call above it, not a subject. POST /inventories/availability is the read side of all of it, and the one capability an ERP-stocked tenant replaces wholesale through the gateway override. The vocabulary routes are here because the code a caller cannot guess is a movement's \`type\`: it decides the SIGN of the quantity. Two things a stock row carries that are not quantities at all sit here too, and they answer the question a buyer telephones sales about: \`expected_at\`, the date the item is due back, and \`availability_code\`, what the source system says about it — as one of the codes THIS TENANT keeps. Those codes are the availability states, the one set in this app a merchant extends themselves, and each of them carries \`orderable\`: whether a shop offers the order button in that state, held next to the value instead of hardcoded in a theme.`,
@@ -30,33 +34,40 @@ export const inventoriesStock = new Command("inventories-stock")
 
 const inventoriesAdjustSpecs: PromptSpec[] = [
   { key: "externalRef", option: "--external-ref <external-ref>", name: "external_ref", description: "Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 `external_ref_reused`; while the first call is still running, a retry is answered 409 `external_ref_in_progress`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.", type: "string", required: false },
-  { key: "items", option: "--items [items...]", name: "items", description: "The corrections, at most 200 in one call — a stocktake, breakage, shrinkage. Quantities are SIGNED deltas, not new balances.", type: "array", required: false },
+  { key: "items", option: "--items <items>", name: "items", description: "The corrections, at most 200 in one call — a stocktake, breakage, shrinkage. Quantities are SIGNED deltas, not new balances.", type: "object", required: false },
   { key: "locationCode", option: "--location-code <location-code>", name: "location_code", description: "Which location is being corrected. Omitted, the `default_location_code` setting decides. A correction is per location: the same SKU in two warehouses is two corrections.", type: "string", required: false },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "Inline single-item form: the product to move, instead of a one-entry `items` array. The two forms are equivalent — nothing downstream knows which arrived.", type: "string", required: false },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "Inline single-item form: the SIGNED correction (negative writes stock off, positive finds it). Non-zero.", type: "number", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the stock is being corrected — this is the audit trail a stocktake leaves behind. Owed unless `movement_reason_required` is 'none' (its default, 'adjustments', asks for one exactly here); missing where it is owed, the call is 400.", type: "string", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "Inline single-item form: the article number to move (instead of `product_id`).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`inventories-adjust`)
   .description(`The batch correction route — a stocktake, breakage, shrinkage — and the manual way \`on_hand\` is ever put right. Quantities are SIGNED: a positive one adds to the balance, a negative one takes it away, and neither is written onto the row directly. Each item is booked into the movements ledger as an \`adjustment\` and the balance follows, so a correction leaves a record of who changed what and why instead of a number that silently differs from yesterday's. A batch is all-or-nothing: every item is judged against both guards before the first is booked, and a refusal books nothing. An item is named once with its whole correction; two lines for one item are refused. A reason is mandatory unless movement_reason_required is 'none'.`)
   .option(`--external-ref <external-ref>`, `Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 \`external_ref_reused\`; while the first call is still running, a retry is answered 409 \`external_ref_in_progress\`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.`)
-  .option(`--items [items...]`, `The corrections, at most 200 in one call — a stocktake, breakage, shrinkage. Quantities are SIGNED deltas, not new balances.`)
+  .option(`--items <items>`, `The corrections, at most 200 in one call — a stocktake, breakage, shrinkage. Quantities are SIGNED deltas, not new balances.`)
   .option(`--location-code <location-code>`, `Which location is being corrected. Omitted, the \`default_location_code\` setting decides. A correction is per location: the same SKU in two warehouses is two corrections.`)
   .option(`--product-id <product-id>`, `Inline single-item form: the product to move, instead of a one-entry \`items\` array. The two forms are equivalent — nothing downstream knows which arrived.`)
-  .option(`--quantity <quantity>`, `Inline single-item form: the SIGNED correction (negative writes stock off, positive finds it). Non-zero.`, parseInteger)
+  .option(`--quantity <quantity>`, `Inline single-item form: the SIGNED correction (negative writes stock off, positive finds it). Non-zero.`, parseNumber)
   .option(`--reason <reason>`, `Why the stock is being corrected — this is the audit trail a stocktake leaves behind. Owed unless \`movement_reason_required\` is 'none' (its default, 'adjustments', asks for one exactly here); missing where it is owed, the call is 400.`)
   .option(`--sku <sku>`, `Inline single-item form: the article number to move (instead of \`product_id\`).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { externalRef, items, locationCode, productId, quantity, reason, sku } = await promptForMissing(
+        const { externalRef, items, locationCode, productId, quantity, reason, sku, idempotencyKey } = await promptForMissing(
           _options,
           inventoriesAdjustSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/adjust`;
+        const _apiPath = "\/inventories\/adjust";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -66,34 +77,40 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (locationCode !== undefined) {
-          _payload[`location_code`] = locationCode;
+          _payload["location_code"] = locationCode;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -101,31 +118,40 @@ inventoriesStock
   );
 registerPromptSpecs(inventoriesStock.commands.at(-1)!, inventoriesAdjustSpecs, { method: "post" });
 const availabilitySpecs: PromptSpec[] = [
-  { key: "items", option: "--items [items...]", name: "items", description: "The items to check, at most 200 in one call. A cart, a category page, a feed row — one call answers them all, which is why this route is the batch one.", type: "array", required: false },
+  { key: "items", option: "--items <items>", name: "items", description: "The items to check, at most 200 in one call. A cart, a category page, a feed row — one call answers them all, which is why this route is the batch one.", type: "object", required: false },
   { key: "locationCode", option: "--location-code <location-code>", name: "location_code", description: "Restrict the check to ONE location, by its code — the stock a click-and-collect store can promise today. Omitted, every ENABLED location is summed; a disabled one is never counted either way, so a disabled location's code answers every item untracked. A code no location carries is answered 404 `unknown_location`.", type: "string", required: false },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "Inline single-item form: the product to move, instead of a one-entry `items` array. The two forms are equivalent — nothing downstream knows which arrived.", type: "string", required: false },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "Inline single-item form: how many are wanted, above zero (default 1). It decides `orderable` and nothing else.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "Inline single-item form: the article number to move (instead of `product_id`).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`availability`)
-  .description(`THE stock call of this app, and a batch one: name any number of items and each comes back with \`on_hand\`, \`reserved\` and the derived \`available\` (their difference), summed across the locations in scope and broken down per location, plus \`orderable\` — whether this much of it can be promised at this moment. An item this app has never seen is NOT an error: it comes back tracked:false, and the storefront decides whether an untracked item sells freely. It answers the two facts a buyer would otherwise telephone sales about, per location and rolled up for the item: \`expected_at\`, when it is due back, and \`availability_code\`, what the source system says about it as one of the codes this tenant keeps — and \`orderable\` weighs that code's \`orderable\` policy as well as the quantity, with \`unorderable_reason\` saying which of the two said no. It is also the most customised surface this product has in the field. A tenant whose stock really lives in an ERP — SAP live stock is the ordinary case, not the exotic one — replaces exactly this one capability, 1:1, with a custom app through the gateway's capability override, while every other route here keeps doing the stock-keeping CRUD unchanged. That is why the request and response shapes below read as a contract to be implemented rather than as an implementation detail: whatever ends up answering this path has to answer in these terms, these six fields included.`)
+  .description(`THE stock call of this app, and a batch one: name any number of items and each comes back with \`on_hand\`, \`reserved\` and the derived \`available\` (their difference), summed across the locations in scope and broken down per location, plus \`orderable\` — whether this much of it can be promised at this moment. An item this app has never seen is NOT an error: it comes back tracked:false, and the storefront decides whether an untracked item sells freely. It answers the two facts a buyer would otherwise telephone sales about, per location and rolled up for the item: \`expected_at\`, when it is due back, and \`availability_code\`, what the source system says about it as one of the codes this tenant keeps — and \`orderable\` weighs that code's \`orderable\` policy as well as the quantity, with \`unorderable_reason\` saying which of the two said no. It is also the most customised surface this product has in the field. A tenant whose stock really lives in an ERP — SAP live stock is the ordinary case, not the exotic one — replaces exactly this one capability, 1:1, with a custom app through the gateway's capability override, while every other route here keeps doing the stock-keeping CRUD unchanged. That is why the request and response shapes below read as a contract to be implemented rather than as an implementation detail: whatever ends up answering this path has to answer in these terms, these six fields included.
+
+A SALES USER (a caller the Sales Portal or the Sales Companion asserts) reads this holding \`revenexx.inventories.availability.read\`, and is refused with 403 \`missing_permission\` without it. Stock has no customer of its own: a sales user reads the tenant's figures, as a storefront does. A tenant that replaces this capability with an ERP override has to accept the caller kind \`rep\` there too.`)
   .alias("inventories-availability")
-  .option(`--items [items...]`, `The items to check, at most 200 in one call. A cart, a category page, a feed row — one call answers them all, which is why this route is the batch one.`)
+  .option(`--items <items>`, `The items to check, at most 200 in one call. A cart, a category page, a feed row — one call answers them all, which is why this route is the batch one.`)
   .option(`--location-code <location-code>`, `Restrict the check to ONE location, by its code — the stock a click-and-collect store can promise today. Omitted, every ENABLED location is summed; a disabled one is never counted either way, so a disabled location's code answers every item untracked. A code no location carries is answered 404 \`unknown_location\`.`)
   .option(`--product-id <product-id>`, `Inline single-item form: the product to move, instead of a one-entry \`items\` array. The two forms are equivalent — nothing downstream knows which arrived.`)
-  .option(`--quantity <quantity>`, `Inline single-item form: how many are wanted, above zero (default 1). It decides \`orderable\` and nothing else.`, parseInteger)
+  .option(`--quantity <quantity>`, `Inline single-item form: how many are wanted, above zero (default 1). It decides \`orderable\` and nothing else.`, parseNumber)
   .option(`--sku <sku>`, `Inline single-item form: the article number to move (instead of \`product_id\`).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { items, locationCode, productId, quantity, sku } = await promptForMissing(
+        const { items, locationCode, productId, quantity, sku, idempotencyKey } = await promptForMissing(
           _options,
           availabilitySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/availability`;
+        const _apiPath = "\/inventories\/availability";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -135,28 +161,34 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (locationCode !== undefined) {
-          _payload[`location_code`] = locationCode;
+          _payload["location_code"] = locationCode;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -239,74 +271,77 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/availability-states`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/inventories\/availability-states";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          appendQuery(_query, "title", title, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (labels !== undefined) {
-          _payload[`labels`] = labels;
+          appendQuery(_query, "labels", labels, "form", true, false);
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = descriptions;
+          appendQuery(_query, "descriptions", descriptions, "form", true, false);
         }
         if (orderable !== undefined) {
-          _payload[`orderable`] = orderable;
+          appendQuery(_query, "orderable", orderable, "form", true, false);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          appendQuery(_query, "is_default", isDefault, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          appendQuery(_query, "tone", tone, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          appendQuery(_query, "is_system", isSystem, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -325,6 +360,7 @@ const availabilityStatesCreateSpecs: PromptSpec[] = [
   { key: "orderable", option: "--orderable <orderable>", name: "orderable", description: "Whether an item in this state may still be ordered — the reason this set is a table and not a list of names. A code on its own tells a storefront nothing it can act on: it has to be matched against a list the theme keeps, and that list is wrong the first time a merchant adds a code. This flag travels with the value, so a shop asks the vocabulary whether to offer the order button instead of asking itself. POST /inventories/availability reads it: a state that says false takes the order button away from every item the governing row puts in that state, whatever the quantity says, and that call reports it as `unorderable_reason: 'state'`. It stays the merchant's policy about the STATE — it moves no stock and books no movement, and the per-location `state_orderable` in that answer is this flag, held apart from the verdict. Defaults to true, so a state created without an answer is one a shop keeps selling in — set it deliberately.", type: "boolean", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this state sits in a select or a legend: the set is served ASCENDING, so a lower number comes first, and states that tie fall back to their code. It is presentation only — nothing sorts stock by it. Defaults to 0.", type: "integer", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "Semantic badge colour for this state — what it MEANS, not what it looks like: 'success' for sellable, 'info' for on its way, 'warning' for not right now, 'danger' for gone for good, 'neutral' for anything else. The client owns the palette. One of five (CHECK `tone in ('neutral', 'info', 'success', 'warning', 'danger')`), defaulting to 'neutral'. Defaults to 'neutral'.", type: "string", required: false, enum: ["neutral","info","success","warning","danger"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`availability-states-create`)
@@ -361,16 +397,22 @@ inventoriesStock
   )
   .option(`--position <position>`, `Where this state sits in a select or a legend: the set is served ASCENDING, so a lower number comes first, and states that tie fall back to their code. It is presentation only — nothing sorts stock by it. Defaults to 0.`, parseInteger)
   .option(`--tone <tone>`, `Semantic badge colour for this state — what it MEANS, not what it looks like: 'success' for sellable, 'info' for on its way, 'warning' for not right now, 'danger' for gone for good, 'neutral' for anything else. The client owns the palette. One of five (CHECK \`tone in ('neutral', 'info', 'success', 'warning', 'danger')\`), defaulting to 'neutral'. Defaults to 'neutral'.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, title, active, description, descriptions, isDefault, isSystem, labels, orderable, position, tone } = await promptForMissing(
+        const { code, title, active, description, descriptions, isDefault, isSystem, labels, orderable, position, tone, idempotencyKey } = await promptForMissing(
           _options,
           availabilityStatesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/availability-states`;
+        const _apiPath = "\/inventories\/availability-states";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -380,46 +422,52 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          _payload["is_system"] = isSystem;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (orderable !== undefined) {
-          _payload[`orderable`] = orderable;
+          _payload["orderable"] = orderable;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -428,32 +476,44 @@ inventoriesStock
 registerPromptSpecs(inventoriesStock.commands.at(-1)!, availabilityStatesCreateSpecs, { method: "post" });
 const availabilityStatesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id of the availability state to remove, as the list answered it.", type: "string", required: true, resource: { listPath: "/inventories/availability-states", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`availability-states-delete`)
   .description(`Removes one of the tenant's availability codes. An availability state is one of the codes THIS TENANT keeps for what a source system says about an article: a stock row stores one in \`availability_code\`, and the row's \`expected_at\` says when the article is due back. The set is a table rather than a fixed list because the number a source system delivers for availability is that system's number and what it means is the merchant's to state. Each value carries \`orderable\` — whether an item in this state may still be ordered — which is the fact a storefront needs in order to offer or withhold the order button without keeping a list of its own. Nothing points at it by foreign key, so the database takes nothing else with it. Read that carefully before calling it, because the thing that is NOT checked is the thing that matters: a stock row stores the CODE and not this id, so nothing refuses the delete while rows still carry it, and those rows keep a code the vocabulary no longer resolves. The vocabulary is \`closed\`, so a client reads such a value as stale data rather than as a missing label — but it reads no \`orderable\` for it either, and a shop that was withholding the order button on that state stops knowing to. Move the rows onto another code first (PUT /inventories/stock/{id}), or leave the state in place and give it a \`title\` that says it is retired. Deleting all of them leaves the tenant with an empty set: no read seeds it back. POST /inventories/locations/defaults restores the shipped codes.`)
   .alias("inventories-availability-states-delete")
   .option(`--id <id>`, `The row id of the availability state to remove, as the list answered it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           availabilityStatesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`inventories-stock availability-states-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/availability-states/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/availability-states\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -477,16 +537,19 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/availability-states/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/availability-states\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -506,6 +569,7 @@ const availabilityStatesUpdateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Where this state sits in a select or a legend: the set is served ASCENDING, so a lower number comes first, and states that tie fall back to their code. It is presentation only — nothing sorts stock by it. Defaults to 0.", type: "integer", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "What a person reads for this state, in the tenant's working language. At least one character (CHECK `length(title) > 0`). A value nobody titled is served with its own code made readable, so this is a better label rather than the only one.", type: "string", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "Semantic badge colour for this state — what it MEANS, not what it looks like: 'success' for sellable, 'info' for on its way, 'warning' for not right now, 'danger' for gone for good, 'neutral' for anything else. The client owns the palette. One of five (CHECK `tone in ('neutral', 'info', 'success', 'warning', 'danger')`), defaulting to 'neutral'. Defaults to 'neutral'.", type: "string", required: false, enum: ["neutral","info","success","warning","danger"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`availability-states-update`)
@@ -543,16 +607,22 @@ inventoriesStock
   .option(`--position <position>`, `Where this state sits in a select or a legend: the set is served ASCENDING, so a lower number comes first, and states that tie fall back to their code. It is presentation only — nothing sorts stock by it. Defaults to 0.`, parseInteger)
   .option(`--title <title>`, `What a person reads for this state, in the tenant's working language. At least one character (CHECK \`length(title) > 0\`). A value nobody titled is served with its own code made readable, so this is a better label rather than the only one.`)
   .option(`--tone <tone>`, `Semantic badge colour for this state — what it MEANS, not what it looks like: 'success' for sellable, 'info' for on its way, 'warning' for not right now, 'danger' for gone for good, 'neutral' for anything else. The client owns the palette. One of five (CHECK \`tone in ('neutral', 'info', 'success', 'warning', 'danger')\`), defaulting to 'neutral'. Defaults to 'neutral'.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, description, descriptions, isDefault, isSystem, labels, orderable, position, title, tone } = await promptForMissing(
+        const { id, active, code, description, descriptions, isDefault, isSystem, labels, orderable, position, title, tone, idempotencyKey } = await promptForMissing(
           _options,
           availabilityStatesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/availability-states/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/availability-states\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -562,46 +632,52 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          _payload["is_system"] = isSystem;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (orderable !== undefined) {
-          _payload[`orderable`] = orderable;
+          _payload["orderable"] = orderable;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -637,7 +713,7 @@ inventoriesStock
   .option(`--product-id <product-id>`, `Exact-match filter on \`product_id\`. The product this booking is for, copied from the call.`)
   .option(`--sku <sku>`, `Exact-match filter on \`sku\`. Every booking for one SKU.`)
   .option(`--type <type>`, `Exact-match filter on \`type\`. What the booking records. The permitted set is the CHECK constraint — GET /inventories/vocabularies/movement-types has the words for it.`)
-  .option(`--quantity <quantity>`, `Exact-match filter on \`quantity\`. Exact signed quantity, which is a needle-in-a-haystack filter rather than a range: \`?quantity=-5\` finds the bookings that moved exactly five out.`, parseInteger)
+  .option(`--quantity <quantity>`, `Exact-match filter on \`quantity\`. Exact signed quantity, which is a needle-in-a-haystack filter rather than a range: \`?quantity=-5\` finds the bookings that moved exactly five out.`, parseNumber)
   .option(`--order-ref <order-ref>`, `Exact-match filter on \`order_ref\`. One order's whole stock history: its reserve, release, shipment and restock bookings.`)
   .option(`--reason <reason>`, `Exact-match filter on \`reason\`. Why the booking happened, in a person's words — a delivery note number, 'stocktake 2026-03', 'damaged in transit'.`)
   .option(`--metadata <metadata>`, `Exact-match filter on \`metadata\`. Free-form, and two keys this app writes itself: \`backordered\` — on a \`reserve\` booking, how much of the hold was not covered by stock on hand; \`shortfall\` — on a \`shipment\` booking, how much was committed that was not physically there (\`on_hand\` floors at 0, so the difference is recorded here instead of vanishing). The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
@@ -658,65 +734,68 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/movements`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/inventories\/movements";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (locationId !== undefined) {
-          _payload[`location_id`] = locationId;
+          appendQuery(_query, "location_id", locationId, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          appendQuery(_query, "sku", sku, "form", true, false);
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          appendQuery(_query, "quantity", quantity, "form", true, false);
         }
         if (orderRef !== undefined) {
-          _payload[`order_ref`] = orderRef;
+          appendQuery(_query, "order_ref", orderRef, "form", true, false);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          appendQuery(_query, "reason", reason, "form", true, false);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          appendQuery(_query, "metadata", metadata, "form", true, false);
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          appendQuery(_query, "external_ref", externalRef, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -740,16 +819,19 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/movements/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/movements\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -758,34 +840,41 @@ inventoriesStock
 registerPromptSpecs(inventoriesStock.commands.at(-1)!, movementsGetSpecs, { method: "get" });
 const receiveSpecs: PromptSpec[] = [
   { key: "externalRef", option: "--external-ref <external-ref>", name: "external_ref", description: "Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 `external_ref_reused`; while the first call is still running, a retry is answered 409 `external_ref_in_progress`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.", type: "string", required: false },
-  { key: "items", option: "--items [items...]", name: "items", description: "The goods that arrived, at most 200 in one call — a delivery, a production batch, an opening balance.", type: "array", required: false },
+  { key: "items", option: "--items <items>", name: "items", description: "The goods that arrived, at most 200 in one call — a delivery, a production batch, an opening balance.", type: "object", required: false },
   { key: "locationCode", option: "--location-code <location-code>", name: "location_code", description: "Which location took the delivery. Omitted, the `default_location_code` setting decides; a code no location carries is answered 400 rather than booked somewhere else.", type: "string", required: false },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "Inline single-item form: the product to move, instead of a one-entry `items` array. The two forms are equivalent — nothing downstream knows which arrived.", type: "string", required: false },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "Inline single-item form: how many arrived. Positive.", type: "number", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "What the ledger should record about this receipt — a delivery note number, a production order. Owed only when `movement_reason_required` is 'all'; the contract does not require it, because whether it is owed is the tenant's setting and not this route's rule.", type: "string", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "Inline single-item form: the article number to move (instead of `product_id`).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`receive`)
   .description(`Books a delivery into the receiving location (the caller's location_code, else the default_location_code setting), creating the stock row if the item is new. A reason is optional unless movement_reason_required is 'all'. Takes a batch or one item inline.`)
   .alias("inventories-receive")
   .option(`--external-ref <external-ref>`, `Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 \`external_ref_reused\`; while the first call is still running, a retry is answered 409 \`external_ref_in_progress\`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.`)
-  .option(`--items [items...]`, `The goods that arrived, at most 200 in one call — a delivery, a production batch, an opening balance.`)
+  .option(`--items <items>`, `The goods that arrived, at most 200 in one call — a delivery, a production batch, an opening balance.`)
   .option(`--location-code <location-code>`, `Which location took the delivery. Omitted, the \`default_location_code\` setting decides; a code no location carries is answered 400 rather than booked somewhere else.`)
   .option(`--product-id <product-id>`, `Inline single-item form: the product to move, instead of a one-entry \`items\` array. The two forms are equivalent — nothing downstream knows which arrived.`)
-  .option(`--quantity <quantity>`, `Inline single-item form: how many arrived. Positive.`, parseInteger)
+  .option(`--quantity <quantity>`, `Inline single-item form: how many arrived. Positive.`, parseNumber)
   .option(`--reason <reason>`, `What the ledger should record about this receipt — a delivery note number, a production order. Owed only when \`movement_reason_required\` is 'all'; the contract does not require it, because whether it is owed is the tenant's setting and not this route's rule.`)
   .option(`--sku <sku>`, `Inline single-item form: the article number to move (instead of \`product_id\`).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { externalRef, items, locationCode, productId, quantity, reason, sku } = await promptForMissing(
+        const { externalRef, items, locationCode, productId, quantity, reason, sku, idempotencyKey } = await promptForMissing(
           _options,
           receiveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/receive`;
+        const _apiPath = "\/inventories\/receive";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -795,34 +884,40 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (locationCode !== undefined) {
-          _payload[`location_code`] = locationCode;
+          _payload["location_code"] = locationCode;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -837,16 +932,19 @@ inventoriesStock
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/reorder-alerts`;
+        const _apiPath = "\/inventories\/reorder-alerts";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -854,39 +952,52 @@ inventoriesStock
   );
 const reorderScanSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`reorder-scan`)
   .description(`Publishes \`stock_level.low\` on the event bus for every row GET /inventories/reorder-alerts currently lists, so replenishment can be driven by a subscriber instead of by somebody refreshing that page. Also runs hourly as the \`reorder-scan\` schedule; this route is for driving it on demand. The event id is derived from the stock row and the day, so a re-run — a second click, a retried cron tick — publishes nothing new and returns the ids the first run produced. Nothing is written to the app's own data: this reads the same figures the alerts list computes and hands them to the bus. Answers enabled:false without publishing when reorder_alert_enabled is off.`)
   .alias("inventories-reorder-scan")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           reorderScanSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/reorder-alerts/scan`;
+        const _apiPath = "\/inventories\/reorder-alerts\/scan";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -895,7 +1006,7 @@ inventoriesStock
 registerPromptSpecs(inventoriesStock.commands.at(-1)!, reorderScanSpecs, { method: "post" });
 const restockSpecs: PromptSpec[] = [
   { key: "externalRef", option: "--external-ref <external-ref>", name: "external_ref", description: "Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 `external_ref_reused`; while the first call is still running, a retry is answered 409 `external_ref_in_progress`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.", type: "string", required: false },
-  { key: "items", option: "--items [items...]", name: "items", description: "The goods that came back, at most 200 in one call. Whether they rejoin sellable stock is `restock`, not this list.", type: "array", required: false },
+  { key: "items", option: "--items <items>", name: "items", description: "The goods that came back, at most 200 in one call. Whether they rejoin sellable stock is `restock`, not this list.", type: "object", required: false },
   { key: "locationCode", option: "--location-code <location-code>", name: "location_code", description: "Where the goods came back to — a returns warehouse is a location like any other. Omitted, the `default_location_code` setting decides.", type: "string", required: false },
   { key: "orderRef", option: "--order-ref <order-ref>", name: "order_ref", description: "The order the goods came back from. It is written onto the ledger booking, so the return shows up in that order's stock history next to its reserve and shipment — no reservation is touched by it.", type: "string", required: false },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "Inline single-item form: the product to move, instead of a one-entry `items` array. The two forms are equivalent — nothing downstream knows which arrived.", type: "string", required: false },
@@ -903,17 +1014,18 @@ const restockSpecs: PromptSpec[] = [
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the goods came back — 'wrong size', 'damaged on arrival'. Owed only when `movement_reason_required` is 'all'.", type: "string", required: false },
   { key: "restock", option: "--restock <restock>", name: "restock", description: "Do these goods rejoin SELLABLE stock? A merchant decision, not a fact: apparel usually restocks, hygiene articles never do, many merchants inspect first. Omit it to follow the `restock_on_return_default` setting. `false` answers `restocked: false`, moves nothing and books NOTHING — there is no movement to write, because no stock moved, and that is the branch that makes this route a 200 while its sibling `receive` is a 201.", type: "boolean", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "Inline single-item form: the article number to move (instead of `product_id`).", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`restock`)
   .description(`Whether a return rejoins sellable stock follows restock_on_return_default, overridable per call with 'restock'. When the answer is no the response says restocked:false and nothing moves — there is no movement to book, because no stock moved. That branch is why this route answers 200 and its sibling \`receive\` answers 201: a restock may legitimately create nothing.`)
   .alias("inventories-restock")
   .option(`--external-ref <external-ref>`, `Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 \`external_ref_reused\`; while the first call is still running, a retry is answered 409 \`external_ref_in_progress\`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.`)
-  .option(`--items [items...]`, `The goods that came back, at most 200 in one call. Whether they rejoin sellable stock is \`restock\`, not this list.`)
+  .option(`--items <items>`, `The goods that came back, at most 200 in one call. Whether they rejoin sellable stock is \`restock\`, not this list.`)
   .option(`--location-code <location-code>`, `Where the goods came back to — a returns warehouse is a location like any other. Omitted, the \`default_location_code\` setting decides.`)
   .option(`--order-ref <order-ref>`, `The order the goods came back from. It is written onto the ledger booking, so the return shows up in that order's stock history next to its reserve and shipment — no reservation is touched by it.`)
   .option(`--product-id <product-id>`, `Inline single-item form: the product to move, instead of a one-entry \`items\` array. The two forms are equivalent — nothing downstream knows which arrived.`)
-  .option(`--quantity <quantity>`, `Inline single-item form: how many came back. Positive.`, parseInteger)
+  .option(`--quantity <quantity>`, `Inline single-item form: how many came back. Positive.`, parseNumber)
   .option(`--reason <reason>`, `Why the goods came back — 'wrong size', 'damaged on arrival'. Owed only when \`movement_reason_required\` is 'all'.`)
   .option(
     `--restock [value]`,
@@ -922,16 +1034,22 @@ inventoriesStock
       value === undefined ? true : parseBool(value),
   )
   .option(`--sku <sku>`, `Inline single-item form: the article number to move (instead of \`product_id\`).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { externalRef, items, locationCode, orderRef, productId, quantity, reason, restock, sku } = await promptForMissing(
+        const { externalRef, items, locationCode, orderRef, productId, quantity, reason, restock, sku, idempotencyKey } = await promptForMissing(
           _options,
           restockSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/restock`;
+        const _apiPath = "\/inventories\/restock";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -941,40 +1059,46 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (locationCode !== undefined) {
-          _payload[`location_code`] = locationCode;
+          _payload["location_code"] = locationCode;
         }
         if (orderRef !== undefined) {
-          _payload[`order_ref`] = orderRef;
+          _payload["order_ref"] = orderRef;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (restock !== undefined) {
-          _payload[`restock`] = restock;
+          _payload["restock"] = restock;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1015,16 +1139,16 @@ inventoriesStock
   .option(`--location-id <location-id>`, `Exact-match filter on \`location_id\`. The rows held at one location. An id no location carries is an empty page, not an error.`)
   .option(`--product-id <product-id>`, `Exact-match filter on \`product_id\`. The rows tracking one product, across every location.`)
   .option(`--sku <sku>`, `Exact-match filter on \`sku\`. The rows tracking one SKU — the identity used when an item has no product id.`)
-  .option(`--on-hand <on-hand>`, `Exact-match filter on \`on_hand\`. Exact balance, which is rarely what a reader wants: \`?on_hand=0\` finds the rows that are empty. There is no range filter here — GET /inventories/reorder-alerts is the "running low" question.`, parseInteger)
-  .option(`--reserved <reserved>`, `Exact-match filter on \`reserved\`. Exact reserved quantity. \`?reserved=0\` finds the rows nothing is holding.`, parseInteger)
-  .option(`--available <available>`, `Exact-match filter on \`available\`. What may still be sold at this location: \`on_hand\` − \`reserved\`.`, parseInteger)
+  .option(`--on-hand <on-hand>`, `Exact-match filter on \`on_hand\`. Exact balance, which is rarely what a reader wants: \`?on_hand=0\` finds the rows that are empty. There is no range filter here — GET /inventories/reorder-alerts is the "running low" question.`, parseNumber)
+  .option(`--reserved <reserved>`, `Exact-match filter on \`reserved\`. Exact reserved quantity. \`?reserved=0\` finds the rows nothing is holding.`, parseNumber)
+  .option(`--available <available>`, `Exact-match filter on \`available\`. What may still be sold at this location: \`on_hand\` − \`reserved\`.`, parseNumber)
   .option(
     `--below-reorder [value]`,
     `Exact-match filter on \`below_reorder\`. True while \`available\` is at or below this row's OWN \`reorder_point\` and that point is above 0.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(`--reorder-point <reorder-point>`, `Exact-match filter on \`reorder_point\`. The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts).`, parseInteger)
+  .option(`--reorder-point <reorder-point>`, `Exact-match filter on \`reorder_point\`. The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts).`, parseNumber)
   .option(`--expected-at <expected-at>`, `Exact-match filter on \`expected_at\`. When this item is expected back in stock at this location — a DATE, not a timestamp, because a supplier promises a day and not an hour.`)
   .option(`--availability-code <availability-code>`, `Exact-match filter on \`availability_code\`. What the source system says about this item's availability, as one of the codes THIS TENANT keeps (GET /inventories/availability-states, or GET /inventories/vocabularies/availability-states for the same set with its words and its \`orderable\` flag).`)
   .option(`--metadata <metadata>`, `Exact-match filter on \`metadata\`. Free-form data the tenant keeps on this stock row, and ONE key this app reads: \`backorder\`. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
@@ -1049,86 +1173,89 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/stock`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/inventories\/stock";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (locationId !== undefined) {
-          _payload[`location_id`] = locationId;
+          appendQuery(_query, "location_id", locationId, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          appendQuery(_query, "sku", sku, "form", true, false);
         }
         if (onHand !== undefined) {
-          _payload[`on_hand`] = onHand;
+          appendQuery(_query, "on_hand", onHand, "form", true, false);
         }
         if (reserved !== undefined) {
-          _payload[`reserved`] = reserved;
+          appendQuery(_query, "reserved", reserved, "form", true, false);
         }
         if (available !== undefined) {
-          _payload[`available`] = available;
+          appendQuery(_query, "available", available, "form", true, false);
         }
         if (belowReorder !== undefined) {
-          _payload[`below_reorder`] = belowReorder;
+          appendQuery(_query, "below_reorder", belowReorder, "form", true, false);
         }
         if (reorderPoint !== undefined) {
-          _payload[`reorder_point`] = reorderPoint;
+          appendQuery(_query, "reorder_point", reorderPoint, "form", true, false);
         }
         if (expectedAt !== undefined) {
-          _payload[`expected_at`] = expectedAt;
+          appendQuery(_query, "expected_at", expectedAt, "form", true, false);
         }
         if (availabilityCode !== undefined) {
-          _payload[`availability_code`] = availabilityCode;
+          appendQuery(_query, "availability_code", availabilityCode, "form", true, false);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          appendQuery(_query, "metadata", metadata, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          appendQuery(_query, "external_refs", externalRefs, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = sourceData;
+          appendQuery(_query, "source_data", sourceData, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1143,6 +1270,7 @@ const createSpecs: PromptSpec[] = [
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product this row tracks, as the products app knows it. A row tracks a `product_id` or a `sku` — the database insists on at least one (CHECK `product_id is not null or sku is not null`) — and matching is exact: a row keyed by SKU is not found by product id.", type: "string", required: false },
   { key: "reorderPoint", option: "--reorder-point <reorder-point>", name: "reorder_point", description: "The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts). Null falls back to the `reorder_point_default` setting, so replenishment works without a threshold per SKU; 0 never alerts, which is how one row opts out.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number this row tracks when there is no product id, which is the normal case for an ERP-stocked catalogue. Exact match, and the identity every stock call may use instead of a uuid.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`create`)
@@ -1152,18 +1280,24 @@ inventoriesStock
   .option(`--expected-at <expected-at>`, `When this item is expected back in stock at this location — a DATE, not a timestamp, because a supplier promises a day and not an hour. It is the single most asked-for fact about an article that is out of stock, and the one a buyer telephones sales for: a storefront shows it on the article page next to the availability state. Nothing in this app COMPUTES it — no reorder alert, no allocation, no event: it is written by whoever knows (an ERP feed, or an operator on the stock row). It is read in one place, POST /inventories/availability, which answers it per location and rolls the earliest one up for an item that cannot be had now. A past date is stored as sent: it means the promise was missed, which is worth showing rather than hiding. Send it as YYYY-MM-DD; null clears it, which is what a receipt that arrived should do.`)
   .option(`--metadata <metadata>`, `Free-form data the tenant keeps on this stock row, and ONE key this app reads: \`backorder\`. A literal boolean \`true\` there opts this item into backorders while \`backorder_policy\` is 'allow_per_sku' — anything else, including the string "true", does not, and the reservation is refused with 422. That is how a merchant backorders the supplier-stocked half of a catalogue without promising the rest.`)
   .option(`--product-id <product-id>`, `The product this row tracks, as the products app knows it. A row tracks a \`product_id\` or a \`sku\` — the database insists on at least one (CHECK \`product_id is not null or sku is not null\`) — and matching is exact: a row keyed by SKU is not found by product id.`)
-  .option(`--reorder-point <reorder-point>`, `The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts). Null falls back to the \`reorder_point_default\` setting, so replenishment works without a threshold per SKU; 0 never alerts, which is how one row opts out.`, parseInteger)
+  .option(`--reorder-point <reorder-point>`, `The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts). Null falls back to the \`reorder_point_default\` setting, so replenishment works without a threshold per SKU; 0 never alerts, which is how one row opts out.`, parseNumber)
   .option(`--sku <sku>`, `The article number this row tracks when there is no product id, which is the normal case for an ERP-stocked catalogue. Exact match, and the identity every stock call may use instead of a uuid.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { locationId, availabilityCode, expectedAt, metadata, productId, reorderPoint, sku } = await promptForMissing(
+        const { locationId, availabilityCode, expectedAt, metadata, productId, reorderPoint, sku, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/stock`;
+        const _apiPath = "\/inventories\/stock";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1173,34 +1307,40 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (availabilityCode !== undefined) {
-          _payload[`availability_code`] = availabilityCode;
+          _payload["availability_code"] = availabilityCode;
         }
         if (expectedAt !== undefined) {
-          _payload[`expected_at`] = expectedAt;
+          _payload["expected_at"] = expectedAt;
         }
         if (locationId !== undefined) {
-          _payload[`location_id`] = locationId;
+          _payload["location_id"] = locationId;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (reorderPoint !== undefined) {
-          _payload[`reorder_point`] = reorderPoint;
+          _payload["reorder_point"] = reorderPoint;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1210,6 +1350,7 @@ registerPromptSpecs(inventoriesStock.commands.at(-1)!, createSpecs, { method: "p
 const migrateProductsSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Where to resume: the `cursor` the previous call answered. Omit it, or send null, to start at the first record.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing and answers what a real run would link.", type: "boolean", required: false, default: "true" },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`migrate-products`)
@@ -1227,16 +1368,22 @@ Every linked stock row is an update, so it publishes \`stock_level.updated\` lik
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, dryRun } = await promptForMissing(
+        const { cursor, dryRun, idempotencyKey } = await promptForMissing(
           _options,
           migrateProductsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/stock/migrate-products`;
+        const _apiPath = "\/inventories\/stock\/migrate-products";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1246,19 +1393,25 @@ Every linked stock row is an update, so it publishes \`stock_level.updated\` lik
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1267,31 +1420,43 @@ Every linked stock row is an update, so it publishes \`stock_level.updated\` lik
 registerPromptSpecs(inventoriesStock.commands.at(-1)!, migrateProductsSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The stock row.", type: "string", required: true, resource: { listPath: "/inventories/stock", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`delete`)
   .description(`Stops tracking one item at one location. A stock level is ONE item at ONE location, and it carries two numbers, neither of which is the sellable one: \`on_hand\` is what is physically there INCLUDING everything already promised, and \`reserved\` is what has been promised — it never reduces \`on_hand\`. What may still be sold is their difference, \`available\`, which the database works out from the two on every write (a generated column): it can be read, filtered and ordered by, and never written. \`below_reorder\` beside it is true while \`available\` is at or below the row's OWN \`reorder_point\` (above 0); the tenant default is not part of it, which is what GET /inventories/reorder-alerts adds. A deleted balance is not recoverable: the ledger is the audit trail, not the source of truth, and nothing in this app ever replays it to rebuild a number — so the next receipt for the same item here creates a FRESH row at zero, standing next to movements that say otherwise. That used to be a trap a caller discovered afterwards. It is a stated property now, because the route REFUSES while the row still holds anything, and answers 409 with what it holds. The two things that block are the location delete's two, asked of one row. A reservation still \`active\` against this item at this location is the sharper one: /release and /commit look their stock row up by (location, item) on the very next call and would find nothing, so the hold would lower no \`reserved\` and /commit would book the whole quantity as a shortfall — orphaned immediately rather than eventually. \`on_hand\` above zero is the stronger one: deleting a LOCATION at least meant "close this warehouse" and took the balances as a side effect of the cascade, while this row IS the balance, so the delete can only ever mean "no longer tracked here" — true once the number is zero and a lie while it is not. POST /inventories/stock/{id}/adjust to zero is the operation that makes it true, and it BOOKS the movement, so the stock leaves through the ledger instead of vanishing with the row. Nothing points at it by foreign key, so the database takes nothing else with it. History therefore never blocks and is never deleted — the ledger is keyed on (location, item) and never on this id, so its bookings survive a row that is gone, BY DESIGN, exactly as they survive a location that is gone.`)
   .option(`--id <id>`, `The stock row.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`inventories-stock delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/stock/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/stock\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1314,16 +1479,19 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/stock/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/stock\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1339,6 +1507,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The product this row tracks, as the products app knows it. A row tracks a `product_id` or a `sku` — the database insists on at least one (CHECK `product_id is not null or sku is not null`) — and matching is exact: a row keyed by SKU is not found by product id.", type: "string", required: false },
   { key: "reorderPoint", option: "--reorder-point <reorder-point>", name: "reorder_point", description: "The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts). Null falls back to the `reorder_point_default` setting, so replenishment works without a threshold per SKU; 0 never alerts, which is how one row opts out.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number this row tracks when there is no product id, which is the normal case for an ERP-stocked catalogue. Exact match, and the identity every stock call may use instead of a uuid.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`update`)
@@ -1349,18 +1518,24 @@ inventoriesStock
   .option(`--location-id <location-id>`, `The location this balance is held at — a \`locations\` row of this tenant (GET /inventories/locations). There is ONE stock row per (location, item): the same SKU in three warehouses is three rows, and what a storefront shows is their sum (POST /inventories/availability). Deleting the location deletes its stock rows with it. It has to exist already (GET /inventories/locations); an id no location carries is answered 400 by the foreign key, not 404.`)
   .option(`--metadata <metadata>`, `Free-form data the tenant keeps on this stock row, and ONE key this app reads: \`backorder\`. A literal boolean \`true\` there opts this item into backorders while \`backorder_policy\` is 'allow_per_sku' — anything else, including the string "true", does not, and the reservation is refused with 422. That is how a merchant backorders the supplier-stocked half of a catalogue without promising the rest.`)
   .option(`--product-id <product-id>`, `The product this row tracks, as the products app knows it. A row tracks a \`product_id\` or a \`sku\` — the database insists on at least one (CHECK \`product_id is not null or sku is not null\`) — and matching is exact: a row keyed by SKU is not found by product id.`)
-  .option(`--reorder-point <reorder-point>`, `The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts). Null falls back to the \`reorder_point_default\` setting, so replenishment works without a threshold per SKU; 0 never alerts, which is how one row opts out.`, parseInteger)
+  .option(`--reorder-point <reorder-point>`, `The available quantity at or below which this row belongs on the replenishment worklist (GET /inventories/reorder-alerts). Null falls back to the \`reorder_point_default\` setting, so replenishment works without a threshold per SKU; 0 never alerts, which is how one row opts out.`, parseNumber)
   .option(`--sku <sku>`, `The article number this row tracks when there is no product id, which is the normal case for an ERP-stocked catalogue. Exact match, and the identity every stock call may use instead of a uuid.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, availabilityCode, expectedAt, locationId, metadata, productId, reorderPoint, sku } = await promptForMissing(
+        const { id, availabilityCode, expectedAt, locationId, metadata, productId, reorderPoint, sku, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/stock/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/stock\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1370,34 +1545,40 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (availabilityCode !== undefined) {
-          _payload[`availability_code`] = availabilityCode;
+          _payload["availability_code"] = availabilityCode;
         }
         if (expectedAt !== undefined) {
-          _payload[`expected_at`] = expectedAt;
+          _payload["expected_at"] = expectedAt;
         }
         if (locationId !== undefined) {
-          _payload[`location_id`] = locationId;
+          _payload["location_id"] = locationId;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (reorderPoint !== undefined) {
-          _payload[`reorder_point`] = reorderPoint;
+          _payload["reorder_point"] = reorderPoint;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1408,23 +1589,30 @@ const adjustSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The stock row to correct.", type: "string", required: true, resource: { listPath: "/inventories/stock", hasLimit: true } },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "The SIGNED correction to this row's `on_hand`: −3 writes off three, +3 finds three. A delta, not the new balance. Zero is refused (400). A correction that would take `on_hand` below zero is a 422 the database insists on; one that would take it below this row's own `reserved` is a 422 the `allow_negative_stock` setting can permit.", type: "number", required: true },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why this row is being corrected, written onto the ledger booking. Owed unless `movement_reason_required` is 'none'.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`adjust`)
   .description(`Corrects the balance of ONE stock row, and only that one. It is the row-scoped twin of POST /inventories/adjust: the row already knows its location and item, so a caller owes nothing but a SIGNED delta on \`on_hand\` — positive to add, negative to take away — and a reason for it. The delta is not written onto the balance either; it is booked into the movements ledger as an \`adjustment\` and the balance follows, which is why the answer hands back the row at its new value instead of an acknowledgement. This is the route that replaced the Cockpit's editable on_hand field.`)
   .option(`--id <id>`, `The stock row to correct.`)
-  .option(`--quantity <quantity>`, `The SIGNED correction to this row's \`on_hand\`: −3 writes off three, +3 finds three. A delta, not the new balance. Zero is refused (400). A correction that would take \`on_hand\` below zero is a 422 the database insists on; one that would take it below this row's own \`reserved\` is a 422 the \`allow_negative_stock\` setting can permit.`, parseInteger)
+  .option(`--quantity <quantity>`, `The SIGNED correction to this row's \`on_hand\`: −3 writes off three, +3 finds three. A delta, not the new balance. Zero is refused (400). A correction that would take \`on_hand\` below zero is a 422 the database insists on; one that would take it below this row's own \`reserved\` is a 422 the \`allow_negative_stock\` setting can permit.`, parseNumber)
   .option(`--reason <reason>`, `Why this row is being corrected, written onto the ledger booking. Owed unless \`movement_reason_required\` is 'none'.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, quantity, reason } = await promptForMissing(
+        const { id, quantity, reason, idempotencyKey } = await promptForMissing(
           _options,
           adjustSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/stock/{id}/adjust`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/stock\/{id}\/adjust".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1434,19 +1622,25 @@ inventoriesStock
           Object.assign(_payload, body as RequestParams);
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1475,23 +1669,26 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/vocabularies`;
+        const _apiPath = "\/inventories\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1515,16 +1712,19 @@ inventoriesStock
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/inventories\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

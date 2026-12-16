@@ -1,12 +1,18 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -14,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const journeysTimeline = new Command("journeys-timeline")
+export const journeysTimeline = commandGroup("journeys-timeline")
   .description(
     commandDescriptions["journeysTimeline"] ??
       `What happened to each enrollment, step by step: entered, waited, sent, skipped and why, clicked, reached the goal, left.`,
@@ -67,56 +73,59 @@ journeysTimeline
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/enrollment-events`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/journeys\/enrollment-events";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (enrollmentId !== undefined) {
-          _payload[`enrollment_id`] = enrollmentId;
+          appendQuery(_query, "enrollment_id", enrollmentId, "form", true, false);
         }
         if (journeyId !== undefined) {
-          _payload[`journey_id`] = journeyId;
+          appendQuery(_query, "journey_id", journeyId, "form", true, false);
         }
         if (timelineVersion !== undefined) {
-          _payload[`version`] = timelineVersion;
+          appendQuery(_query, "version", timelineVersion, "form", true, false);
         }
         if (stepKey !== undefined) {
-          _payload[`step_key`] = stepKey;
+          appendQuery(_query, "step_key", stepKey, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (outcome !== undefined) {
-          _payload[`outcome`] = outcome;
+          appendQuery(_query, "outcome", outcome, "form", true, false);
         }
         if (eventKey !== undefined) {
-          _payload[`event_key`] = eventKey;
+          appendQuery(_query, "event_key", eventKey, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -139,16 +148,19 @@ journeysTimeline
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/enrollment-events/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/journeys\/enrollment-events\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

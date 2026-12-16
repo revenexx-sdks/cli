@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const campaignsAttribution = new Command("campaigns-attribution")
+export const campaignsAttribution = commandGroup("campaigns-attribution")
   .description(
     commandDescriptions["campaignsAttribution"] ??
       `The attribution ledger: one fact per order, campaign and touch, with first- and last-touch flags and linear and time-decay weights so a report can pick its model. Facts are never deleted; a return reduces the amount still credited. The sweep records what the owning apps keep to be read.`,
@@ -81,74 +86,77 @@ campaignsAttribution
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/attribution-facts`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/campaigns\/attribution-facts";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (factKey !== undefined) {
-          _payload[`fact_key`] = factKey;
+          appendQuery(_query, "fact_key", factKey, "form", true, false);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          appendQuery(_query, "campaign_id", campaignId, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
         if (orderNumber !== undefined) {
-          _payload[`order_number`] = orderNumber;
+          appendQuery(_query, "order_number", orderNumber, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (touchKind !== undefined) {
-          _payload[`touch_kind`] = touchKind;
+          appendQuery(_query, "touch_kind", touchKind, "form", true, false);
         }
         if (touchRef !== undefined) {
-          _payload[`touch_ref`] = touchRef;
+          appendQuery(_query, "touch_ref", touchRef, "form", true, false);
         }
         if (variantId !== undefined) {
-          _payload[`variant_id`] = variantId;
+          appendQuery(_query, "variant_id", variantId, "form", true, false);
         }
         if (isFirstTouch !== undefined) {
-          _payload[`is_first_touch`] = isFirstTouch;
+          appendQuery(_query, "is_first_touch", isFirstTouch, "form", true, false);
         }
         if (isLastTouch !== undefined) {
-          _payload[`is_last_touch`] = isLastTouch;
+          appendQuery(_query, "is_last_touch", isLastTouch, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -171,16 +179,19 @@ campaignsAttribution
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/attribution-facts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/campaigns\/attribution-facts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -189,38 +200,51 @@ campaignsAttribution
 registerPromptSpecs(campaignsAttribution.commands.at(-1)!, getSpecs, { method: "get" });
 const sweepSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 campaignsAttribution
   .command(`sweep`)
   .description(`The hourly schedule, callable by hand: reads committed redemptions of attached promotions and orders placed in the last 48 hours from their apps, and records facts under the same keys the event handlers use. Also moves campaigns whose window opened or closed.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           sweepSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/attribution/sweep`;
+        const _apiPath = "\/campaigns\/attribution\/sweep";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const quotesQuotes = new Command("quotes-quotes")
+export const quotesQuotes = commandGroup("quotes-quotes")
   .description(
     commandDescriptions["quotesQuotes"] ??
       `Asking for a quote, opening one at a desk, and reading what a quote says.`,
@@ -48,28 +53,31 @@ quotesQuotes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/open-items`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/quotes\/open-items";
+        const _query: QueryPair[] = [];
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -119,56 +127,59 @@ quotesQuotes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/quotes`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/quotes\/quotes";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (origin !== undefined) {
-          _payload[`origin`] = origin;
+          appendQuery(_query, "origin", origin, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (ownerId !== undefined) {
-          _payload[`owner_id`] = ownerId;
+          appendQuery(_query, "owner_id", ownerId, "form", true, false);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          appendQuery(_query, "cart_id", cartId, "form", true, false);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          appendQuery(_query, "number", number, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -177,7 +188,7 @@ quotesQuotes
 registerPromptSpecs(quotesQuotes.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code every amount is read in.", type: "string", required: true },
-  { key: "items", option: "--items [items...]", name: "items", description: "The positions. At least one.", type: "array", required: true },
+  { key: "items", option: "--items <items>", name: "items", description: "The positions. At least one.", type: "object", required: true },
   { key: "billingAddress", option: "--billing-address <billing-address>", name: "billing_address", description: "Where an invoice would go, in the platform address type (customers app). The old flat shape (`street`, `zip`, `city`, `country`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.", type: "object", required: false },
   { key: "buyer", option: "--buyer <buyer>", name: "buyer", description: "Name and address of the customer.", type: "object", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "Who the quote is for.", type: "string", required: false },
@@ -191,12 +202,13 @@ const createSpecs: PromptSpec[] = [
   { key: "shippingAddress", option: "--shipping-address <shipping-address>", name: "shipping_address", description: "Where the goods would go, in the platform address type (customers app). The old flat shape (`street`, `zip`, `city`, `country`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.", type: "object", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this quote was last confirmed against its source.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 quotesQuotes
   .command(`create`)
   .description(`Sales opens a quote for a customer who never sent a cart — the normal case when a salesperson quotes over the phone. It starts on the desk rather than in the queue, because the person opening it IS the desk. A SALES USER needs \`revenexx.quotes.manage\` (403 \`permission_missing\` without it) and reaches only the quotes of the organizations in the data scope the gateway states for that key; any other quote is a 404, and a quote they open names a customer in that scope. They act as the seller, and the trail records them as \`rep:<code>\`.`)
   .option(`--currency <currency>`, `ISO 4217 code every amount is read in.`)
-  .option(`--items [items...]`, `The positions. At least one.`)
+  .option(`--items <items>`, `The positions. At least one.`)
   .option(`--billing-address <billing-address>`, `Where an invoice would go, in the platform address type (customers app). The old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.`)
   .option(`--buyer <buyer>`, `Name and address of the customer.`)
   .option(`--contact-id <contact-id>`, `Who the quote is for.`)
@@ -210,16 +222,22 @@ quotesQuotes
   .option(`--shipping-address <shipping-address>`, `Where the goods would go, in the platform address type (customers app). The old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.`)
   .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this quote was last confirmed against its source.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { currency, items, billingAddress, buyer, contactId, externalId, externalRefs, metadata, organizationId, ownerId, reason, sellerNote, shippingAddress, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { currency, items, billingAddress, buyer, contactId, externalId, externalRefs, metadata, organizationId, ownerId, reason, sellerNote, shippingAddress, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/quotes`;
+        const _apiPath = "\/quotes\/quotes";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -229,58 +247,64 @@ quotesQuotes
           Object.assign(_payload, body as RequestParams);
         }
         if (billingAddress !== undefined) {
-          _payload[`billing_address`] = resolveBodyParam(billingAddress);
+          _payload["billing_address"] = resolveBodyParam(billingAddress);
         }
         if (buyer !== undefined) {
-          _payload[`buyer`] = resolveBodyParam(buyer);
+          _payload["buyer"] = resolveBodyParam(buyer);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (ownerId !== undefined) {
-          _payload[`owner_id`] = ownerId;
+          _payload["owner_id"] = ownerId;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (sellerNote !== undefined) {
-          _payload[`seller_note`] = sellerNote;
+          _payload["seller_note"] = sellerNote;
         }
         if (shippingAddress !== undefined) {
-          _payload[`shipping_address`] = resolveBodyParam(shippingAddress);
+          _payload["shipping_address"] = resolveBodyParam(shippingAddress);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -303,16 +327,19 @@ quotesQuotes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/quotes/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/quotes\/quotes\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -322,22 +349,29 @@ registerPromptSpecs(quotesQuotes.commands.at(-1)!, getSpecs, { method: "get" });
 const copySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The quote to copy.", type: "string", required: true, resource: { listPath: "/quotes/quotes", hasLimit: true } },
   { key: "parts", option: "--parts [parts...]", name: "parts", description: "What to copy along. `items` is the only part.", type: "array", required: false, enum: ["items"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 quotesQuotes
   .command(`copy`)
   .description(`Opens a new quote from an existing one, as the desk's own work: it takes the next number, starts \`in_review\` with revision 1 and no request date, keeps the customer, the addresses, the carriage and the notes, and carries none of the original's decisions, deadline, cart or source keys. \`parts: ["items"]\` (the default) copies the positions with their prices and discounts, every decision open again. A SALES USER needs \`revenexx.quotes.manage\` (403 \`permission_missing\` without it) and reaches only the quotes of the organizations in the data scope the gateway states for that key; any other quote is a 404, and a quote they open names a customer in that scope. They act as the seller, and the trail records them as \`rep:<code>\`.`)
   .option(`--id <id>`, `The quote to copy.`)
   .option(`--parts [parts...]`, `What to copy along. \`items\` is the only part.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, parts } = await promptForMissing(
+        const { id, parts, idempotencyKey } = await promptForMissing(
           _options,
           copySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/quotes/{id}/copy`.replace(`{id}`, id);
+        const _apiPath = "\/quotes\/quotes\/{id}\/copy".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -347,16 +381,22 @@ quotesQuotes
           Object.assign(_payload, body as RequestParams);
         }
         if (parts !== undefined) {
-          _payload[`parts`] = parts;
+          _payload["parts"] = parts;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -381,19 +421,22 @@ quotesQuotes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/quotes/{id}/detail`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/quotes\/quotes\/{id}\/detail".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (audience !== undefined) {
-          _payload[`audience`] = audience;
+          appendQuery(_query, "audience", audience, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -416,16 +459,19 @@ quotesQuotes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/quotes/{id}/items`.replace(`{id}`, id);
+        const _apiPath = "\/quotes\/quotes\/{id}\/items".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -434,7 +480,7 @@ quotesQuotes
 registerPromptSpecs(quotesQuotes.commands.at(-1)!, itemsSpecs, { method: "get" });
 const requestSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code every amount is read in.", type: "string", required: true },
-  { key: "items", option: "--items [items...]", name: "items", description: "The positions asked about. At least one.", type: "array", required: true },
+  { key: "items", option: "--items <items>", name: "items", description: "The positions asked about. At least one.", type: "object", required: true },
   { key: "billingAddress", option: "--billing-address <billing-address>", name: "billing_address", description: "Where an invoice would go, in the platform address type (customers app). The old flat shape (`street`, `zip`, `city`, `country`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.", type: "object", required: false },
   { key: "buyer", option: "--buyer <buyer>", name: "buyer", description: "Name and address of who is asking.", type: "object", required: false },
   { key: "buyerNote", option: "--buyer-note <buyer-note>", name: "buyer_note", description: "What the buyer wants to say about the request.", type: "string", required: false },
@@ -448,12 +494,13 @@ const requestSpecs: PromptSpec[] = [
   { key: "shippingAddress", option: "--shipping-address <shipping-address>", name: "shipping_address", description: "Where the goods would go, in the platform address type (customers app). The old flat shape (`street`, `zip`, `city`, `country`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.", type: "object", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this quote was last confirmed against its source.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 quotesQuotes
   .command(`request`)
   .description(`A buyer sends a basket in and asks for a price. The positions are COPIED onto the quote rather than referenced, so the buyer can keep shopping and the quote does not change under the merchant's desk. Commits the buyer to nothing: the answer is a numbered request waiting for a price.`)
   .option(`--currency <currency>`, `ISO 4217 code every amount is read in.`)
-  .option(`--items [items...]`, `The positions asked about. At least one.`)
+  .option(`--items <items>`, `The positions asked about. At least one.`)
   .option(`--billing-address <billing-address>`, `Where an invoice would go, in the platform address type (customers app). The old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.`)
   .option(`--buyer <buyer>`, `Name and address of who is asking.`)
   .option(`--buyer-note <buyer-note>`, `What the buyer wants to say about the request.`)
@@ -467,16 +514,22 @@ quotesQuotes
   .option(`--shipping-address <shipping-address>`, `Where the goods would go, in the platform address type (customers app). The old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.`)
   .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this quote was last confirmed against its source.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { currency, items, billingAddress, buyer, buyerNote, cartId, contactId, externalId, externalRefs, metadata, organizationId, reason, shippingAddress, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { currency, items, billingAddress, buyer, buyerNote, cartId, contactId, externalId, externalRefs, metadata, organizationId, reason, shippingAddress, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
           _options,
           requestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/request`;
+        const _apiPath = "\/quotes\/request";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -486,58 +539,64 @@ quotesQuotes
           Object.assign(_payload, body as RequestParams);
         }
         if (billingAddress !== undefined) {
-          _payload[`billing_address`] = resolveBodyParam(billingAddress);
+          _payload["billing_address"] = resolveBodyParam(billingAddress);
         }
         if (buyer !== undefined) {
-          _payload[`buyer`] = resolveBodyParam(buyer);
+          _payload["buyer"] = resolveBodyParam(buyer);
         }
         if (buyerNote !== undefined) {
-          _payload[`buyer_note`] = buyerNote;
+          _payload["buyer_note"] = buyerNote;
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (shippingAddress !== undefined) {
-          _payload[`shipping_address`] = resolveBodyParam(shippingAddress);
+          _payload["shipping_address"] = resolveBodyParam(shippingAddress);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -551,16 +610,19 @@ quotesQuotes
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/vocabularies`;
+        const _apiPath = "\/quotes\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -582,16 +644,19 @@ quotesQuotes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/quotes\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

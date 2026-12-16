@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const mailingsMailings = new Command("mailings-mailings")
+export const mailingsMailings = commandGroup("mailings-mailings")
   .description(
     commandDescriptions["mailingsMailings"] ??
       `The mailings: one planned send of one marketing mail to one audience under one subscription type. A draft is edited, checked against the checklist, scheduled, sent by the pipeline and read back; once it reached recipients it keeps its content.`,
@@ -87,80 +91,83 @@ mailingsMailings
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/mailings\/mailings";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (folder !== undefined) {
-          _payload[`folder`] = folder;
+          appendQuery(_query, "folder", folder, "form", true, false);
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          appendQuery(_query, "campaign_ref", campaignRef, "form", true, false);
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          appendQuery(_query, "audience_id", audienceId, "form", true, false);
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          appendQuery(_query, "subscription_type", subscriptionType, "form", true, false);
         }
         if (templateKey !== undefined) {
-          _payload[`template_key`] = templateKey;
+          appendQuery(_query, "template_key", templateKey, "form", true, false);
         }
         if (starter !== undefined) {
-          _payload[`starter`] = starter;
+          appendQuery(_query, "starter", starter, "form", true, false);
         }
         if (timezoneMode !== undefined) {
-          _payload[`timezone_mode`] = timezoneMode;
+          appendQuery(_query, "timezone_mode", timezoneMode, "form", true, false);
         }
         if (duplicatedFromId !== undefined) {
-          _payload[`duplicated_from_id`] = duplicatedFromId;
+          appendQuery(_query, "duplicated_from_id", duplicatedFromId, "form", true, false);
         }
         if (abStatus !== undefined) {
-          _payload[`ab_status`] = abStatus;
+          appendQuery(_query, "ab_status", abStatus, "form", true, false);
         }
         if (sentFrom !== undefined) {
-          _payload[`sent_from`] = sentFrom;
+          appendQuery(_query, "sent_from", sentFrom, "form", true, false);
         }
         if (sentTo !== undefined) {
-          _payload[`sent_to`] = sentTo;
+          appendQuery(_query, "sent_to", sentTo, "form", true, false);
         }
         if (scheduledFrom !== undefined) {
-          _payload[`scheduled_from`] = scheduledFrom;
+          appendQuery(_query, "scheduled_from", scheduledFrom, "form", true, false);
         }
         if (scheduledTo !== undefined) {
-          _payload[`scheduled_to`] = scheduledTo;
+          appendQuery(_query, "scheduled_to", scheduledTo, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -178,7 +185,7 @@ const createSpecs: PromptSpec[] = [
   { key: "excludeAudienceIds", option: "--exclude-audience-ids [exclude-audience-ids...]", name: "exclude_audience_ids", description: "Audiences whose members do not receive the mailing, as a list of ids (at most 10).", type: "array", required: false },
   { key: "graymail", option: "--graymail <graymail>", name: "graymail", description: "Hold back recipients who received many marketing mails without a click. On by default.", type: "boolean", required: false },
   { key: "graymailSends", option: "--graymail-sends <graymail-sends>", name: "graymail_sends", description: "Overrides the graymail threshold of the settings for this mailing.", type: "integer", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "previewText", option: "--preview-text <preview-text>", name: "preview_text", description: "The line mail clients show after the subject. At most 200 characters.", type: "string", required: false },
   { key: "replyTo", option: "--reply-to <reply-to>", name: "reply_to", description: "Where replies go, if not to the sender.", type: "string", required: false },
   { key: "sendAt", option: "--send-at <send-at>", name: "send_at", description: "When the mailing goes out. Empty: as soon as it is scheduled.", type: "string", required: false },
@@ -190,6 +197,7 @@ const createSpecs: PromptSpec[] = [
   { key: "templateKey", option: "--template-key <template-key>", name: "template_key", description: "The key of the sequencer template of message class marketing the mailing renders.", type: "string", required: false },
   { key: "timezoneMode", option: "--timezone-mode <timezone-mode>", name: "timezone_mode", description: "`tenant`: everybody at send_at. `recipient`: send_at read as wall-clock time and applied in each recipient market time zone.", type: "string", required: false, enum: ["tenant","recipient"] },
   { key: "voucherBatchId", option: "--voucher-batch-id <voucher-batch-id>", name: "voucher_batch_id", description: "The promotions voucher batch every recipient draws one code from at send time.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`create`)
@@ -221,16 +229,22 @@ mailingsMailings
   .option(`--template-key <template-key>`, `The key of the sequencer template of message class marketing the mailing renders.`)
   .option(`--timezone-mode <timezone-mode>`, `\`tenant\`: everybody at send_at. \`recipient\`: send_at read as wall-clock time and applied in each recipient market time zone.`)
   .option(`--voucher-batch-id <voucher-batch-id>`, `The promotions voucher batch every recipient draws one code from at send time.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, abTestShare, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId } = await promptForMissing(
+        const { name, abTestShare, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings`;
+        const _apiPath = "\/mailings\/mailings";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -240,156 +254,214 @@ mailingsMailings
           Object.assign(_payload, body as RequestParams);
         }
         if (abTestShare !== undefined) {
-          _payload[`ab_test_share`] = abTestShare;
+          _payload["ab_test_share"] = abTestShare;
         }
         if (abWaitHours !== undefined) {
-          _payload[`ab_wait_hours`] = abWaitHours;
+          _payload["ab_wait_hours"] = abWaitHours;
         }
         if (abWinnerRule !== undefined) {
-          _payload[`ab_winner_rule`] = abWinnerRule;
+          _payload["ab_winner_rule"] = abWinnerRule;
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          _payload["audience_id"] = audienceId;
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          _payload["campaign_ref"] = campaignRef;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (excludeAudienceIds !== undefined) {
-          _payload[`exclude_audience_ids`] = excludeAudienceIds;
+          _payload["exclude_audience_ids"] = excludeAudienceIds;
         }
         if (graymail !== undefined) {
-          _payload[`graymail`] = graymail;
+          _payload["graymail"] = graymail;
         }
         if (graymailSends !== undefined) {
-          _payload[`graymail_sends`] = graymailSends;
+          _payload["graymail_sends"] = graymailSends;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (previewText !== undefined) {
-          _payload[`preview_text`] = previewText;
+          _payload["preview_text"] = previewText;
         }
         if (replyTo !== undefined) {
-          _payload[`reply_to`] = replyTo;
+          _payload["reply_to"] = replyTo;
         }
         if (sendAt !== undefined) {
-          _payload[`send_at`] = sendAt;
+          _payload["send_at"] = sendAt;
         }
         if (sender !== undefined) {
-          _payload[`sender`] = sender;
+          _payload["sender"] = sender;
         }
         if (senderName !== undefined) {
-          _payload[`sender_name`] = senderName;
+          _payload["sender_name"] = senderName;
         }
         if (starter !== undefined) {
-          _payload[`starter`] = starter;
+          _payload["starter"] = starter;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          _payload["subscription_type"] = subscriptionType;
         }
         if (templateKey !== undefined) {
-          _payload[`template_key`] = templateKey;
+          _payload["template_key"] = templateKey;
         }
         if (timezoneMode !== undefined) {
-          _payload[`timezone_mode`] = timezoneMode;
+          _payload["timezone_mode"] = timezoneMode;
         }
         if (voucherBatchId !== undefined) {
-          _payload[`voucher_batch_id`] = voucherBatchId;
+          _payload["voucher_batch_id"] = voucherBatchId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(mailingsMailings.commands.at(-1)!, createSpecs, { method: "post" });
+const emptyTrashSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 mailingsMailings
   .command(`empty-trash`)
   .description(`Every mailing in the trash is deleted for good on its own terms. One that something still blocks stays in the trash and is named with its reason, so a partial success says exactly what remained. Not for a storefront contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          emptyTrashSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/trash/empty`;
+        const _apiPath = "\/mailings\/mailings\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(mailingsMailings.commands.at(-1)!, emptyTrashSpecs, { method: "post" });
+const purgeSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 mailingsMailings
   .command(`purge`)
   .description(`What the nightly purge does, callable by hand: every mailing in the trash for longer than the tenant trash retention (90 days unless the tenant set another) is deleted for good through the same rules as a second delete. A blocked one stays and carries its reason. When the retention cannot be read, nothing is deleted. Also the cron schedule.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          purgeSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/trash/purge`;
+        const _apiPath = "\/mailings\/mailings\/trash\/purge";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(mailingsMailings.commands.at(-1)!, purgeSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`delete`)
   .description(`The first DELETE moves the mailing into the trash: it stays, with everything hanging off it, and counts nowhere until it is restored. Only a mailing nobody received goes into the trash; a scheduled, sending or sent one is refused (\`trash_blocked\`, blocker \`mailing_sent\`) — cancel or archive it instead. A DELETE on a mailing already in the trash deletes it for good — refused while something still needs it, and not for a storefront contact.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`mailings-mailings delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -412,16 +484,19 @@ mailingsMailings
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -439,7 +514,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "excludeAudienceIds", option: "--exclude-audience-ids [exclude-audience-ids...]", name: "exclude_audience_ids", description: "Audiences whose members do not receive the mailing, as a list of ids (at most 10).", type: "array", required: false },
   { key: "graymail", option: "--graymail <graymail>", name: "graymail", description: "Hold back recipients who received many marketing mails without a click. On by default.", type: "boolean", required: false },
   { key: "graymailSends", option: "--graymail-sends <graymail-sends>", name: "graymail_sends", description: "Overrides the graymail threshold of the settings for this mailing.", type: "integer", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the marketer calls the mailing, e.g. Black Week Newsletter. Not shown to recipients.", type: "string", required: false },
   { key: "previewText", option: "--preview-text <preview-text>", name: "preview_text", description: "The line mail clients show after the subject. At most 200 characters.", type: "string", required: false },
   { key: "replyTo", option: "--reply-to <reply-to>", name: "reply_to", description: "Where replies go, if not to the sender.", type: "string", required: false },
@@ -452,6 +527,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "templateKey", option: "--template-key <template-key>", name: "template_key", description: "The key of the sequencer template of message class marketing the mailing renders.", type: "string", required: false },
   { key: "timezoneMode", option: "--timezone-mode <timezone-mode>", name: "timezone_mode", description: "`tenant`: everybody at send_at. `recipient`: send_at read as wall-clock time and applied in each recipient market time zone.", type: "string", required: false, enum: ["tenant","recipient"] },
   { key: "voucherBatchId", option: "--voucher-batch-id <voucher-batch-id>", name: "voucher_batch_id", description: "The promotions voucher batch every recipient draws one code from at send time.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`update`)
@@ -484,16 +560,22 @@ mailingsMailings
   .option(`--template-key <template-key>`, `The key of the sequencer template of message class marketing the mailing renders.`)
   .option(`--timezone-mode <timezone-mode>`, `\`tenant\`: everybody at send_at. \`recipient\`: send_at read as wall-clock time and applied in each recipient market time zone.`)
   .option(`--voucher-batch-id <voucher-batch-id>`, `The promotions voucher batch every recipient draws one code from at send time.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, abTestShare, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, name, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId } = await promptForMissing(
+        const { id, abTestShare, abWaitHours, abWinnerRule, audienceId, campaignRef, currency, excludeAudienceIds, graymail, graymailSends, metadata, name, previewText, replyTo, sendAt, sender, senderName, starter, subject, subscriptionType, templateKey, timezoneMode, voucherBatchId, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -503,79 +585,85 @@ mailingsMailings
           Object.assign(_payload, body as RequestParams);
         }
         if (abTestShare !== undefined) {
-          _payload[`ab_test_share`] = abTestShare;
+          _payload["ab_test_share"] = abTestShare;
         }
         if (abWaitHours !== undefined) {
-          _payload[`ab_wait_hours`] = abWaitHours;
+          _payload["ab_wait_hours"] = abWaitHours;
         }
         if (abWinnerRule !== undefined) {
-          _payload[`ab_winner_rule`] = abWinnerRule;
+          _payload["ab_winner_rule"] = abWinnerRule;
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          _payload["audience_id"] = audienceId;
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          _payload["campaign_ref"] = campaignRef;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (excludeAudienceIds !== undefined) {
-          _payload[`exclude_audience_ids`] = excludeAudienceIds;
+          _payload["exclude_audience_ids"] = excludeAudienceIds;
         }
         if (graymail !== undefined) {
-          _payload[`graymail`] = graymail;
+          _payload["graymail"] = graymail;
         }
         if (graymailSends !== undefined) {
-          _payload[`graymail_sends`] = graymailSends;
+          _payload["graymail_sends"] = graymailSends;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (previewText !== undefined) {
-          _payload[`preview_text`] = previewText;
+          _payload["preview_text"] = previewText;
         }
         if (replyTo !== undefined) {
-          _payload[`reply_to`] = replyTo;
+          _payload["reply_to"] = replyTo;
         }
         if (sendAt !== undefined) {
-          _payload[`send_at`] = sendAt;
+          _payload["send_at"] = sendAt;
         }
         if (sender !== undefined) {
-          _payload[`sender`] = sender;
+          _payload["sender"] = sender;
         }
         if (senderName !== undefined) {
-          _payload[`sender_name`] = senderName;
+          _payload["sender_name"] = senderName;
         }
         if (starter !== undefined) {
-          _payload[`starter`] = starter;
+          _payload["starter"] = starter;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          _payload["subscription_type"] = subscriptionType;
         }
         if (templateKey !== undefined) {
-          _payload[`template_key`] = templateKey;
+          _payload["template_key"] = templateKey;
         }
         if (timezoneMode !== undefined) {
-          _payload[`timezone_mode`] = timezoneMode;
+          _payload["timezone_mode"] = timezoneMode;
         }
         if (voucherBatchId !== undefined) {
-          _payload[`voucher_batch_id`] = voucherBatchId;
+          _payload["voucher_batch_id"] = voucherBatchId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -600,19 +688,22 @@ mailingsMailings
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/ab-split`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/mailings\/mailings\/{id}\/ab-split".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (share !== undefined) {
-          _payload[`share`] = share;
+          appendQuery(_query, "share", share, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -635,16 +726,19 @@ mailingsMailings
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/ab-test`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/ab-test".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -654,39 +748,52 @@ registerPromptSpecs(mailingsMailings.commands.at(-1)!, abTestSpecs, { method: "g
 const archiveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`archive`)
   .description(`Archive a mailing`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           archiveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/archive`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/archive".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -696,39 +803,52 @@ registerPromptSpecs(mailingsMailings.commands.at(-1)!, archiveSpecs, { method: "
 const cancelSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`cancel`)
   .description(`Nothing more is handed to the sequencer. Recipients already handed over keep their mail.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           cancelSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/cancel`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/cancel".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -751,16 +871,19 @@ mailingsMailings
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/checklist`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/checklist".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -770,39 +893,52 @@ registerPromptSpecs(mailingsMailings.commands.at(-1)!, checklistSpecs, { method:
 const duplicateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`duplicate`)
   .description(`Any mailing, sent ones included. The copy keeps content, audience and settings, and drops the send time and the campaign.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           duplicateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/duplicate`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/duplicate".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -825,16 +961,19 @@ mailingsMailings
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/inbox`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/inbox".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -851,6 +990,7 @@ const previewSpecs: PromptSpec[] = [
   { key: "locale", option: "--locale <locale>", name: "locale", type: "string", required: false },
   { key: "market", option: "--market <market>", name: "market", description: "The market code to price and render for.", type: "string", required: false },
   { key: "variantId", option: "--variant-id <variant-id>", name: "variant_id", description: "Render one A/B variant of this mailing.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`preview`)
@@ -864,16 +1004,22 @@ mailingsMailings
   .option(`--locale <locale>`, ``)
   .option(`--market <market>`, `The market code to price and render for.`)
   .option(`--variant-id <variant-id>`, `Render one A/B variant of this mailing.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, contactId, device, email, firstName, lastName, locale, market, variantId } = await promptForMissing(
+        const { id, contactId, device, email, firstName, lastName, locale, market, variantId, idempotencyKey } = await promptForMissing(
           _options,
           previewSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/preview`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/preview".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -883,37 +1029,43 @@ mailingsMailings
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (device !== undefined) {
-          _payload[`device`] = device;
+          _payload["device"] = device;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (firstName !== undefined) {
-          _payload[`first_name`] = firstName;
+          _payload["first_name"] = firstName;
         }
         if (lastName !== undefined) {
-          _payload[`last_name`] = lastName;
+          _payload["last_name"] = lastName;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (variantId !== undefined) {
-          _payload[`variant_id`] = variantId;
+          _payload["variant_id"] = variantId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -936,16 +1088,19 @@ mailingsMailings
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/reach`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/reach".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -954,30 +1109,42 @@ mailingsMailings
 registerPromptSpecs(mailingsMailings.commands.at(-1)!, reachSpecs, { method: "get" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`restore`)
   .description(`Clears the trash marks on the mailing. Its parts were never touched, so they come back with it, in the state it was in. The same right as deleting.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -989,6 +1156,7 @@ const scheduleSpecs: PromptSpec[] = [
   { key: "sendAt", option: "--send-at <send-at>", name: "send_at", description: "An ISO time, `now`, or null for at once. Omitted: the mailing own send_at.", type: "string", required: false },
   { key: "start", option: "--start <start>", name: "start", description: "false leaves even a send-at-once mailing to the next pipeline run.", type: "boolean", required: false },
   { key: "timezoneMode", option: "--timezone-mode <timezone-mode>", name: "timezone_mode", description: "Overrides the mailing time zone mode.", type: "string", required: false, enum: ["tenant","recipient"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`schedule`)
@@ -1002,16 +1170,22 @@ mailingsMailings
       value === undefined ? true : parseBool(value),
   )
   .option(`--timezone-mode <timezone-mode>`, `Overrides the mailing time zone mode.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, sendAt, start, timezoneMode } = await promptForMissing(
+        const { id, sendAt, start, timezoneMode, idempotencyKey } = await promptForMissing(
           _options,
           scheduleSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/schedule`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/schedule".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1021,22 +1195,28 @@ mailingsMailings
           Object.assign(_payload, body as RequestParams);
         }
         if (sendAt !== undefined) {
-          _payload[`send_at`] = sendAt;
+          _payload["send_at"] = sendAt;
         }
         if (start !== undefined) {
-          _payload[`start`] = start;
+          _payload["start"] = start;
         }
         if (timezoneMode !== undefined) {
-          _payload[`timezone_mode`] = timezoneMode;
+          _payload["timezone_mode"] = timezoneMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1049,6 +1229,7 @@ const testSpecs: PromptSpec[] = [
   { key: "market", option: "--market <market>", name: "market", type: "string", required: false },
   { key: "recipients", option: "--recipients [recipients...]", name: "recipients", type: "array", required: false },
   { key: "variantId", option: "--variant-id <variant-id>", name: "variant_id", description: "Send one A/B variant of this mailing.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`test`)
@@ -1058,16 +1239,22 @@ mailingsMailings
   .option(`--market <market>`, ``)
   .option(`--recipients [recipients...]`, ``)
   .option(`--variant-id <variant-id>`, `Send one A/B variant of this mailing.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, locale, market, recipients, variantId } = await promptForMissing(
+        const { id, locale, market, recipients, variantId, idempotencyKey } = await promptForMissing(
           _options,
           testSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/test`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/test".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1077,25 +1264,31 @@ mailingsMailings
           Object.assign(_payload, body as RequestParams);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (recipients !== undefined) {
-          _payload[`recipients`] = recipients;
+          _payload["recipients"] = recipients;
         }
         if (variantId !== undefined) {
-          _payload[`variant_id`] = variantId;
+          _payload["variant_id"] = variantId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1105,39 +1298,52 @@ registerPromptSpecs(mailingsMailings.commands.at(-1)!, testSpecs, { method: "pos
 const unarchiveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/mailings/mailings", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 mailingsMailings
   .command(`unarchive`)
   .description(`Take a mailing out of the archive`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           unarchiveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/mailings/{id}/unarchive`.replace(`{id}`, id);
+        const _apiPath = "\/mailings\/mailings\/{id}\/unarchive".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

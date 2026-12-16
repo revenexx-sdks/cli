@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const loyaltyBonus = new Command("loyalty-bonus")
+export const loyaltyBonus = commandGroup("loyalty-bonus")
   .description(
     commandDescriptions["loyaltyBonus"] ??
       `Yearly turnover bonus agreements per company: base turnover of last year, frozen tiers, turnover from orders or ERP imports, progress and projection, and the close of the year — calculate, approve once receivables are paid, pay or forfeit.`,
@@ -96,95 +100,98 @@ loyaltyBonus
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/loyalty\/bonus-agreements";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (programId !== undefined) {
-          _payload[`program_id`] = programId;
+          appendQuery(_query, "program_id", programId, "form", true, false);
         }
         if (membershipId !== undefined) {
-          _payload[`membership_id`] = membershipId;
+          appendQuery(_query, "membership_id", membershipId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (period !== undefined) {
-          _payload[`period`] = period;
+          appendQuery(_query, "period", period, "form", true, false);
         }
         if (periodStart !== undefined) {
-          _payload[`period_start`] = periodStart;
+          appendQuery(_query, "period_start", periodStart, "form", true, false);
         }
         if (periodEnd !== undefined) {
-          _payload[`period_end`] = periodEnd;
+          appendQuery(_query, "period_end", periodEnd, "form", true, false);
         }
         if (baseSource !== undefined) {
-          _payload[`base_source`] = baseSource;
+          appendQuery(_query, "base_source", baseSource, "form", true, false);
         }
         if (turnoverSource !== undefined) {
-          _payload[`turnover_source`] = turnoverSource;
+          appendQuery(_query, "turnover_source", turnoverSource, "form", true, false);
         }
         if (reachedTierId !== undefined) {
-          _payload[`reached_tier_id`] = reachedTierId;
+          appendQuery(_query, "reached_tier_id", reachedTierId, "form", true, false);
         }
         if (reachedTierCode !== undefined) {
-          _payload[`reached_tier_code`] = reachedTierCode;
+          appendQuery(_query, "reached_tier_code", reachedTierCode, "form", true, false);
         }
         if (projectedTierCode !== undefined) {
-          _payload[`projected_tier_code`] = projectedTierCode;
+          appendQuery(_query, "projected_tier_code", projectedTierCode, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (receivablesCleared !== undefined) {
-          _payload[`receivables_cleared`] = receivablesCleared;
+          appendQuery(_query, "receivables_cleared", receivablesCleared, "form", true, false);
         }
         if (receivablesCheckedBy !== undefined) {
-          _payload[`receivables_checked_by`] = receivablesCheckedBy;
+          appendQuery(_query, "receivables_checked_by", receivablesCheckedBy, "form", true, false);
         }
         if (forfeitReason !== undefined) {
-          _payload[`forfeit_reason`] = forfeitReason;
+          appendQuery(_query, "forfeit_reason", forfeitReason, "form", true, false);
         }
         if (documentRef !== undefined) {
-          _payload[`document_ref`] = documentRef;
+          appendQuery(_query, "document_ref", documentRef, "form", true, false);
         }
         if (payoutRef !== undefined) {
-          _payload[`payout_ref`] = payoutRef;
+          appendQuery(_query, "payout_ref", payoutRef, "form", true, false);
         }
         if (approvedBy !== undefined) {
-          _payload[`approved_by`] = approvedBy;
+          appendQuery(_query, "approved_by", approvedBy, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -198,26 +205,33 @@ const createSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },
   { key: "documentRef", option: "--document-ref <document-ref>", name: "document_ref", type: "string", required: false },
   { key: "period", option: "--period <period>", name: "period", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`create`)
   .description(`Enrols the company if needed, freezes the programme tiers against the base, and reads the year so far from orders. Without \`base_turnover\` the base is last year: the previous agreement, else last year completed orders.`)
   .option(`--organization-id <organization-id>`, ``)
   .option(`--program-id <program-id>`, ``)
-  .option(`--base-turnover <base-turnover>`, ``, parseInteger)
+  .option(`--base-turnover <base-turnover>`, ``, parseNumber)
   .option(`--contact-id <contact-id>`, ``)
   .option(`--document-ref <document-ref>`, ``)
   .option(`--period <period>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { organizationId, programId, baseTurnover, contactId, documentRef, period } = await promptForMissing(
+        const { organizationId, programId, baseTurnover, contactId, documentRef, period, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements`;
+        const _apiPath = "\/loyalty\/bonus-agreements";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -227,31 +241,37 @@ loyaltyBonus
           Object.assign(_payload, body as RequestParams);
         }
         if (baseTurnover !== undefined) {
-          _payload[`base_turnover`] = baseTurnover;
+          _payload["base_turnover"] = baseTurnover;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (documentRef !== undefined) {
-          _payload[`document_ref`] = documentRef;
+          _payload["document_ref"] = documentRef;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (period !== undefined) {
-          _payload[`period`] = period;
+          _payload["period"] = period;
         }
         if (programId !== undefined) {
-          _payload[`program_id`] = programId;
+          _payload["program_id"] = programId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -274,16 +294,19 @@ loyaltyBonus
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -294,27 +317,34 @@ const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/bonus-agreements", hasLimit: true } },
   { key: "baseTurnover", option: "--base-turnover <base-turnover>", name: "base_turnover", type: "number", required: false },
   { key: "documentRef", option: "--document-ref <document-ref>", name: "document_ref", type: "string", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data kept with the agreement, stored as given.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data kept with the agreement, stored as given.", type: "object", required: false },
   { key: "turnoverSource", option: "--turnover-source <turnover-source>", name: "turnover_source", type: "string", required: false, enum: ["orders","import","both"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`update`)
   .description(`Changing the base re-prices the frozen tiers; only while the year runs. Everything else on an agreement is kept by this app.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
-  .option(`--base-turnover <base-turnover>`, ``, parseInteger)
+  .option(`--base-turnover <base-turnover>`, ``, parseNumber)
   .option(`--document-ref <document-ref>`, ``)
   .option(`--metadata <metadata>`, `Free-form data kept with the agreement, stored as given.`)
   .option(`--turnover-source <turnover-source>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, baseTurnover, documentRef, metadata, turnoverSource } = await promptForMissing(
+        const { id, baseTurnover, documentRef, metadata, turnoverSource, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -324,25 +354,31 @@ loyaltyBonus
           Object.assign(_payload, body as RequestParams);
         }
         if (baseTurnover !== undefined) {
-          _payload[`base_turnover`] = baseTurnover;
+          _payload["base_turnover"] = baseTurnover;
         }
         if (documentRef !== undefined) {
-          _payload[`document_ref`] = documentRef;
+          _payload["document_ref"] = documentRef;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (turnoverSource !== undefined) {
-          _payload[`turnover_source`] = turnoverSource;
+          _payload["turnover_source"] = turnoverSource;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -353,6 +389,7 @@ const approveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/bonus-agreements", hasLimit: true } },
   { key: "checkedBy", option: "--checked-by <checked-by>", name: "checked_by", type: "string", required: false },
   { key: "receivablesCleared", option: "--receivables-cleared <receivables-cleared>", name: "receivables_cleared", description: "All receivables due at settlement are paid.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`approve`)
@@ -365,16 +402,22 @@ loyaltyBonus
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, checkedBy, receivablesCleared } = await promptForMissing(
+        const { id, checkedBy, receivablesCleared, idempotencyKey } = await promptForMissing(
           _options,
           approveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}/approve`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}\/approve".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -384,19 +427,25 @@ loyaltyBonus
           Object.assign(_payload, body as RequestParams);
         }
         if (checkedBy !== undefined) {
-          _payload[`checked_by`] = checkedBy;
+          _payload["checked_by"] = checkedBy;
         }
         if (receivablesCleared !== undefined) {
-          _payload[`receivables_cleared`] = receivablesCleared;
+          _payload["receivables_cleared"] = receivablesCleared;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -406,39 +455,52 @@ registerPromptSpecs(loyaltyBonus.commands.at(-1)!, approveSpecs, { method: "post
 const calculateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/bonus-agreements", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`calculate`)
   .description(`Final turnover, reached tier and bonus (that tier percentage of the whole year). Announces bonus_agreement.calculated. A calculated agreement may be calculated again after a late return.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           calculateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}/calculate`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}\/calculate".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -448,22 +510,29 @@ registerPromptSpecs(loyaltyBonus.commands.at(-1)!, calculateSpecs, { method: "po
 const forfeitSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/bonus-agreements", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`forfeit`)
   .description(`Forfeit a calculated bonus with a reason`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--reason <reason>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, reason } = await promptForMissing(
+        const { id, reason, idempotencyKey } = await promptForMissing(
           _options,
           forfeitSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}/forfeit`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}\/forfeit".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -473,16 +542,22 @@ loyaltyBonus
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -493,23 +568,30 @@ const paySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/bonus-agreements", hasLimit: true } },
   { key: "paidAmount", option: "--paid-amount <paid-amount>", name: "paid_amount", description: "The amount paid out. Required when the payout is recorded with its amount, refused otherwise.", type: "number", required: false },
   { key: "payoutRef", option: "--payout-ref <payout-ref>", name: "payout_ref", description: "The credit note or payment.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`pay`)
   .description(`What is recorded follows the tenant setting \`bonus_payout\`: the reference (\`reference\`, the default), the reference and the amount paid (\`amount\`), or nothing (\`off\`: the payout is recorded outside and the route refuses).`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
-  .option(`--paid-amount <paid-amount>`, `The amount paid out. Required when the payout is recorded with its amount, refused otherwise.`, parseInteger)
+  .option(`--paid-amount <paid-amount>`, `The amount paid out. Required when the payout is recorded with its amount, refused otherwise.`, parseNumber)
   .option(`--payout-ref <payout-ref>`, `The credit note or payment.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, paidAmount, payoutRef } = await promptForMissing(
+        const { id, paidAmount, payoutRef, idempotencyKey } = await promptForMissing(
           _options,
           paySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}/pay`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}\/pay".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -519,19 +601,25 @@ loyaltyBonus
           Object.assign(_payload, body as RequestParams);
         }
         if (paidAmount !== undefined) {
-          _payload[`paid_amount`] = paidAmount;
+          _payload["paid_amount"] = paidAmount;
         }
         if (payoutRef !== undefined) {
-          _payload[`payout_ref`] = payoutRef;
+          _payload["payout_ref"] = payoutRef;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -554,16 +642,19 @@ loyaltyBonus
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}/progress`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}\/progress".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -573,39 +664,52 @@ registerPromptSpecs(loyaltyBonus.commands.at(-1)!, progressSpecs, { method: "get
 const rebuildSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/loyalty/bonus-agreements", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`rebuild`)
   .description(`Adds every completed order of the year not yet counted; an order already counted is not counted twice. Not for agreements fed by ERP imports.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           rebuildSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/bonus-agreements/{id}/rebuild`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/bonus-agreements\/{id}\/rebuild".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -651,50 +755,53 @@ loyaltyBonus
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/turnover-entries`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/loyalty\/turnover-entries";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (agreementId !== undefined) {
-          _payload[`agreement_id`] = agreementId;
+          appendQuery(_query, "agreement_id", agreementId, "form", true, false);
         }
         if (entryKey !== undefined) {
-          _payload[`entry_key`] = entryKey;
+          appendQuery(_query, "entry_key", entryKey, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (ref !== undefined) {
-          _payload[`ref`] = ref;
+          appendQuery(_query, "ref", ref, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -707,25 +814,32 @@ const entriesCorrectSpecs: PromptSpec[] = [
   { key: "ref", option: "--ref <ref>", name: "ref", type: "string", required: true },
   { key: "at", option: "--at <at>", name: "at", type: "string", required: false },
   { key: "key", option: "--key <key>", name: "key", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`entries-correct`)
   .description(`A signed correction line with a reason (\`ref\`). A \`key\` makes a retry book once.`)
   .option(`--agreement-id <agreement-id>`, ``)
-  .option(`--amount <amount>`, ``, parseInteger)
+  .option(`--amount <amount>`, ``, parseNumber)
   .option(`--ref <ref>`, ``)
   .option(`--at <at>`, ``)
   .option(`--key <key>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { agreementId, amount, ref, at, key } = await promptForMissing(
+        const { agreementId, amount, ref, at, key, idempotencyKey } = await promptForMissing(
           _options,
           entriesCorrectSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/turnover-entries`;
+        const _apiPath = "\/loyalty\/turnover-entries";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -735,28 +849,34 @@ loyaltyBonus
           Object.assign(_payload, body as RequestParams);
         }
         if (agreementId !== undefined) {
-          _payload[`agreement_id`] = agreementId;
+          _payload["agreement_id"] = agreementId;
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (at !== undefined) {
-          _payload[`at`] = at;
+          _payload["at"] = at;
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (ref !== undefined) {
-          _payload[`ref`] = ref;
+          _payload["ref"] = ref;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -779,16 +899,19 @@ loyaltyBonus
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/turnover-entries/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/turnover-entries\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -796,22 +919,29 @@ loyaltyBonus
   );
 registerPromptSpecs(loyaltyBonus.commands.at(-1)!, entriesGetSpecs, { method: "get" });
 const importSpecs: PromptSpec[] = [
-  { key: "rows", option: "--rows [rows...]", name: "rows", type: "array", required: true },
+  { key: "rows", option: "--rows <rows>", name: "rows", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyBonus
   .command(`import`)
   .description(`At most 500 rows, each one line under its own reference. An agreement counting shop orders switches on its first imported line: to imported lines only, or to both when the tenant setting \`turnover_counting\` is \`both\`. When the tenant counts shop orders only, such a line is refused (\`counts_shop_orders\`). A line may name the shop order it invoices (\`order_id\`); counting both, that order then counts once, as the ERP states it.`)
-  .option(`--rows [rows...]`, ``)
+  .option(`--rows <rows>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { rows } = await promptForMissing(
+        const { rows, idempotencyKey } = await promptForMissing(
           _options,
           importSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/turnover-imports`;
+        const _apiPath = "\/loyalty\/turnover-imports";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -821,16 +951,22 @@ loyaltyBonus
           Object.assign(_payload, body as RequestParams);
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          _payload["rows"] = resolveBodyParam(rows);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

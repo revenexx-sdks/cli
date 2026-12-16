@@ -1,11 +1,18 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
+  parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -13,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const campaignsCalendar = new Command("campaigns-calendar")
+export const campaignsCalendar = commandGroup("campaigns-calendar")
   .description(
     commandDescriptions["campaignsCalendar"] ??
       `The marketing calendar: campaign windows, mail send times, promotion windows, automation live periods, page publish dates and due tasks in one range, each read from the app that owns it.`,
@@ -35,7 +42,7 @@ const readSpecs: PromptSpec[] = [
 ];
 campaignsCalendar
   .command(`read`)
-  .description(`Campaign windows and due tasks from this app; mail send times, promotion windows, automation live periods and page publish dates read from their own apps on every call. Mails, promotions and automations of no campaign appear too unless \`scope=campaigns\` or a filter is set. With a filter (campaign, status, owner, market, \`scope=campaigns\`) every campaign it keeps is asked for its items whatever its window — the range applies to the items; campaign bars still show only the campaigns whose window touches the range. Every item names its \`lane\`; a promotion without an end and a live automation without an end are \`ongoing\`. A campaign still in draft inside its window carries \`warning: start_missed\`; two mails to one audience on one day are a \`same_audience_same_day\` warning. \`sources\` says which app answered.`)
+  .description(`Campaign windows and due tasks from this app; mail send times, promotion windows, automation live periods and page publish dates read from their own apps on every call. Mails, promotions and automations of no campaign appear too unless \`scope=campaigns\` or a filter is set. With a filter (campaign, status, owner, market, \`scope=campaigns\`) every campaign it keeps is asked for its items whatever its window — the range applies to the items; campaign bars still show only the campaigns whose window touches the range. Every item names its \`lane\`; a promotion without an end and a live automation without an end are \`ongoing\`. A campaign still in draft inside its window carries \`warning: start_missed\`; two mails to one audience on one day are a \`same_audience_same_day\` warning. \`sources\` says which app answered. A SALES USER (a caller the Sales Portal or the Sales Companion asserts, holding revenexx.campaigns.calendar.read) reads what goes out only: campaigns, mails, promotions, automations and pages, without drafts, cancelled or failed mails, tasks, assignees, audience ids and warnings.`)
   .option(`--from <from>`, `Start of the range, a date or a time. Required.`)
   .option(`--to <to>`, `End of the range; a bare date means the whole day. At most 400 days after from.`)
   .option(`--type <type>`, `Comma-separated kinds: campaign, mailing, promotion, journey, page, task.`)
@@ -53,40 +60,43 @@ campaignsCalendar
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/calendar`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/campaigns\/calendar";
+        const _query: QueryPair[] = [];
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (ownerId !== undefined) {
-          _payload[`owner_id`] = ownerId;
+          appendQuery(_query, "owner_id", ownerId, "form", true, false);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          appendQuery(_query, "campaign_id", campaignId, "form", true, false);
         }
         if (scope !== undefined) {
-          _payload[`scope`] = scope;
+          appendQuery(_query, "scope", scope, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

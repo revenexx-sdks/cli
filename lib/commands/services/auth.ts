@@ -1,21 +1,28 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
+  parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
+  confirmDestructive,
   promptForMissing,
   type PromptSpec,
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const auth = new Command("auth")
+export const auth = commandGroup("auth")
   .description(
     commandDescriptions["auth"] ??
       `Signing a person in for a public client (an app on a device, code in a browser): refreshing and ending a sign-in, the signed-in person, push devices, and the tenant lookup of a client's first screen. The sign-in steps themselves are the role provider's routes. They are limited per IP, and refused attempts (a wrong password, code or link) per account and IP and per account across every IP; past a limit the answer is 429 \`rate_limited\`. A successful sign-in and a request for a code never count against an account. Calls with a person token have a budget per sign-in (429 \`rate_limited\`), and the document read with a person token lists only the operations that token can call.`,
@@ -47,7 +54,8 @@ auth
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/auth/devices`;
+        const _apiPath = "\/auth\/devices";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -57,25 +65,28 @@ auth
           Object.assign(_payload, body as RequestParams);
         }
         if (deviceId !== undefined) {
-          _payload[`device_id`] = deviceId;
+          _payload["device_id"] = deviceId;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          _payload["platform"] = platform;
         }
         if (authToken !== undefined) {
-          _payload[`token`] = authToken;
+          _payload["token"] = authToken;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -98,7 +109,8 @@ auth
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/auth/devices/remove`;
+        const _apiPath = "\/auth\/devices\/remove";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -108,16 +120,19 @@ auth
           Object.assign(_payload, body as RequestParams);
         }
         if (authToken !== undefined) {
-          _payload[`token`] = authToken;
+          _payload["token"] = authToken;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -140,7 +155,8 @@ auth
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/auth/logout`;
+        const _apiPath = "\/auth\/logout";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -150,22 +166,127 @@ auth
           Object.assign(_payload, body as RequestParams);
         }
         if (refreshToken !== undefined) {
-          _payload[`refresh_token`] = refreshToken;
+          _payload["refresh_token"] = refreshToken;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(auth.commands.at(-1)!, logoutSpecs, { method: "post" });
+const listSalesUserConnectionsSpecs: PromptSpec[] = [
+  { key: "xRevenexxSalesUserId", option: "--x-revenexx-sales-user-id <x-revenexx-sales-user-id>", name: "X-Revenexx-Sales-User-Id", description: "With the Site router's token only: the user id of the sales user's sign-in at the Sales Portal, as sent to the session check.", type: "string", required: false },
+  { key: "xRevenexxSalesSessionId", option: "--x-revenexx-sales-session-id <x-revenexx-sales-session-id>", name: "X-Revenexx-Sales-Session-Id", description: "With the Site router's token only: the session id of that sign-in.", type: "string", required: false },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+auth
+  .command(`list-sales-user-connections`)
+  .description(`The assistant software the sales user connected in this tenant and that still stands, newest first, and nobody else's. Called as the sales user: the Sales Companion sends the person's access token (\`Authorization: Bearer\`); a server such as the Sales Portal's sends the tenant's API key (\`X-Revenexx-Api-Key\`, \`X-Revenexx-Tenant\`) and names the person in \`X-Revenexx-Principal\` as \`rep:<code>\`, with a key that names \`sales_user\` among the subjects it asserts (a key asserting every subject does not count: 403 \`subject_not_assertable\`) and whose scopes reach the sales users' session check, e.g. \`sales-reps.*\` (otherwise 403 \`key_scope_insufficient\`). On a Site the Sales Portal's server sends the Site router's token for the tenant instead (\`Authorization: Bearer\`, a token the platform minted for a service user of the tenant, pinned to the tenant in \`X-Revenexx-Tenant\`, otherwise 403 \`token_tenant_mismatch\`) with the same \`X-Revenexx-Principal\`, and proves the sales user's own sign-in in \`X-Revenexx-Sales-User-Id\` and \`X-Revenexx-Sales-Session-Id\`: the user and session id of their sign-in, as sent to the session check. A sign-in that is missing, has ended or is another sales user's answers 401 \`sales_session_invalid\`. Any other credential answers 401; a sales user the tenant does not know, or knows as inactive, answers 403 (\`rep_unknown\`, \`rep_inactive\`). Exists only while the gateway signs sales users in to assistants; otherwise 404.`)
+  .option(`--x-revenexx-sales-user-id <x-revenexx-sales-user-id>`, `With the Site router's token only: the user id of the sales user's sign-in at the Sales Portal, as sent to the session check.`)
+  .option(`--x-revenexx-sales-session-id <x-revenexx-sales-session-id>`, `With the Site router's token only: the session id of that sign-in.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { xRevenexxSalesUserId, xRevenexxSalesSessionId, filter } = await promptForMissing(
+          _options,
+          listSalesUserConnectionsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/auth\/oauth\/sales\/connections";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
+        }
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        if (xRevenexxSalesUserId !== undefined) {
+          _headers["X-Revenexx-Sales-User-Id"] = simpleValue(xRevenexxSalesUserId, false, false);
+        }
+        if (xRevenexxSalesSessionId !== undefined) {
+          _headers["X-Revenexx-Sales-Session-Id"] = simpleValue(xRevenexxSalesSessionId, false, false);
+        }
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(auth.commands.at(-1)!, listSalesUserConnectionsSpecs, { method: "get" });
+const endSalesUserConnectionSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The connection's id, as the list answers it.", type: "string", required: true, resource: { listPath: "/auth/oauth/sales/connections", hasLimit: false } },
+  { key: "xRevenexxSalesUserId", option: "--x-revenexx-sales-user-id <x-revenexx-sales-user-id>", name: "X-Revenexx-Sales-User-Id", description: "With the Site router's token only: the user id of the sales user's sign-in at the Sales Portal, as sent to the session check.", type: "string", required: false },
+  { key: "xRevenexxSalesSessionId", option: "--x-revenexx-sales-session-id <x-revenexx-sales-session-id>", name: "X-Revenexx-Sales-Session-Id", description: "With the Site router's token only: the session id of that sign-in.", type: "string", required: false },
+];
+auth
+  .command(`end-sales-user-connection`)
+  .description(`Ends the connection at once: the software's tokens stop working, and the sign-in it held at the Sales Portal is ended. Another person's connection, or one in another tenant, answers 404. Called as the sales user: the Sales Companion sends the person's access token (\`Authorization: Bearer\`); a server such as the Sales Portal's sends the tenant's API key (\`X-Revenexx-Api-Key\`, \`X-Revenexx-Tenant\`) and names the person in \`X-Revenexx-Principal\` as \`rep:<code>\`, with a key that names \`sales_user\` among the subjects it asserts (a key asserting every subject does not count: 403 \`subject_not_assertable\`) and whose scopes reach the sales users' session check, e.g. \`sales-reps.*\` (otherwise 403 \`key_scope_insufficient\`). On a Site the Sales Portal's server sends the Site router's token for the tenant instead (\`Authorization: Bearer\`, a token the platform minted for a service user of the tenant, pinned to the tenant in \`X-Revenexx-Tenant\`, otherwise 403 \`token_tenant_mismatch\`) with the same \`X-Revenexx-Principal\`, and proves the sales user's own sign-in in \`X-Revenexx-Sales-User-Id\` and \`X-Revenexx-Sales-Session-Id\`: the user and session id of their sign-in, as sent to the session check. A sign-in that is missing, has ended or is another sales user's answers 401 \`sales_session_invalid\`. Any other credential answers 401; a sales user the tenant does not know, or knows as inactive, answers 403 (\`rep_unknown\`, \`rep_inactive\`). Exists only while the gateway signs sales users in to assistants; otherwise 404.`)
+  .option(`--id <id>`, `The connection's id, as the list answers it.`)
+  .option(`--x-revenexx-sales-user-id <x-revenexx-sales-user-id>`, `With the Site router's token only: the user id of the sales user's sign-in at the Sales Portal, as sent to the session check.`)
+  .option(`--x-revenexx-sales-session-id <x-revenexx-sales-session-id>`, `With the Site router's token only: the session id of that sign-in.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, xRevenexxSalesUserId, xRevenexxSalesSessionId } = await promptForMissing(
+          _options,
+          endSalesUserConnectionSpecs,
+          _command,
+        );
+        await confirmDestructive(`auth end-sales-user-connection`);
+        const _client = await sdkForProject();
+        const _apiPath = "\/auth\/oauth\/sales\/connections\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+        };
+        if (xRevenexxSalesUserId !== undefined) {
+          _headers["X-Revenexx-Sales-User-Id"] = simpleValue(xRevenexxSalesUserId, false, false);
+        }
+        if (xRevenexxSalesSessionId !== undefined) {
+          _headers["X-Revenexx-Sales-Session-Id"] = simpleValue(xRevenexxSalesSessionId, false, false);
+        }
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(auth.commands.at(-1)!, endSalesUserConnectionSpecs, { method: "delete", destructive: true });
 auth
   .command(`get-session`)
   .description(`The person behind the access token, as the role provider answers them now, with the tenant, client, subject type, principal and when the sign-in ends (\`expires_at\`; null for a client without an absolute lifetime, whose sign-in ends only unused, signed out or revoked).`)
@@ -173,16 +294,19 @@ auth
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/auth/session`;
+        const _apiPath = "\/auth\/session";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -193,7 +317,7 @@ const getTenantSpecs: PromptSpec[] = [
 ];
 auth
   .command(`get-tenant`)
-  .description(`Name and sign-in methods of a tenant the client is active for, for the client's first screen. Needs no tenant header and no token. Any tenant the client is not active for — an unknown one included — answers 404. Says nothing about any person or address. Rate-limited per IP.`)
+  .description(`Name, brand and sign-in methods of a tenant the client is active for, for the client's first screen. Needs no tenant header and no token. Any tenant the client is not active for — an unknown one included — answers 404. Says nothing about any person or address. Rate-limited per IP.`)
   .option(`--slug <slug>`, `The tenant's slug.`)
   .action(
     actionRunner(
@@ -204,16 +328,19 @@ auth
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/auth/tenants/{slug}`.replace(`{slug}`, slug);
+        const _apiPath = "\/auth\/tenants\/{slug}".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -236,7 +363,8 @@ auth
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/auth/token`;
+        const _apiPath = "\/auth\/token";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -246,16 +374,19 @@ auth
           Object.assign(_payload, body as RequestParams);
         }
         if (refreshToken !== undefined) {
-          _payload[`refresh_token`] = refreshToken;
+          _payload["refresh_token"] = refreshToken;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

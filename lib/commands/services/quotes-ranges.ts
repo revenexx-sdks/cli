@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const quotesRanges = new Command("quotes-ranges")
+export const quotesRanges = commandGroup("quotes-ranges")
   .description(
     commandDescriptions["quotesRanges"] ??
       `The counters quote numbers are drawn from.`,
@@ -62,35 +66,38 @@ quotesRanges
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/number-ranges`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/quotes\/number-ranges";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -111,6 +118,7 @@ const createSpecs: PromptSpec[] = [
   { key: "suffix", option: "--suffix <suffix>", name: "suffix", description: "Put after the counter. Empty on the standard range.", type: "string", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "The range's name, what a list and a breadcrumb show: the fallback for every locale `labels` does not carry. The standard `quote` range is named `Quote numbers`; a range of the merchant's own has none until they give it one, and a screen shows the code instead.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "When the row last changed, stamped by the app on every write.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 quotesRanges
   .command(`create`)
@@ -133,16 +141,22 @@ quotesRanges
   .option(`--suffix <suffix>`, `Put after the counter. Empty on the standard range.`)
   .option(`--title <title>`, `The range's name, what a list and a breadcrumb show: the fallback for every locale \`labels\` does not carry. The standard \`quote\` range is named \`Quote numbers\`; a range of the merchant's own has none until they give it one, and a screen shows the code instead.`)
   .option(`--updated-at <updated-at>`, `When the row last changed, stamped by the app on every write.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, active, counter, createdAt, labels, nextNumber, padding, positionStep, prefix, step, suffix, title, updatedAt } = await promptForMissing(
+        const { code, active, counter, createdAt, labels, nextNumber, padding, positionStep, prefix, step, suffix, title, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/number-ranges`;
+        const _apiPath = "\/quotes\/number-ranges";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -152,52 +166,58 @@ quotesRanges
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (counter !== undefined) {
-          _payload[`counter`] = counter;
+          _payload["counter"] = counter;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (nextNumber !== undefined) {
-          _payload[`next_number`] = nextNumber;
+          _payload["next_number"] = nextNumber;
         }
         if (padding !== undefined) {
-          _payload[`padding`] = padding;
+          _payload["padding"] = padding;
         }
         if (positionStep !== undefined) {
-          _payload[`position_step`] = positionStep;
+          _payload["position_step"] = positionStep;
         }
         if (prefix !== undefined) {
-          _payload[`prefix`] = prefix;
+          _payload["prefix"] = prefix;
         }
         if (step !== undefined) {
-          _payload[`step`] = step;
+          _payload["step"] = step;
         }
         if (suffix !== undefined) {
-          _payload[`suffix`] = suffix;
+          _payload["suffix"] = suffix;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -206,38 +226,51 @@ quotesRanges
 registerPromptSpecs(quotesRanges.commands.at(-1)!, createSpecs, { method: "post" });
 const defaultsSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 quotesRanges
   .command(`defaults`)
   .description(`Creates the \`quote\` range if it is missing. Idempotent, and what an integration calls first — the install event does not reliably fire on a marketplace install. A range that exists is left as it is, so one a merchant switched off stays off.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           defaultsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/number-ranges/defaults`;
+        const _apiPath = "\/quotes\/number-ranges\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -246,31 +279,43 @@ quotesRanges
 registerPromptSpecs(quotesRanges.commands.at(-1)!, defaultsSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The number range.", type: "string", required: true, resource: { listPath: "/quotes/number-ranges", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 quotesRanges
   .command(`delete`)
   .description(`Removes a counter that has drawn no number yet. One that has is refused with 409 \`range_in_use\`: a range that is gone comes back on the next draw at 0, and every number it then drew would already exist. Switch such a range off (\`active: false\`) instead.`)
   .option(`--id <id>`, `The number range.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`quotes-ranges delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/number-ranges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/quotes\/number-ranges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -293,16 +338,19 @@ quotesRanges
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/number-ranges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/quotes\/number-ranges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -325,6 +373,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "suffix", option: "--suffix <suffix>", name: "suffix", description: "Put after the counter. Empty on the standard range.", type: "string", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "The range's name, what a list and a breadcrumb show: the fallback for every locale `labels` does not carry. The standard `quote` range is named `Quote numbers`; a range of the merchant's own has none until they give it one, and a screen shows the code instead.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "When the row last changed, stamped by the app on every write.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 quotesRanges
   .command(`update`)
@@ -349,16 +398,22 @@ quotesRanges
   .option(`--suffix <suffix>`, `Put after the counter. Empty on the standard range.`)
   .option(`--title <title>`, `The range's name, what a list and a breadcrumb show: the fallback for every locale \`labels\` does not carry. The standard \`quote\` range is named \`Quote numbers\`; a range of the merchant's own has none until they give it one, and a screen shows the code instead.`)
   .option(`--updated-at <updated-at>`, `When the row last changed, stamped by the app on every write.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, counter, createdAt, idBody, labels, nextNumber, padding, positionStep, prefix, step, suffix, title, updatedAt } = await promptForMissing(
+        const { id, active, code, counter, createdAt, idBody, labels, nextNumber, padding, positionStep, prefix, step, suffix, title, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/quotes/number-ranges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/quotes\/number-ranges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -368,55 +423,61 @@ quotesRanges
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (counter !== undefined) {
-          _payload[`counter`] = counter;
+          _payload["counter"] = counter;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (idBody !== undefined) {
-          _payload[`id`] = idBody;
+          _payload["id"] = idBody;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (nextNumber !== undefined) {
-          _payload[`next_number`] = nextNumber;
+          _payload["next_number"] = nextNumber;
         }
         if (padding !== undefined) {
-          _payload[`padding`] = padding;
+          _payload["padding"] = padding;
         }
         if (positionStep !== undefined) {
-          _payload[`position_step`] = positionStep;
+          _payload["position_step"] = positionStep;
         }
         if (prefix !== undefined) {
-          _payload[`prefix`] = prefix;
+          _payload["prefix"] = prefix;
         }
         if (step !== undefined) {
-          _payload[`step`] = step;
+          _payload["step"] = step;
         }
         if (suffix !== undefined) {
-          _payload[`suffix`] = suffix;
+          _payload["suffix"] = suffix;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,11 +1,18 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
+  parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -13,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const mailingsHealth = new Command("mailings-health")
+export const mailingsHealth = commandGroup("mailings-health")
   .description(
     commandDescriptions["mailingsHealth"] ??
       `The sending health over 30 days: bounce, complaint and unsubscribe rates, with an alert when complaints pass the limit mailbox providers enforce.`,
@@ -30,16 +37,19 @@ mailingsHealth
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/health`;
+        const _apiPath = "\/mailings\/health";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -65,25 +75,28 @@ mailingsHealth
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/mailings/summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/mailings\/summary";
+        const _query: QueryPair[] = [];
         if (lang !== undefined) {
-          _payload[`lang`] = lang;
+          appendQuery(_query, "lang", lang, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

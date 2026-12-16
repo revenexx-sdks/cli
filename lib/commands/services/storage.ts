@@ -1,8 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
 import { resolveFileParam } from "../utils/deployment.js";
-import { resolveBodyParam } from "../../utils.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -11,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -19,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const storage = new Command("storage")
+export const storage = commandGroup("storage")
   .description(
     commandDescriptions["storage"] ??
       `Media storage: assets, folders, quotas (revenexx storage service).`,
@@ -61,26 +64,29 @@ Records only: no file content is returned — fetch bytes with
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/storage\/assets";
+        const _query: QueryPair[] = [];
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -141,7 +147,8 @@ several.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets`;
+        const _apiPath = "\/storage\/assets";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -151,40 +158,43 @@ several.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (altText !== undefined) {
-          _payload[`alt_text`] = altText;
+          _payload["alt_text"] = altText;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (displayName !== undefined) {
-          _payload[`display_name`] = displayName;
+          _payload["display_name"] = displayName;
         }
         if (file !== undefined) {
-          _payload[`file`] = file !== undefined ? await resolveFileParam(file) : undefined;
+          _payload["file"] = file !== undefined ? await resolveFileParam(file) : undefined;
         }
         if (folderId !== undefined) {
-          _payload[`folder_id`] = folderId;
+          _payload["folder_id"] = folderId;
         }
         if (keepArchive !== undefined) {
-          _payload[`keep_archive`] = keepArchive;
+          _payload["keep_archive"] = keepArchive;
         }
         if (tags !== undefined) {
-          _payload[`tags`] = tags;
+          _payload["tags"] = tags;
         }
         if (unpack !== undefined) {
-          _payload[`unpack`] = unpack;
+          _payload["unpack"] = unpack;
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          _payload["visibility"] = visibility;
         }
         const _headers: Record<string, string> = {
           "content-type": "multipart/form-data",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -219,7 +229,8 @@ batch; per-file metadata is not accepted here. Set it afterwards with
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/bulk`;
+        const _apiPath = "\/storage\/assets\/bulk";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -229,19 +240,22 @@ batch; per-file metadata is not accepted here. Set it afterwards with
           Object.assign(_payload, body as RequestParams);
         }
         if (folderId !== undefined) {
-          _payload[`folder_id`] = folderId;
+          _payload["folder_id"] = folderId;
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          _payload["visibility"] = visibility;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -272,16 +286,18 @@ to erase it and free the quota immediately.`)
         );
         await confirmDestructive(`storage asset-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -308,16 +324,19 @@ visible here until \`POST /assets/{id}/restore\` brings it back.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -361,7 +380,8 @@ upload a new asset.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -371,34 +391,37 @@ upload a new asset.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (altText !== undefined) {
-          _payload[`alt_text`] = altText;
+          _payload["alt_text"] = altText;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (displayName !== undefined) {
-          _payload[`display_name`] = displayName;
+          _payload["display_name"] = displayName;
         }
         if (folderId !== undefined) {
-          _payload[`folder_id`] = folderId;
+          _payload["folder_id"] = folderId;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (tags !== undefined) {
-          _payload[`tags`] = tags;
+          _payload["tags"] = tags;
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          _payload["visibility"] = visibility;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -427,16 +450,19 @@ credential, mint a link with \`POST /assets/{id}/sign\` instead.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}/download`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}\/download".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -465,16 +491,18 @@ reversible variant. Requires the elevated (admin) tier.`)
         );
         await confirmDestructive(`storage asset-permanent`);
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}/permanent`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}\/permanent".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -505,16 +533,19 @@ served, not here.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}/reprocess`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}\/reprocess".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -542,16 +573,19 @@ nothing left to restore.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -584,7 +618,8 @@ carries an unsigned delivery URL on its record and does not need this.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}/sign`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}\/sign".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -594,16 +629,19 @@ carries an unsigned delivery URL on its record and does not need this.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (ttlSeconds !== undefined) {
-          _payload[`ttl_seconds`] = ttlSeconds;
+          _payload["ttl_seconds"] = ttlSeconds;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -647,7 +685,8 @@ inline with \`unpack\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/assets/{id}/unpack`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/assets\/{id}\/unpack".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -657,19 +696,22 @@ inline with \`unpack\`.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (keepArchive !== undefined) {
-          _payload[`keep_archive`] = keepArchive;
+          _payload["keep_archive"] = keepArchive;
         }
         if (targetFolderId !== undefined) {
-          _payload[`target_folder_id`] = targetFolderId;
+          _payload["target_folder_id"] = targetFolderId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -702,23 +744,26 @@ Folders hold no file content of their own — list a folder's assets with
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/folders`;
+        const _apiPath = "\/storage\/folders";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -750,7 +795,8 @@ Creating a folder moves nothing into it — assign assets with
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/folders`;
+        const _apiPath = "\/storage\/folders";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -760,19 +806,22 @@ Creating a folder moves nothing into it — assign assets with
           Object.assign(_payload, body as RequestParams);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -810,19 +859,21 @@ System folders cannot be deleted.`)
         );
         await confirmDestructive(`storage folder-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/storage/folders/{id}`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/storage\/folders\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (recursive !== undefined) {
-          _payload[`recursive`] = recursive;
+          appendQuery(_query, "recursive", recursive, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -850,16 +901,19 @@ Its contents are not included — list them with \`GET /assets\` and
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/folders/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/folders\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -895,7 +949,8 @@ among its new siblings.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/folders/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/folders\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -905,19 +960,22 @@ among its new siblings.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -951,23 +1009,26 @@ has actually transferred, see \`GET /sftp/sync-history\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/rules`;
+        const _apiPath = "\/storage\/sftp\/rules";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1020,7 +1081,8 @@ elevated (admin) tier.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/rules`;
+        const _apiPath = "\/storage\/sftp\/rules";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1030,31 +1092,34 @@ elevated (admin) tier.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (options !== undefined) {
-          _payload[`options`] = options;
+          _payload["options"] = options;
         }
         if (schedule !== undefined) {
-          _payload[`schedule`] = schedule;
+          _payload["schedule"] = schedule;
         }
         if (sftpAccountId !== undefined) {
-          _payload[`sftp_account_id`] = sftpAccountId;
+          _payload["sftp_account_id"] = sftpAccountId;
         }
         if (sourcePath !== undefined) {
-          _payload[`source_path`] = sourcePath;
+          _payload["source_path"] = sourcePath;
         }
         if (targetFolderId !== undefined) {
-          _payload[`target_folder_id`] = targetFolderId;
+          _payload["target_folder_id"] = targetFolderId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1084,16 +1149,18 @@ Requires the elevated (admin) tier.`)
         );
         await confirmDestructive(`storage sync-rule-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/sftp\/rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1122,16 +1189,19 @@ not whether it succeeded. What a run did is in
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/sftp\/rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1178,7 +1248,8 @@ Requires the elevated (admin) tier.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/sftp\/rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1188,31 +1259,34 @@ Requires the elevated (admin) tier.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (options !== undefined) {
-          _payload[`options`] = options;
+          _payload["options"] = options;
         }
         if (schedule !== undefined) {
-          _payload[`schedule`] = schedule;
+          _payload["schedule"] = schedule;
         }
         if (sftpAccountId !== undefined) {
-          _payload[`sftp_account_id`] = sftpAccountId;
+          _payload["sftp_account_id"] = sftpAccountId;
         }
         if (sourcePath !== undefined) {
-          _payload[`source_path`] = sourcePath;
+          _payload["source_path"] = sourcePath;
         }
         if (targetFolderId !== undefined) {
-          _payload[`target_folder_id`] = targetFolderId;
+          _payload["target_folder_id"] = targetFolderId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1242,16 +1316,19 @@ up. Requires the elevated (admin) tier.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/rules/{id}/run`.replace(`{id}`, id);
+        const _apiPath = "\/storage\/sftp\/rules\/{id}\/run".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1285,16 +1362,19 @@ is an empty protocol, not a 404.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/rules/{id}/runs/{runId}`.replace(`{id}`, id).replace(`{runId}`, runId);
+        const _apiPath = "\/storage\/sftp\/rules\/{id}\/runs\/{runId}".replace("{id}", encodeURIComponent(simpleValue(id, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1332,25 +1412,28 @@ nothing leaves one too. To read a single run whole instead, group by
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/storage/sftp/sync-history`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/storage\/sftp\/sync-history";
+        const _query: QueryPair[] = [];
         if (ruleId !== undefined) {
-          _payload[`rule_id`] = ruleId;
+          appendQuery(_query, "rule_id", ruleId, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1371,16 +1454,19 @@ can be filtered. The tenant-wide byte total is the same running figure
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/storage/tenant/stats`;
+        const _apiPath = "\/storage\/tenant\/stats";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1401,16 +1487,19 @@ the breakdown by asset kind, see \`GET /tenant/stats\`.`)
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/storage/tenant/usage`;
+        const _apiPath = "\/storage\/tenant\/usage";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

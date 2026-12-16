@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const consentManagerPolicy = new Command("consent-manager-policy")
+export const consentManagerPolicy = commandGroup("consent-manager-policy")
   .description(
     commandDescriptions["consentManagerPolicy"] ??
       `The banner draft per market and the versions it is frozen into. Publishing renders the draft, the purposes, the vendors and the settings in every language and stores them as an immutable, numbered version with a SHA-256 hash; a draft whose 'reject all' label is empty in any language is refused. Versions are never changed or deleted.`,
@@ -35,16 +39,19 @@ consentManagerPolicy
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/banner`;
+        const _apiPath = "\/consent-manager\/banner";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -55,6 +62,7 @@ const bannerUpdateSpecs: PromptSpec[] = [
   { key: "layout", option: "--layout <layout>", name: "layout", description: "The layout this draft asks for — box, bar or modal — or null to follow the `banner_layout` setting.", type: "string", required: false, enum: ["box","bar","modal"] },
   { key: "privacyUrl", option: "--privacy-url <privacy-url>", name: "privacy_url", description: "The shop's privacy policy, linked from the first layer.", type: "string", required: false },
   { key: "texts", option: "--texts <texts>", name: "texts", description: "The banner's labels per language: { \"de\": { \"title\": …, \"body\": …, \"accept_all\": …, \"reject_all\": …, \"settings\": …, \"save\": … } }. Required per language before publishing: title, body, accept_all, reject_all, settings, save. Optional: preferences_title, preferences_body, object, load_once, gate_text, privacy_link, cookie_details, always_active, close.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerPolicy
   .command(`banner-update`)
@@ -64,16 +72,22 @@ consentManagerPolicy
   .option(`--layout <layout>`, `The layout this draft asks for — box, bar or modal — or null to follow the \`banner_layout\` setting.`)
   .option(`--privacy-url <privacy-url>`, `The shop's privacy policy, linked from the first layer.`)
   .option(`--texts <texts>`, `The banner's labels per language: { "de": { "title": …, "body": …, "accept_all": …, "reject_all": …, "settings": …, "save": … } }. Required per language before publishing: title, body, accept_all, reject_all, settings, save. Optional: preferences_title, preferences_body, object, load_once, gate_text, privacy_link, cookie_details, always_active, close.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { imprintUrl, layout, privacyUrl, texts } = await promptForMissing(
+        const { imprintUrl, layout, privacyUrl, texts, idempotencyKey } = await promptForMissing(
           _options,
           bannerUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/banner`;
+        const _apiPath = "\/consent-manager\/banner";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -83,25 +97,31 @@ consentManagerPolicy
           Object.assign(_payload, body as RequestParams);
         }
         if (imprintUrl !== undefined) {
-          _payload[`imprint_url`] = imprintUrl;
+          _payload["imprint_url"] = imprintUrl;
         }
         if (layout !== undefined) {
-          _payload[`layout`] = layout;
+          _payload["layout"] = layout;
         }
         if (privacyUrl !== undefined) {
-          _payload[`privacy_url`] = privacyUrl;
+          _payload["privacy_url"] = privacyUrl;
         }
         if (texts !== undefined) {
-          _payload[`texts`] = resolveBodyParam(texts);
+          _payload["texts"] = resolveBodyParam(texts);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -118,6 +138,7 @@ const bannerUpdateByIdSpecs: PromptSpec[] = [
   { key: "privacyUrl", option: "--privacy-url <privacy-url>", name: "privacy_url", description: "The shop's privacy policy, linked from the first layer.", type: "string", required: false },
   { key: "texts", option: "--texts <texts>", name: "texts", description: "The banner's labels per language: { \"de\": { \"title\": …, \"body\": …, \"accept_all\": …, \"reject_all\": …, \"settings\": …, \"save\": … } }. Required per language before publishing: title, body, accept_all, reject_all, settings, save. Optional: preferences_title, preferences_body, object, load_once, gate_text, privacy_link, cookie_details, always_active, close.", type: "object", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerPolicy
   .command(`banner-update-by-id`)
@@ -132,16 +153,22 @@ consentManagerPolicy
   .option(`--privacy-url <privacy-url>`, `The shop's privacy policy, linked from the first layer.`)
   .option(`--texts <texts>`, `The banner's labels per language: { "de": { "title": …, "body": …, "accept_all": …, "reject_all": …, "settings": …, "save": … } }. Required per language before publishing: title, body, accept_all, reject_all, settings, save. Optional: preferences_title, preferences_body, object, load_once, gate_text, privacy_link, cookie_details, always_active, close.`)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, createdAt, idBody, imprintUrl, layout, market, privacyUrl, texts, updatedAt } = await promptForMissing(
+        const { id, createdAt, idBody, imprintUrl, layout, market, privacyUrl, texts, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           bannerUpdateByIdSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/banner/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/banner\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -151,37 +178,43 @@ consentManagerPolicy
           Object.assign(_payload, body as RequestParams);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (idBody !== undefined) {
-          _payload[`id`] = idBody;
+          _payload["id"] = idBody;
         }
         if (imprintUrl !== undefined) {
-          _payload[`imprint_url`] = imprintUrl;
+          _payload["imprint_url"] = imprintUrl;
         }
         if (layout !== undefined) {
-          _payload[`layout`] = layout;
+          _payload["layout"] = layout;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (privacyUrl !== undefined) {
-          _payload[`privacy_url`] = privacyUrl;
+          _payload["privacy_url"] = privacyUrl;
         }
         if (texts !== undefined) {
-          _payload[`texts`] = resolveBodyParam(texts);
+          _payload["texts"] = resolveBodyParam(texts);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -240,62 +273,65 @@ consentManagerPolicy
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/policy-versions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/policy-versions";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          appendQuery(_query, "number", number, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (material !== undefined) {
-          _payload[`material`] = material;
+          appendQuery(_query, "material", material, "form", true, false);
         }
         if (materialNumber !== undefined) {
-          _payload[`material_number`] = materialNumber;
+          appendQuery(_query, "material_number", materialNumber, "form", true, false);
         }
         if (sha256 !== undefined) {
-          _payload[`sha256`] = sha256;
+          appendQuery(_query, "sha256", sha256, "form", true, false);
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          appendQuery(_query, "note", note, "form", true, false);
         }
         if (publishedAt !== undefined) {
-          _payload[`published_at`] = publishedAt;
+          appendQuery(_query, "published_at", publishedAt, "form", true, false);
         }
         if (publishedBy !== undefined) {
-          _payload[`published_by`] = publishedBy;
+          appendQuery(_query, "published_by", publishedBy, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -318,16 +354,19 @@ consentManagerPolicy
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/policy-versions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/policy-versions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -336,21 +375,28 @@ consentManagerPolicy
 registerPromptSpecs(consentManagerPolicy.commands.at(-1)!, versionsGetSpecs, { method: "get" });
 const previewSpecs: PromptSpec[] = [
   { key: "ttlHours", option: "--ttl-hours <ttl-hours>", name: "ttl_hours", description: "How long the token answers.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerPolicy
   .command(`preview`)
   .description(`Renders the draft exactly as publishing would, without publishing it, and answers a token that reads it at GET /consent-manager/delivery/preview/{token} until it expires (72 hours by default, at most 168). The same refusals as a publish apply.`)
   .option(`--ttl-hours <ttl-hours>`, `How long the token answers.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { ttlHours } = await promptForMissing(
+        const { ttlHours, idempotencyKey } = await promptForMissing(
           _options,
           previewSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/policy/preview`;
+        const _apiPath = "\/consent-manager\/policy\/preview";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -360,16 +406,22 @@ consentManagerPolicy
           Object.assign(_payload, body as RequestParams);
         }
         if (ttlHours !== undefined) {
-          _payload[`ttl_hours`] = ttlHours;
+          _payload["ttl_hours"] = ttlHours;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -379,6 +431,7 @@ registerPromptSpecs(consentManagerPolicy.commands.at(-1)!, previewSpecs, { metho
 const publishSpecs: PromptSpec[] = [
   { key: "material", option: "--material <material>", name: "material", description: "Whether visitors are asked again. Defaults to true.", type: "boolean", required: false },
   { key: "note", option: "--note <note>", name: "note", description: "What changed.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerPolicy
   .command(`publish`)
@@ -390,16 +443,22 @@ consentManagerPolicy
       value === undefined ? true : parseBool(value),
   )
   .option(`--note <note>`, `What changed.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { material, note } = await promptForMissing(
+        const { material, note, idempotencyKey } = await promptForMissing(
           _options,
           publishSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/policy/publish`;
+        const _apiPath = "\/consent-manager\/policy\/publish";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -409,19 +468,25 @@ consentManagerPolicy
           Object.assign(_payload, body as RequestParams);
         }
         if (material !== undefined) {
-          _payload[`material`] = material;
+          _payload["material"] = material;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

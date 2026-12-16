@@ -3,7 +3,9 @@ import inquirer from "inquirer";
 import { actionRunner, success, log, warn, hint, error, drawJSON, parse, cliConfig } from "../parser.js";
 import { sdkForProject } from "../sdks.js";
 import type { RequestParams } from "../types.js";
-import { apps } from "./services/apps.js";
+import { commandGroup } from "./groups.js";
+
+const apps = commandGroup("apps");
 import { scaffoldApp, validateAppName, validateEntityName, type AppScaffoldOptions } from "./create/scaffold-app.js";
 import { scaffoldTheme, validateThemeName, type ThemeScaffoldOptions } from "./create/scaffold-theme.js";
 import { DEFAULT_CUBE_TEMPLATE, scaffoldCube, validateCubeName } from "./create/scaffold-cube.js";

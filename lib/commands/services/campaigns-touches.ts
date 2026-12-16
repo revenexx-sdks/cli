@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const campaignsTouches = new Command("campaigns-touches")
+export const campaignsTouches = commandGroup("campaigns-touches")
   .description(
     commandDescriptions["campaignsTouches"] ??
       `Touches a campaign heard of before any order — impressions and clicks in the shop, ad clicks, clicked mails, redeemed promotions — and the outcomes it counts: new subscriptions and new leads.`,
@@ -73,62 +78,65 @@ campaignsTouches
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/touches`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/campaigns\/touches";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (touchKey !== undefined) {
-          _payload[`touch_key`] = touchKey;
+          appendQuery(_query, "touch_key", touchKey, "form", true, false);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          appendQuery(_query, "campaign_id", campaignId, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (ref !== undefined) {
-          _payload[`ref`] = ref;
+          appendQuery(_query, "ref", ref, "form", true, false);
         }
         if (variantId !== undefined) {
-          _payload[`variant_id`] = variantId;
+          appendQuery(_query, "variant_id", variantId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -136,22 +144,29 @@ campaignsTouches
   );
 registerPromptSpecs(campaignsTouches.commands.at(-1)!, listSpecs, { method: "get" });
 const ingestSpecs: PromptSpec[] = [
-  { key: "touches", option: "--touches [touches...]", name: "touches", type: "array", required: true },
+  { key: "touches", option: "--touches <touches>", name: "touches", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 campaignsTouches
   .command(`ingest`)
   .description(`A batch of at most 500 on-site impressions, on-site clicks and ad clicks. Each item is judged on its own; an item with a key already recorded is counted as a duplicate.`)
-  .option(`--touches [touches...]`, ``)
+  .option(`--touches <touches>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { touches } = await promptForMissing(
+        const { touches, idempotencyKey } = await promptForMissing(
           _options,
           ingestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/touches`;
+        const _apiPath = "\/campaigns\/touches";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -161,16 +176,22 @@ campaignsTouches
           Object.assign(_payload, body as RequestParams);
         }
         if (touches !== undefined) {
-          _payload[`touches`] = touches;
+          _payload["touches"] = resolveBodyParam(touches);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -193,16 +214,19 @@ campaignsTouches
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/touches/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/campaigns\/touches\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

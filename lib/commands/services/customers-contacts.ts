@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const customersContacts = new Command("customers-contacts")
+export const customersContacts = commandGroup("customers-contacts")
   .description(
     commandDescriptions["customersContacts"] ??
       `The PEOPLE inside the buying companies, and everything that happens to one: the contact rows, the activity timeline (\`contact_events\` — a call, a visit, a note, plus this app's own registration decisions), the approve/reject calls that settle a pending registration, and the effective permissions a contact ends up holding. A contact is the unit that logs in — one platform user, one email, one role inside its organization — and a contact without an organization is a standalone buyer, not an error. Both routes that write a timeline entry are here, including the one addressed by an organization id, because every row is keyed by a contact.`,
@@ -80,68 +84,71 @@ customersContacts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contact_events`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/customers\/contact_events";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          appendQuery(_query, "subject", subject, "form", true, false);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          appendQuery(_query, "actor", actor, "form", true, false);
         }
         if (occurredAt !== undefined) {
-          _payload[`occurred_at`] = occurredAt;
+          appendQuery(_query, "occurred_at", occurredAt, "form", true, false);
         }
         if (dueAt !== undefined) {
-          _payload[`due_at`] = dueAt;
+          appendQuery(_query, "due_at", dueAt, "form", true, false);
         }
         if (assignee !== undefined) {
-          _payload[`assignee`] = assignee;
+          appendQuery(_query, "assignee", assignee, "form", true, false);
         }
         if (doneAt !== undefined) {
-          _payload[`done_at`] = doneAt;
+          appendQuery(_query, "done_at", doneAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -165,16 +172,19 @@ customersContacts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contact_events/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contact_events\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -247,7 +257,7 @@ customersContacts
   .option(`--invited-at <invited-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the last shop invitation was sent. Set by POST …/invite and …/reinvite; null while none went out.`)
   .option(`--access-blocked-reason <access-blocked-reason>`, `Filter to rows whose \`access_blocked_reason\` is exactly this value. Why this person's shop access was revoked, in the tenant's default language. Set by POST …/revoke-access, cleared by …/restore-access.`)
   .option(`--order-approval-mode <order-approval-mode>`, `Filter to rows whose \`order_approval_mode\` is exactly this value. How far \`revenexx.orders.approve\` is meant to reach for this person: 'none' (the default), 'limited' (up to \`order_approval_limit\`) or 'unlimited'. Meaningful only with a role that grants \`revenexx.orders.approve\`; the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount.`)
-  .option(`--order-approval-limit <order-approval-limit>`, `Filter to rows whose \`order_approval_limit\` is exactly this value. Amount ceiling for this person, in the market's currency: with the \`revenexx.orders.approve\` permission it is the most they are meant to sign off. Set exactly when \`order_approval_mode\` is 'limited', and then above 0; null otherwise. An amount, never a grant — the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount.`, parseInteger)
+  .option(`--order-approval-limit <order-approval-limit>`, `Filter to rows whose \`order_approval_limit\` is exactly this value. Amount ceiling for this person, in the market's currency: with the \`revenexx.orders.approve\` permission it is the most they are meant to sign off. Set exactly when \`order_approval_mode\` is 'limited', and then above 0; null otherwise. An amount, never a grant — the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount.`, parseNumber)
   .option(`--registration-status <registration-status>`, `Filter by registration state. \`pending\` IS the approval inbox — there is no second entity for it.`)
   .option(`--registration-decided-at <registration-decided-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When a merchant approved or rejected the application. Null while nobody has decided.`)
   .option(`--registration-decided-by <registration-decided-by>`, `Filter to rows whose \`registration_decided_by\` is exactly this value. Who decided — free text as the deciding client supplied it (an operator id or an email address), not a resolvable user reference.`)
@@ -302,158 +312,161 @@ customersContacts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/customers\/contacts";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          appendQuery(_query, "email", email, "form", true, false);
         }
         if (username !== undefined) {
-          _payload[`username`] = username;
+          appendQuery(_query, "username", username, "form", true, false);
         }
         if (firstName !== undefined) {
-          _payload[`first_name`] = firstName;
+          appendQuery(_query, "first_name", firstName, "form", true, false);
         }
         if (lastName !== undefined) {
-          _payload[`last_name`] = lastName;
+          appendQuery(_query, "last_name", lastName, "form", true, false);
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          appendQuery(_query, "phone", phone, "form", true, false);
         }
         if (jobTitle !== undefined) {
-          _payload[`job_title`] = jobTitle;
+          appendQuery(_query, "job_title", jobTitle, "form", true, false);
         }
         if (salutation !== undefined) {
-          _payload[`salutation`] = salutation;
+          appendQuery(_query, "salutation", salutation, "form", true, false);
         }
         if (role !== undefined) {
-          _payload[`role`] = role;
+          appendQuery(_query, "role", role, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (shopAccess !== undefined) {
-          _payload[`shop_access`] = shopAccess;
+          appendQuery(_query, "shop_access", shopAccess, "form", true, false);
         }
         if (invitedAt !== undefined) {
-          _payload[`invited_at`] = invitedAt;
+          appendQuery(_query, "invited_at", invitedAt, "form", true, false);
         }
         if (accessBlockedReason !== undefined) {
-          _payload[`access_blocked_reason`] = accessBlockedReason;
+          appendQuery(_query, "access_blocked_reason", accessBlockedReason, "form", true, false);
         }
         if (orderApprovalMode !== undefined) {
-          _payload[`order_approval_mode`] = orderApprovalMode;
+          appendQuery(_query, "order_approval_mode", orderApprovalMode, "form", true, false);
         }
         if (orderApprovalLimit !== undefined) {
-          _payload[`order_approval_limit`] = orderApprovalLimit;
+          appendQuery(_query, "order_approval_limit", orderApprovalLimit, "form", true, false);
         }
         if (registrationStatus !== undefined) {
-          _payload[`registration_status`] = registrationStatus;
+          appendQuery(_query, "registration_status", registrationStatus, "form", true, false);
         }
         if (registrationDecidedAt !== undefined) {
-          _payload[`registration_decided_at`] = registrationDecidedAt;
+          appendQuery(_query, "registration_decided_at", registrationDecidedAt, "form", true, false);
         }
         if (registrationDecidedBy !== undefined) {
-          _payload[`registration_decided_by`] = registrationDecidedBy;
+          appendQuery(_query, "registration_decided_by", registrationDecidedBy, "form", true, false);
         }
         if (registrationReason !== undefined) {
-          _payload[`registration_reason`] = registrationReason;
+          appendQuery(_query, "registration_reason", registrationReason, "form", true, false);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
         if (consentMarketing !== undefined) {
-          _payload[`consent_marketing`] = consentMarketing;
+          appendQuery(_query, "consent_marketing", consentMarketing, "form", true, false);
         }
         if (lifecycleStage !== undefined) {
-          _payload[`lifecycle_stage`] = lifecycleStage;
+          appendQuery(_query, "lifecycle_stage", lifecycleStage, "form", true, false);
         }
         if (lifecycleChangedAt !== undefined) {
-          _payload[`lifecycle_changed_at`] = lifecycleChangedAt;
+          appendQuery(_query, "lifecycle_changed_at", lifecycleChangedAt, "form", true, false);
         }
         if (leadSource !== undefined) {
-          _payload[`lead_source`] = leadSource;
+          appendQuery(_query, "lead_source", leadSource, "form", true, false);
         }
         if (leadSourceRef !== undefined) {
-          _payload[`lead_source_ref`] = leadSourceRef;
+          appendQuery(_query, "lead_source_ref", leadSourceRef, "form", true, false);
         }
         if (ownerId !== undefined) {
-          _payload[`owner_id`] = ownerId;
+          appendQuery(_query, "owner_id", ownerId, "form", true, false);
         }
         if (leadScore !== undefined) {
-          _payload[`lead_score`] = leadScore;
+          appendQuery(_query, "lead_score", leadScore, "form", true, false);
         }
         if (consentMarketingSyncedAt !== undefined) {
-          _payload[`consent_marketing_synced_at`] = consentMarketingSyncedAt;
+          appendQuery(_query, "consent_marketing_synced_at", consentMarketingSyncedAt, "form", true, false);
         }
         if (isPrimary !== undefined) {
-          _payload[`is_primary`] = isPrimary;
+          appendQuery(_query, "is_primary", isPrimary, "form", true, false);
         }
         if (externalUserId !== undefined) {
-          _payload[`external_user_id`] = externalUserId;
+          appendQuery(_query, "external_user_id", externalUserId, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          appendQuery(_query, "deleted_at", deletedAt, "form", true, false);
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          appendQuery(_query, "deleted_by", deletedBy, "form", true, false);
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          appendQuery(_query, "deleted_by_id", deletedById, "form", true, false);
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          appendQuery(_query, "trash_batch", trashBatch, "form", true, false);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          appendQuery(_query, "purge_at", purgeAt, "form", true, false);
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -477,10 +490,11 @@ const createSpecs: PromptSpec[] = [
   { key: "role", option: "--role <role>", name: "role", description: "The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.", type: "string", required: false },
   { key: "salutation", option: "--salutation <salutation>", name: "salutation", description: "How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.", type: "string", required: false, enum: ["invited","active","blocked"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`create`)
-  .description(`A contact is a PERSON, and the unit that logs in: one platform user, one email address, one role held inside its organization. A contact without an organization is a standalone buyer rather than an error, and two people at the same company are two contacts sharing an \`organization_id\`. Creates the person and their platform login together, so a contact that exists can always sign in. \`role\` names one of this tenant's own roles and decides what they may do; \`registration_status\` may only be set to \`pending\` or \`approved\` here, because a rejection has to carry a reason and that is the reject route's job. Two rows of this tenant may not share \`email\`, \`external_user_id\` (while external_user_id IS NOT NULL), \`external_id\` (while external_id IS NOT NULL) or \`username\` (while username IS NOT NULL).`)
+  .description(`A contact is a PERSON, and the unit that logs in: one platform user, one email address, one role held inside its organization. A contact without an organization is a standalone buyer rather than an error, and two people at the same company are two contacts sharing an \`organization_id\`. Creates the person and their platform login together, so a contact that exists can always sign in. \`role\` names one of this tenant's own roles and decides what they may do; \`registration_status\` may only be set to \`pending\` or \`approved\` here, because a rejection has to carry a reason and that is the reject route's job. Two rows of this tenant may not share \`email\`, \`external_user_id\` (while external_user_id IS NOT NULL), \`external_id\` (while external_id IS NOT NULL) or \`username\` (while username IS NOT NULL). A SALES USER creates a person at a company in their data scope for \`revenexx.customers.contacts.manage\` (another company is a 404), or a lead without a company under \`revenexx.customers.leads.manage\`: such a person starts at the stage \`lead\` when none is named, may not be a \`customer\`, and has no login. A person at a stage short of \`customer\` is owned by the sales user; another \`owner_id\` is refused. They may send the person's name, email, username, phone, job title, salutation, role, locale, \`is_primary\` and the pipeline fields; a registration status, an invitation, the access status, the approval limit, the consent flag, the settings, the metadata and the source keys are refused. No invitation is sent.`)
   .option(`--email <email>`, `One of the things this person can sign in with, unique within the tenant where it is set. Changing it changes the platform login with it. It is OPTIONAL: B2B buyers without an address of their own are a routine case, and they sign in by username instead. Two people sharing one address is still not possible — a shared purchasing mailbox is one contact, not several.`)
   .option(`--created-at <created-at>`, `When this person record was created in this app. Accepted on create only from a call naming no acting contact — an operator, an import, an ERP carrying a record over with its original date. A buyer sending it, or any update changing it, is a 400 \`server_owned_field\`.`)
   .option(`--external-id <external-id>`, `Id of this person in the system the record came from — an ERP contact number, a CRM id. Nullable, because a contact created in the shop has none and never will, and unique per tenant where it is set, which is what lets a repeated import find the row it wrote last time instead of adding a second one. Distinct from \`external_user_id\`, which points at the platform account: this one points OUT of the platform. Writable, so a record can be adopted or a wrong id corrected — but it is the key a repeated import matches on, so changing it on a row an import owns makes the next run create a second one rather than update this.`)
@@ -494,7 +508,7 @@ customersContacts
   .option(`--job-title <job-title>`, `What this person does at the company — free text on purpose, because it is a title and not a grant. The permission ladder is \`role\`; overloading a job title with authority silently un-grants everyone the day the ledger is enforced.`)
   .option(`--last-name <last-name>`, `Family name. Optional for the same reason.`)
   .option(`--locale <locale>`, `The language this person is written to in — BCP 47, and one of the store's configured locales. Null falls back to the store default.`)
-  .option(`--order-approval-limit <order-approval-limit>`, `Amount ceiling for this person, in the market's currency: with the \`revenexx.orders.approve\` permission it is the most they are meant to sign off. Set exactly when \`order_approval_mode\` is 'limited', and then above 0; null otherwise. An amount, never a grant — the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount. Required with \`order_approval_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseInteger)
+  .option(`--order-approval-limit <order-approval-limit>`, `Amount ceiling for this person, in the market's currency: with the \`revenexx.orders.approve\` permission it is the most they are meant to sign off. Set exactly when \`order_approval_mode\` is 'limited', and then above 0; null otherwise. An amount, never a grant — the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount. Required with \`order_approval_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseNumber)
   .option(`--order-approval-mode <order-approval-mode>`, `How far \`revenexx.orders.approve\` is meant to reach for this person: 'none' (the default), 'limited' (up to \`order_approval_limit\`) or 'unlimited'. Meaningful only with a role that grants \`revenexx.orders.approve\`; the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount. Default 'none'. Leaving 'limited' without sending \`order_approval_limit\` clears the amount.`)
   .option(`--organization-id <organization-id>`, `The company this person belongs to. NULL is a legitimate state, not a defect: a standalone buyer with no company behind them. Deleting the organization sets this null and keeps the person. Membership is mirrored to the platform team.`)
   .option(`--phone <phone>`, `Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.`)
@@ -502,16 +516,22 @@ customersContacts
   .option(`--role <role>`, `The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.`)
   .option(`--salutation <salutation>`, `How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.`)
   .option(`--status <status>`, `Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { email, createdAt, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, registrationStatus, role, salutation, status } = await promptForMissing(
+        const { email, createdAt, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, registrationStatus, role, salutation, status, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts`;
+        const _apiPath = "\/customers\/contacts";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -521,89 +541,115 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (firstName !== undefined) {
-          _payload[`first_name`] = firstName;
+          _payload["first_name"] = firstName;
         }
         if (isPrimary !== undefined) {
-          _payload[`is_primary`] = isPrimary;
+          _payload["is_primary"] = isPrimary;
         }
         if (jobTitle !== undefined) {
-          _payload[`job_title`] = jobTitle;
+          _payload["job_title"] = jobTitle;
         }
         if (lastName !== undefined) {
-          _payload[`last_name`] = lastName;
+          _payload["last_name"] = lastName;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (orderApprovalLimit !== undefined) {
-          _payload[`order_approval_limit`] = orderApprovalLimit;
+          _payload["order_approval_limit"] = orderApprovalLimit;
         }
         if (orderApprovalMode !== undefined) {
-          _payload[`order_approval_mode`] = orderApprovalMode;
+          _payload["order_approval_mode"] = orderApprovalMode;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (registrationStatus !== undefined) {
-          _payload[`registration_status`] = registrationStatus;
+          _payload["registration_status"] = registrationStatus;
         }
         if (role !== undefined) {
-          _payload[`role`] = role;
+          _payload["role"] = role;
         }
         if (salutation !== undefined) {
-          _payload[`salutation`] = salutation;
+          _payload["salutation"] = salutation;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(customersContacts.commands.at(-1)!, createSpecs, { method: "post" });
+const trashEmptySpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 customersContacts
   .command(`trash-empty`)
   .description(`Deletes every contact in the trash for good, oldest first and at most fifty per call, each checked on its own exactly like a second DELETE. A contact something still blocks stays in the trash and is listed with the reason; the rest go. POST again while \`more\` is true. An administrator's right, never a buyer's.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          trashEmptySpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/trash/empty`;
+        const _apiPath = "\/customers\/contacts\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(customersContacts.commands.at(-1)!, trashEmptySpecs, { method: "post" });
 const eventsCreateSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person the entry is about. The organization is derived from them.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "One line a person can scan in a timeline. Required — an entry nobody can read at a glance is not worth the row.", type: "string", required: true },
@@ -613,6 +659,7 @@ const eventsCreateSpecs: PromptSpec[] = [
   { key: "kind", option: "--kind <kind>", name: "kind", description: "What happened. 'system' is deliberately NOT accepted — those rows are the registration decision trail and are written by the approve/reject routes. Default 'note'.", type: "string", required: false, enum: ["note","call","email","meeting","visit","task"] },
   { key: "note", option: "--note <note>", name: "note", description: "The long form. Stored inside the event payload as `note`, not as a column of its own.", type: "string", required: false },
   { key: "occurredAt", option: "--occurred-at <occurred-at>", name: "occurred_at", description: "When it actually happened. Defaults to now — a call logged on Monday about Friday should say Friday.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`events-create`)
@@ -625,16 +672,22 @@ customersContacts
   .option(`--kind <kind>`, `What happened. 'system' is deliberately NOT accepted — those rows are the registration decision trail and are written by the approve/reject routes. Default 'note'.`)
   .option(`--note <note>`, `The long form. Stored inside the event payload as \`note\`, not as a column of its own.`)
   .option(`--occurred-at <occurred-at>`, `When it actually happened. Defaults to now — a call logged on Monday about Friday should say Friday.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, subject, actor, assignee, dueAt, kind, note, occurredAt } = await promptForMissing(
+        const { contactId, subject, actor, assignee, dueAt, kind, note, occurredAt, idempotencyKey } = await promptForMissing(
           _options,
           eventsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/events`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/events".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -644,34 +697,40 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         if (assignee !== undefined) {
-          _payload[`assignee`] = assignee;
+          _payload["assignee"] = assignee;
         }
         if (dueAt !== undefined) {
-          _payload[`due_at`] = dueAt;
+          _payload["due_at"] = dueAt;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (occurredAt !== undefined) {
-          _payload[`occurred_at`] = occurredAt;
+          _payload["occurred_at"] = occurredAt;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -681,22 +740,29 @@ registerPromptSpecs(customersContacts.commands.at(-1)!, eventsCreateSpecs, { met
 const identitySpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person whose login is missing.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
   { key: "createdBy", option: "--created-by <created-by>", name: "created_by", description: "Who ordered the repair, for the timeline entry. An automated sweep names itself here.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`identity`)
   .description(`Repair the one contact an import leaves unable to sign in. A contact created through this API is mirrored as a platform login in the same call; a contact written straight into the record by a migration or an ERP feed is not, and reads as a customer everywhere while being able to do nothing — no password, no recovery, and "no account found for that address" as the only explanation. This call creates the missing login and links it. It is idempotent: a contact that already has one is answered with it and \`created\` false, and nothing is touched, so a whole import is healed with one call per contact and is safe to re-run. It takes no password — the person is handed to \`POST /customers/auth/recovery\` and mints their own. It mirrors the state it finds: a blocked contact, or one whose registration is still pending or rejected, gets its login created DISABLED, so a repair can never hand access to somebody who was refused it. A contact in the trash gets none and is answered 409 \`in_trash\`, with the address that restores it. And it delivers nothing at all — telling the person is what the invitation is for.`)
   .option(`--contact-id <contact-id>`, `The person whose login is missing.`)
   .option(`--created-by <created-by>`, `Who ordered the repair, for the timeline entry. An automated sweep names itself here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, createdBy } = await promptForMissing(
+        const { contactId, createdBy, idempotencyKey } = await promptForMissing(
           _options,
           identitySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/identity`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/identity".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -706,16 +772,22 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (createdBy !== undefined) {
-          _payload[`created_by`] = createdBy;
+          _payload["created_by"] = createdBy;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -726,6 +798,7 @@ const inviteSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person being told. They are already a member — this only sends the message.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
   { key: "invitedBy", option: "--invited-by <invited-by>", name: "invited_by", description: "Who did the inviting, as the recipient should read it. Absent, the company name is used — \"Beispiel GmbH invited you\" reads better than the name of somebody they have never heard of. Ignored on a buyer's call: the mail then names the buyer, because a name in the shop's own mail is a claim the shop makes.", type: "string", required: false },
   { key: "url", option: "--url <url>", name: "url", description: "Where the invitation points — the storefront sign-in, normally. There is no token in it: the person is already a member and only has to sign in. Absent, the shop's first link origin is used, and `invited_at` is stamped either way.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`invite`)
@@ -733,16 +806,22 @@ customersContacts
   .option(`--contact-id <contact-id>`, `The person being told. They are already a member — this only sends the message.`)
   .option(`--invited-by <invited-by>`, `Who did the inviting, as the recipient should read it. Absent, the company name is used — "Beispiel GmbH invited you" reads better than the name of somebody they have never heard of. Ignored on a buyer's call: the mail then names the buyer, because a name in the shop's own mail is a claim the shop makes.`)
   .option(`--url <url>`, `Where the invitation points — the storefront sign-in, normally. There is no token in it: the person is already a member and only has to sign in. Absent, the shop's first link origin is used, and \`invited_at\` is stamped either way.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, invitedBy, url } = await promptForMissing(
+        const { contactId, invitedBy, url, idempotencyKey } = await promptForMissing(
           _options,
           inviteSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/invite`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/invite".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -752,19 +831,25 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (invitedBy !== undefined) {
-          _payload[`invited_by`] = invitedBy;
+          _payload["invited_by"] = invitedBy;
         }
         if (url !== undefined) {
-          _payload[`url`] = url;
+          _payload["url"] = url;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -787,16 +872,19 @@ customersContacts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/permissions`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/permissions".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -806,6 +894,7 @@ registerPromptSpecs(customersContacts.commands.at(-1)!, permissionsSpecs, { meth
 const registrationsApproveSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The applicant. It is the CONTACT that is approved — the organization it founded is unblocked with it.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
   { key: "decidedBy", option: "--decided-by <decided-by>", name: "decided_by", description: "Who approved it — recorded on the contact and carried in the event. Free text (operator id or email). An operator the gateway authenticated is recorded as themselves instead, so the Cockpit sends none.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`registrations-approve`)
@@ -813,16 +902,22 @@ customersContacts
   .alias("customers-registrations-approve")
   .option(`--contact-id <contact-id>`, `The applicant. It is the CONTACT that is approved — the organization it founded is unblocked with it.`)
   .option(`--decided-by <decided-by>`, `Who approved it — recorded on the contact and carried in the event. Free text (operator id or email). An operator the gateway authenticated is recorded as themselves instead, so the Cockpit sends none.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, decidedBy } = await promptForMissing(
+        const { contactId, decidedBy, idempotencyKey } = await promptForMissing(
           _options,
           registrationsApproveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/registration/approve`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/registration\/approve".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -832,16 +927,22 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (decidedBy !== undefined) {
-          _payload[`decided_by`] = decidedBy;
+          _payload["decided_by"] = decidedBy;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -852,6 +953,7 @@ const registrationsRejectSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The applicant being declined.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the application was declined. Always stored on the contact. It only reaches the APPLICANT when the tenant's registration_reason_disclosed setting is on — the event payload then carries it, and so does the 403 the login answers.", type: "string", required: true },
   { key: "decidedBy", option: "--decided-by <decided-by>", name: "decided_by", description: "Who rejected it — recorded on the contact and carried in the event. An operator the gateway authenticated is recorded as themselves instead.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`registrations-reject`)
@@ -860,16 +962,22 @@ customersContacts
   .option(`--contact-id <contact-id>`, `The applicant being declined.`)
   .option(`--reason <reason>`, `Why the application was declined. Always stored on the contact. It only reaches the APPLICANT when the tenant's registration_reason_disclosed setting is on — the event payload then carries it, and so does the 403 the login answers.`)
   .option(`--decided-by <decided-by>`, `Who rejected it — recorded on the contact and carried in the event. An operator the gateway authenticated is recorded as themselves instead.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, reason, decidedBy } = await promptForMissing(
+        const { contactId, reason, decidedBy, idempotencyKey } = await promptForMissing(
           _options,
           registrationsRejectSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/registration/reject`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/registration\/reject".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -879,19 +987,25 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (decidedBy !== undefined) {
-          _payload[`decided_by`] = decidedBy;
+          _payload["decided_by"] = decidedBy;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -901,22 +1015,29 @@ registerPromptSpecs(customersContacts.commands.at(-1)!, registrationsRejectSpecs
 const reinviteSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person whose invitation is sent again.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
   { key: "url", option: "--url <url>", name: "url", description: "Where the invitation points. The first link origin when absent.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`reinvite`)
   .description(`For somebody who has not taken the first invitation up: the same mail again, and \`invited_at\` moves. Only while the shop access says 'invited'. Without a \`url\` the shop's first link origin is where it points.`)
   .option(`--contact-id <contact-id>`, `The person whose invitation is sent again.`)
   .option(`--url <url>`, `Where the invitation points. The first link origin when absent.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, url } = await promptForMissing(
+        const { contactId, url, idempotencyKey } = await promptForMissing(
           _options,
           reinviteSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/reinvite`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/reinvite".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -926,16 +1047,22 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (url !== undefined) {
-          _payload[`url`] = url;
+          _payload["url"] = url;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -945,22 +1072,29 @@ registerPromptSpecs(customersContacts.commands.at(-1)!, reinviteSpecs, { method:
 const restoreAccessSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person whose access comes back.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
   { key: "actor", option: "--actor <actor>", name: "actor", description: "Who gave it back.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`restore-access`)
   .description(`The status returns to 'active', the reason is cleared, and the login is switched on again — unless the person is an application nobody decided, whose login stays off until approval.`)
   .option(`--contact-id <contact-id>`, `The person whose access comes back.`)
   .option(`--actor <actor>`, `Who gave it back.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, actor } = await promptForMissing(
+        const { contactId, actor, idempotencyKey } = await promptForMissing(
           _options,
           restoreAccessSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/restore-access`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/restore-access".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -970,16 +1104,22 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -991,6 +1131,7 @@ const revokeAccessSpecs: PromptSpec[] = [
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the access is revoked. Stored as its words in the tenant's default language.", type: "string", required: true, enum: ["left_company","misuse","customer_request","other"] },
   { key: "actor", option: "--actor <actor>", name: "actor", description: "Who revoked it.", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", description: "What happened, in the merchant's own words. Stored on the timeline entry.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`revoke-access`)
@@ -999,16 +1140,22 @@ customersContacts
   .option(`--reason <reason>`, `Why the access is revoked. Stored as its words in the tenant's default language.`)
   .option(`--actor <actor>`, `Who revoked it.`)
   .option(`--note <note>`, `What happened, in the merchant's own words. Stored on the timeline entry.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, reason, actor, note } = await promptForMissing(
+        const { contactId, reason, actor, note, idempotencyKey } = await promptForMissing(
           _options,
           revokeAccessSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{contact_id}/revoke-access`.replace(`{contact_id}`, contactId);
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/revoke-access".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1018,22 +1165,28 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1042,31 +1195,43 @@ customersContacts
 registerPromptSpecs(customersContacts.commands.at(-1)!, revokeAccessSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The contact to delete.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`delete`)
   .description(`A contact is a PERSON, and the unit that logs in: one platform user, one email address, one role held inside its organization. A contact without an organization is a standalone buyer rather than an error, and two people at the same company are two contacts sharing an \`organization_id\`. The first DELETE moves the contact to the trash: it keeps everything that points at it, leaves every list, and can no longer sign in or be signed in for. The person's platform login is switched off and every session ended, but kept — so a restore needs no new invitation. A second DELETE on a contact already in the trash deletes it for good, with its platform user — refused while another app still holds an open order, quote, purchase request or approval, an enabled punchout account, a punchout account naming the person as its fallback contact, a customer price list, an active cost centre or a personal voucher. An app that does not answer blocks too. The daily purge runs the same delete once the tenant's trash retention has run out.`)
   .option(`--id <id>`, `The contact to delete.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`customers-contacts delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contacts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1089,16 +1254,19 @@ customersContacts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contacts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1121,6 +1289,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "role", option: "--role <role>", name: "role", description: "The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.", type: "string", required: false },
   { key: "salutation", option: "--salutation <salutation>", name: "salutation", description: "How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.", type: "string", required: false, enum: ["invited","active","blocked"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`update`)
@@ -1138,23 +1307,29 @@ customersContacts
   .option(`--job-title <job-title>`, `What this person does at the company — free text on purpose, because it is a title and not a grant. The permission ladder is \`role\`; overloading a job title with authority silently un-grants everyone the day the ledger is enforced.`)
   .option(`--last-name <last-name>`, `Family name. Optional for the same reason.`)
   .option(`--locale <locale>`, `The language this person is written to in — BCP 47, and one of the store's configured locales. Null falls back to the store default.`)
-  .option(`--order-approval-limit <order-approval-limit>`, `Amount ceiling for this person, in the market's currency: with the \`revenexx.orders.approve\` permission it is the most they are meant to sign off. Set exactly when \`order_approval_mode\` is 'limited', and then above 0; null otherwise. An amount, never a grant — the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount. Required with \`order_approval_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseInteger)
+  .option(`--order-approval-limit <order-approval-limit>`, `Amount ceiling for this person, in the market's currency: with the \`revenexx.orders.approve\` permission it is the most they are meant to sign off. Set exactly when \`order_approval_mode\` is 'limited', and then above 0; null otherwise. An amount, never a grant — the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount. Required with \`order_approval_mode\` 'limited' and refused with any other mode (400 \`limited_mode_requires_limit\` / \`limit_requires_limited_mode\`).`, parseNumber)
   .option(`--order-approval-mode <order-approval-mode>`, `How far \`revenexx.orders.approve\` is meant to reach for this person: 'none' (the default), 'limited' (up to \`order_approval_limit\`) or 'unlimited'. Meaningful only with a role that grants \`revenexx.orders.approve\`; the grant comes from the role. Recorded for the merchant and for procurement's tiered sign-off; the orders app does not read it — whoever holds revenexx.orders.approve approves or rejects a colleague's order of any amount. Default 'none'. Leaving 'limited' without sending \`order_approval_limit\` clears the amount.`)
   .option(`--organization-id <organization-id>`, `The company this person belongs to. NULL is a legitimate state, not a defect: a standalone buyer with no company behind them. Deleting the organization sets this null and keeps the person. Membership is mirrored to the platform team.`)
   .option(`--phone <phone>`, `Direct number of this person, as somebody typed it — free text, no format is enforced or normalized. E.164 is what an integration should send.`)
   .option(`--role <role>`, `The person's role INSIDE its organization, and the only thing permissions are derived from. One of the tenant's own roles (GET /customers/roles); a tenant that never edited the ledger has viewer, requester, buyer, approver, admin. Also the team role on the platform mirror. There is no global role — the same person in two companies is two contacts. A tenant that never edited the ledger has viewer, requester, buyer, approver, admin; a create without a role gets the one flagged as default, and a role the tenant does not keep is a 400.`)
   .option(`--salutation <salutation>`, `How this person is addressed — free text as the storefront's form offered it (Herr, Frau, Dr., Mx.), not a code. Mail templates print it as given.`)
   .option(`--status <status>`, `Whether this person may act: 'invited' has been created but has not accepted, 'active' works, 'blocked' cannot log in. A create through the API defaults to 'invited'; a self-registration in an open store lands 'active'. Default 'invited' on create.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, email, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, role, salutation, status } = await promptForMissing(
+        const { id, email, externalId, firstName, isPrimary, jobTitle, lastName, locale, orderApprovalLimit, orderApprovalMode, organizationId, phone, role, salutation, status, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contacts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1164,55 +1339,61 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (firstName !== undefined) {
-          _payload[`first_name`] = firstName;
+          _payload["first_name"] = firstName;
         }
         if (isPrimary !== undefined) {
-          _payload[`is_primary`] = isPrimary;
+          _payload["is_primary"] = isPrimary;
         }
         if (jobTitle !== undefined) {
-          _payload[`job_title`] = jobTitle;
+          _payload["job_title"] = jobTitle;
         }
         if (lastName !== undefined) {
-          _payload[`last_name`] = lastName;
+          _payload["last_name"] = lastName;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (orderApprovalLimit !== undefined) {
-          _payload[`order_approval_limit`] = orderApprovalLimit;
+          _payload["order_approval_limit"] = orderApprovalLimit;
         }
         if (orderApprovalMode !== undefined) {
-          _payload[`order_approval_mode`] = orderApprovalMode;
+          _payload["order_approval_mode"] = orderApprovalMode;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (phone !== undefined) {
-          _payload[`phone`] = phone;
+          _payload["phone"] = phone;
         }
         if (role !== undefined) {
-          _payload[`role`] = role;
+          _payload["role"] = role;
         }
         if (salutation !== undefined) {
-          _payload[`salutation`] = salutation;
+          _payload["salutation"] = salutation;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1221,30 +1402,42 @@ customersContacts
 registerPromptSpecs(customersContacts.commands.at(-1)!, updateSpecs, { method: "put" });
 const eraseSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The person to erase.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`erase`)
   .description(`„Personendaten löschen“ — a person's erasure request under Art. 17 GDPR. It skips the trash: the contact is deleted for good right away, in the trash or not, with its platform user, its addresses and its timeline. The same checks as a final delete apply, because an open order keeps its buyer until it is closed (Art. 17(3)(b)); documents already issued keep their own snapshot in the apps that hold them. Pseudonymising the person in the record history is not done by this call yet — \`history_pseudonymised\` says so.`)
   .option(`--id <id>`, `The person to erase.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           eraseSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{id}/erase`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contacts\/{id}\/erase".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1253,36 +1446,130 @@ customersContacts
 registerPromptSpecs(customersContacts.commands.at(-1)!, eraseSpecs, { method: "post" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The contact to restore.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`restore`)
   .description(`Brings a contact back from the trash and switches its login back on unless the record itself says no (blocked, or an undecided registration). Refused while its organization is in the trash: restoring the organization brings back the contacts that went with it. Needs the same right as the delete.`)
   .option(`--id <id>`, `The contact to restore.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/contacts/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/customers\/contacts\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(customersContacts.commands.at(-1)!, restoreSpecs, { method: "post" });
+customersContacts
+  .command(`my-preferences-get`)
+  .description(`The order preferences of the buyer the session belongs to: whether every order needs a reference, what happens to missing stock, the default order list, Quick Checkout, how the listing looks and which mails they want. Personal, not the company's: a colleague keeps their own. A buyer who never saved any is answered an empty object, and the storefront applies its own defaults.`)
+  .alias("customers-my-preferences-get")
+  .action(
+    actionRunner(
+      async () => {
+        const _client = await sdkForProject();
+        const _apiPath = "\/customers\/my\/preferences";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+const myPreferencesReplaceSpecs: PromptSpec[] = [
+  { key: "preferences", option: "--preferences <preferences>", name: "preferences", description: "The buyer's own order preferences. Every key is optional: a key left out is one the buyer never chose, and the storefront applies its own default.", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+customersContacts
+  .command(`my-preferences-replace`)
+  .description(`Replaces the whole set: a key left out is a preference the buyer no longer holds. Stored on the buyer's own contact, so the same preferences are there on every device they sign in on. Checked against the declared shape before anything is written.`)
+  .alias("customers-my-preferences-replace")
+  .option(`--preferences <preferences>`, `The buyer's own order preferences. Every key is optional: a key left out is one the buyer never chose, and the storefront applies its own default.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { preferences, idempotencyKey } = await promptForMissing(
+          _options,
+          myPreferencesReplaceSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/customers\/my\/preferences";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (preferences !== undefined) {
+          _payload["preferences"] = resolveBodyParam(preferences);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(customersContacts.commands.at(-1)!, myPreferencesReplaceSpecs, { method: "put" });
 const organizationsEventsCreateSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company the entry is filed under. A `contact_id` in the body has to belong to it.", type: "string", required: true },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "One line a person can scan in a timeline. Required — an entry nobody can read at a glance is not worth the row.", type: "string", required: true },
@@ -1293,6 +1580,7 @@ const organizationsEventsCreateSpecs: PromptSpec[] = [
   { key: "kind", option: "--kind <kind>", name: "kind", description: "What happened. 'system' is deliberately NOT accepted — those rows are the registration decision trail and are written by the approve/reject routes. Default 'note'.", type: "string", required: false, enum: ["note","call","email","meeting","visit","task"] },
   { key: "note", option: "--note <note>", name: "note", description: "The long form. Stored inside the event payload as `note`, not as a column of its own.", type: "string", required: false },
   { key: "occurredAt", option: "--occurred-at <occurred-at>", name: "occurred_at", description: "When it actually happened. Defaults to now — a call logged on Monday about Friday should say Friday.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 customersContacts
   .command(`organizations-events-create`)
@@ -1307,16 +1595,22 @@ customersContacts
   .option(`--kind <kind>`, `What happened. 'system' is deliberately NOT accepted — those rows are the registration decision trail and are written by the approve/reject routes. Default 'note'.`)
   .option(`--note <note>`, `The long form. Stored inside the event payload as \`note\`, not as a column of its own.`)
   .option(`--occurred-at <occurred-at>`, `When it actually happened. Defaults to now — a call logged on Monday about Friday should say Friday.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { organizationId, subject, actor, assignee, contactId, dueAt, kind, note, occurredAt } = await promptForMissing(
+        const { organizationId, subject, actor, assignee, contactId, dueAt, kind, note, occurredAt, idempotencyKey } = await promptForMissing(
           _options,
           organizationsEventsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/customers/organizations/{organization_id}/events`.replace(`{organization_id}`, organizationId);
+        const _apiPath = "\/customers\/organizations\/{organization_id}\/events".replace("{organization_id}", encodeURIComponent(simpleValue(organizationId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1326,37 +1620,43 @@ customersContacts
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         if (assignee !== undefined) {
-          _payload[`assignee`] = assignee;
+          _payload["assignee"] = assignee;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (dueAt !== undefined) {
-          _payload[`due_at`] = dueAt;
+          _payload["due_at"] = dueAt;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (occurredAt !== undefined) {
-          _payload[`occurred_at`] = occurredAt;
+          _payload["occurred_at"] = occurredAt;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

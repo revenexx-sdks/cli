@@ -251,7 +251,7 @@ Set a site setting
 ```bash
 revenexx pages settings-site-put \
     --key '' \
-    --value '{ "key": "value" }'
+    --value 
 ```
 
 ## template-assignments-list

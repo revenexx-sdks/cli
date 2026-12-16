@@ -1,7 +1,7 @@
 import type { File } from "undici";
 import type { ReadableStream } from "node:stream/web";
 
-export type ResponseType = "json" | "arraybuffer";
+export type ResponseType = "json" | "arraybuffer" | "text" | "sse" | "jsonl";
 
 export interface Headers {
   [key: string]: string;

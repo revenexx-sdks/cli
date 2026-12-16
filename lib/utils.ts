@@ -58,23 +58,48 @@ export function compareVersions(current: string, latest: string): number {
  * Throws a clear, user-facing error when the file can't be read or the payload
  * isn't valid JSON.
  */
-export function resolveBodyParam(value: string): unknown {
-  let raw: string;
+/**
+ * A value whose schema allows anything: JSON when the text parses as JSON
+ * (`42`, `true`, `{"a":1}`), otherwise the text itself.
+ */
+export function resolveLooseParam(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * An XML body: the document's text (inline, @file or - for stdin) as it is,
+ * or a JSON value that the command writes in the schema's shape.
+ */
+export function resolveXmlBodyParam(value: string): unknown {
+  const raw = readBodyInput(value);
+  return raw.trimStart().startsWith("<") ? raw : resolveBodyParam(value, raw);
+}
+
+function readBodyInput(value: string): string {
   if (value === "-") {
     // fd 0 = stdin; blocks until EOF, which is the expected behavior for a pipe.
-    raw = fs.readFileSync(0, "utf8");
-  } else if (value.startsWith("@")) {
+    return fs.readFileSync(0, "utf8");
+  }
+  if (value.startsWith("@")) {
     const filePath = value.slice(1);
     try {
-      raw = fs.readFileSync(filePath, "utf8");
+      return fs.readFileSync(filePath, "utf8");
     } catch (error) {
       throw new Error(
         `Could not read --data file '${filePath}': ${getErrorMessage(error)}`,
       );
     }
-  } else {
-    raw = value;
   }
+  return value;
+}
+
+export function resolveBodyParam(value: string, input?: string): unknown {
+  const raw = input ?? readBodyInput(value);
 
   try {
     return JSON.parse(raw);

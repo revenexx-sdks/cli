@@ -15,7 +15,7 @@ Record a review by hand or from an import
 ```bash
 revenexx reviews-reviews create \
     --product-id '' \
-    --rating 1
+    --rating 
 ```
 
 ## backfill-products

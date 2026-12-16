@@ -1,14 +1,21 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
+  parseInteger,
+  parseNumber,
 } from "../../parser.js";
 
-export const health = new Command("health")
+export const health = commandGroup("health")
   .description(
     commandDescriptions["health"] ??
       `Gateway liveness and readiness probes. Public: no credential, no tenant.`,
@@ -25,18 +32,21 @@ health
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/health/live`;
+        const _apiPath = "\/health\/live";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "text/plain",
         };
-        const _response = await _client.call(
+        const _response = await _client.anonymous().call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "text",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        process.stdout.write(String(_response));
       },
     ),
   );
@@ -47,18 +57,21 @@ health
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/health/ready`;
+        const _apiPath = "\/health\/ready";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "text/plain",
         };
-        const _response = await _client.call(
+        const _response = await _client.anonymous().call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "text",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        process.stdout.write(String(_response));
       },
     ),
   );

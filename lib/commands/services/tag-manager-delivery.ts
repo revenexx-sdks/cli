@@ -1,11 +1,18 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
+  parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -13,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const tagManagerDelivery = new Command("tag-manager-delivery")
+export const tagManagerDelivery = commandGroup("tag-manager-delivery")
   .description(
     commandDescriptions["tagManagerDelivery"] ??
       `What a storefront reads on its server before it renders a page: the latest published container for its market with the market's tag settings, cached by the gateway per tenant and market and dropped when a version is published — or, with a preview token, the unpublished draft, never cached. A storefront that has nothing published reads an empty container and renders without tags.`,
@@ -30,16 +37,19 @@ tagManagerDelivery
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/delivery/container`;
+        const _apiPath = "\/tag-manager\/delivery\/container";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -61,16 +71,19 @@ tagManagerDelivery
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/tag-manager/delivery/preview/{token}`.replace(`{token}`, deliveryToken);
+        const _apiPath = "\/tag-manager\/delivery\/preview\/{token}".replace("{token}", encodeURIComponent(simpleValue(deliveryToken, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

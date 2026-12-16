@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const punchout = new Command("punchout")
+export const punchout = commandGroup("punchout")
   .description(
     commandDescriptions["punchout"] ??
       `Commerce Studio Punchout App — the punchout session and nothing else (ADR-0001). Owns punchout accounts (credentials, protocol, channel, behaviour), sessions (state, return address, resolved buyer, the cart they name), field mappings and transfer records. Speaks OCI, cXML and IDS 2.5 as three protocol adapters over one session core. The buyer shops on the ordinary storefront as an ordinary contact; a hand-back records a transfer, creates no order and reserves no stock. Ports IntelliShop V8 module-punch-out and module-ids.`,
@@ -57,35 +61,38 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/punchout\/accounts";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (fallbackContactId !== undefined) {
-          _payload[`fallback_contact_id`] = fallbackContactId;
+          appendQuery(_query, "fallback_contact_id", fallbackContactId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -121,6 +128,7 @@ const accountsCreateSpecs: PromptSpec[] = [
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this account was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. Editing the account here does not touch it: it says when the SOURCE was last seen, not when the row changed. Null for an account no source owns.", type: "string", required: false },
   { key: "startPageUrl", option: "--start-page-url <start-page-url>", name: "start_page_url", description: "Where a buyer of THIS account lands after entry, overriding the tenant's `storefront_url` setting. Leave it empty: the entry URL is derived from the storefront address (`entry_url`), and an override is for a buyer who should land on a page of their own. Its host is the host the entry URL is derived from.", type: "string", required: false },
   { key: "unknownUserPolicy", option: "--unknown-user-policy <unknown-user-policy>", name: "unknown_user_policy", description: "Null is ignored: a new account takes the default, a corrected one keeps its value.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-create`)
@@ -168,16 +176,22 @@ punchout
   .option(`--source-synced-at <source-synced-at>`, `When this account was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. Editing the account here does not touch it: it says when the SOURCE was last seen, not when the row changed. Null for an account no source owns.`)
   .option(`--start-page-url <start-page-url>`, `Where a buyer of THIS account lands after entry, overriding the tenant's \`storefront_url\` setting. Leave it empty: the entry URL is derived from the storefront address (\`entry_url\`), and an override is for a buyer who should land on a page of their own. Its host is the host the entry URL is derived from.`)
   .option(`--unknown-user-policy <unknown-user-policy>`, `Null is ignored: a new account takes the default, a corrected one keeps its value.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { channelCode, code, name, protocol, authStrategy, classificationTarget, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, organizationId, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy } = await promptForMissing(
+        const { channelCode, code, name, protocol, authStrategy, classificationTarget, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, organizationId, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy, idempotencyKey } = await promptForMissing(
           _options,
           accountsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts`;
+        const _apiPath = "\/punchout\/accounts";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -187,97 +201,103 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (authStrategy !== undefined) {
-          _payload[`auth_strategy`] = authStrategy;
+          _payload["auth_strategy"] = authStrategy;
         }
         if (channelCode !== undefined) {
-          _payload[`channel_code`] = channelCode;
+          _payload["channel_code"] = channelCode;
         }
         if (classificationTarget !== undefined) {
-          _payload[`classification_target`] = resolveBodyParam(classificationTarget);
+          _payload["classification_target"] = resolveBodyParam(classificationTarget);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (credentialDomain !== undefined) {
-          _payload[`credential_domain`] = credentialDomain;
+          _payload["credential_domain"] = credentialDomain;
         }
         if (credentialIdentity !== undefined) {
-          _payload[`credential_identity`] = credentialIdentity;
+          _payload["credential_identity"] = credentialIdentity;
         }
         if (credentialSecret !== undefined) {
-          _payload[`credential_secret`] = credentialSecret;
+          _payload["credential_secret"] = credentialSecret;
         }
         if (echoEntryParameters !== undefined) {
-          _payload[`echo_entry_parameters`] = echoEntryParameters;
+          _payload["echo_entry_parameters"] = echoEntryParameters;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (fallbackContactId !== undefined) {
-          _payload[`fallback_contact_id`] = fallbackContactId;
+          _payload["fallback_contact_id"] = fallbackContactId;
         }
         if (frameAncestors !== undefined) {
-          _payload[`frame_ancestors`] = frameAncestors;
+          _payload["frame_ancestors"] = frameAncestors;
         }
         if (idsCustomerName !== undefined) {
-          _payload[`ids_customer_name`] = idsCustomerName;
+          _payload["ids_customer_name"] = idsCustomerName;
         }
         if (loginToken !== undefined) {
-          _payload[`login_token`] = loginToken;
+          _payload["login_token"] = loginToken;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (protocolVersion !== undefined) {
-          _payload[`protocol_version`] = protocolVersion;
+          _payload["protocol_version"] = protocolVersion;
         }
         if (purchaseMode !== undefined) {
-          _payload[`purchase_mode`] = purchaseMode;
+          _payload["purchase_mode"] = purchaseMode;
         }
         if (secureOci !== undefined) {
-          _payload[`secure_oci`] = secureOci;
+          _payload["secure_oci"] = secureOci;
         }
         if (sessionTtlOverrideMinutes !== undefined) {
-          _payload[`session_ttl_override_minutes`] = sessionTtlOverrideMinutes;
+          _payload["session_ttl_override_minutes"] = sessionTtlOverrideMinutes;
         }
         if (sharedSecret !== undefined) {
-          _payload[`shared_secret`] = sharedSecret;
+          _payload["shared_secret"] = sharedSecret;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (startPageUrl !== undefined) {
-          _payload[`start_page_url`] = startPageUrl;
+          _payload["start_page_url"] = startPageUrl;
         }
         if (unknownUserPolicy !== undefined) {
-          _payload[`unknown_user_policy`] = unknownUserPolicy;
+          _payload["unknown_user_policy"] = unknownUserPolicy;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -286,31 +306,43 @@ punchout
 registerPromptSpecs(punchout.commands.at(-1)!, accountsCreateSpecs, { method: "post" });
 const accountsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-delete`)
   .description(`Delete a punchout account by id`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           accountsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`punchout accounts-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/accounts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -333,16 +365,19 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/accounts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -379,6 +414,7 @@ const accountsUpdateSpecs: PromptSpec[] = [
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this account was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. Editing the account here does not touch it: it says when the SOURCE was last seen, not when the row changed. Null for an account no source owns.", type: "string", required: false },
   { key: "startPageUrl", option: "--start-page-url <start-page-url>", name: "start_page_url", description: "Where a buyer of THIS account lands after entry, overriding the tenant's `storefront_url` setting. Leave it empty: the entry URL is derived from the storefront address (`entry_url`), and an override is for a buyer who should land on a page of their own. Its host is the host the entry URL is derived from.", type: "string", required: false },
   { key: "unknownUserPolicy", option: "--unknown-user-policy <unknown-user-policy>", name: "unknown_user_policy", description: "Null is ignored: a new account takes the default, a corrected one keeps its value.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-update`)
@@ -427,16 +463,22 @@ punchout
   .option(`--source-synced-at <source-synced-at>`, `When this account was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. Editing the account here does not touch it: it says when the SOURCE was last seen, not when the row changed. Null for an account no source owns.`)
   .option(`--start-page-url <start-page-url>`, `Where a buyer of THIS account lands after entry, overriding the tenant's \`storefront_url\` setting. Leave it empty: the entry URL is derived from the storefront address (\`entry_url\`), and an override is for a buyer who should land on a page of their own. Its host is the host the entry URL is derived from.`)
   .option(`--unknown-user-policy <unknown-user-policy>`, `Null is ignored: a new account takes the default, a corrected one keeps its value.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, authStrategy, channelCode, classificationTarget, code, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, name, organizationId, protocol, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy } = await promptForMissing(
+        const { id, authStrategy, channelCode, classificationTarget, code, credentialDomain, credentialIdentity, credentialSecret, echoEntryParameters, enabled, externalId, externalRefs, fallbackContactId, frameAncestors, idsCustomerName, loginToken, metadata, name, organizationId, protocol, protocolVersion, purchaseMode, secureOci, sessionTtlOverrideMinutes, sharedSecret, sourceData, sourceSyncedAt, startPageUrl, unknownUserPolicy, idempotencyKey } = await promptForMissing(
           _options,
           accountsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/accounts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -446,97 +488,103 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (authStrategy !== undefined) {
-          _payload[`auth_strategy`] = authStrategy;
+          _payload["auth_strategy"] = authStrategy;
         }
         if (channelCode !== undefined) {
-          _payload[`channel_code`] = channelCode;
+          _payload["channel_code"] = channelCode;
         }
         if (classificationTarget !== undefined) {
-          _payload[`classification_target`] = resolveBodyParam(classificationTarget);
+          _payload["classification_target"] = resolveBodyParam(classificationTarget);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (credentialDomain !== undefined) {
-          _payload[`credential_domain`] = credentialDomain;
+          _payload["credential_domain"] = credentialDomain;
         }
         if (credentialIdentity !== undefined) {
-          _payload[`credential_identity`] = credentialIdentity;
+          _payload["credential_identity"] = credentialIdentity;
         }
         if (credentialSecret !== undefined) {
-          _payload[`credential_secret`] = credentialSecret;
+          _payload["credential_secret"] = credentialSecret;
         }
         if (echoEntryParameters !== undefined) {
-          _payload[`echo_entry_parameters`] = echoEntryParameters;
+          _payload["echo_entry_parameters"] = echoEntryParameters;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (fallbackContactId !== undefined) {
-          _payload[`fallback_contact_id`] = fallbackContactId;
+          _payload["fallback_contact_id"] = fallbackContactId;
         }
         if (frameAncestors !== undefined) {
-          _payload[`frame_ancestors`] = frameAncestors;
+          _payload["frame_ancestors"] = frameAncestors;
         }
         if (idsCustomerName !== undefined) {
-          _payload[`ids_customer_name`] = idsCustomerName;
+          _payload["ids_customer_name"] = idsCustomerName;
         }
         if (loginToken !== undefined) {
-          _payload[`login_token`] = loginToken;
+          _payload["login_token"] = loginToken;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (protocolVersion !== undefined) {
-          _payload[`protocol_version`] = protocolVersion;
+          _payload["protocol_version"] = protocolVersion;
         }
         if (purchaseMode !== undefined) {
-          _payload[`purchase_mode`] = purchaseMode;
+          _payload["purchase_mode"] = purchaseMode;
         }
         if (secureOci !== undefined) {
-          _payload[`secure_oci`] = secureOci;
+          _payload["secure_oci"] = secureOci;
         }
         if (sessionTtlOverrideMinutes !== undefined) {
-          _payload[`session_ttl_override_minutes`] = sessionTtlOverrideMinutes;
+          _payload["session_ttl_override_minutes"] = sessionTtlOverrideMinutes;
         }
         if (sharedSecret !== undefined) {
-          _payload[`shared_secret`] = sharedSecret;
+          _payload["shared_secret"] = sharedSecret;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (startPageUrl !== undefined) {
-          _payload[`start_page_url`] = startPageUrl;
+          _payload["start_page_url"] = startPageUrl;
         }
         if (unknownUserPolicy !== undefined) {
-          _payload[`unknown_user_policy`] = unknownUserPolicy;
+          _payload["unknown_user_policy"] = unknownUserPolicy;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -546,22 +594,29 @@ registerPromptSpecs(punchout.commands.at(-1)!, accountsUpdateSpecs, { method: "p
 const accountsPreviewSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", description: "The cart to produce the payload for — already priced, the way a hand-back reads one.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-preview`)
   .description(`What a buyer's system would receive, before a buyer is in the shop: the account's mappings run over a cart that exists, through the same production code a real hand-back runs, and the field set or the document that comes out. Writes nothing — no visit, no transfer, no correlation key kept — and posts nothing. \`mapping\` says which mappings produced nothing and why, because a field the document deliberately leaves out reads exactly like one whose source resolved to nothing and only one of the two is a fault.`)
   .option(`--id <id>`, ``)
   .option(`--cart-id <cart-id>`, `The cart to produce the payload for — already priced, the way a hand-back reads one.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, cartId } = await promptForMissing(
+        const { id, cartId, idempotencyKey } = await promptForMissing(
           _options,
           accountsPreviewSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts/{id}/preview`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/accounts\/{id}\/preview".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -571,16 +626,22 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -590,39 +651,52 @@ registerPromptSpecs(punchout.commands.at(-1)!, accountsPreviewSpecs, { method: "
 const accountsProbeSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-probe`)
   .description(`Punchout entry is served on the tenant's own storefront host and never by this app (adr/ADR-0002), so whether an account is reachable is a fact about somebody else's runtime — a per-DOMAIN fact, which no install-time check can see. The probe calls the account's own public entry address, carrying a single-use token this app's entry route echoes back, and records what it found: reachable, not_found, not_entry, wrong_host, tls, timeout, unreachable, unconfigured. Only the echo counts as reachable — a storefront that answers 200 with its own page for every unknown path is exactly the setup this exists to catch. The outcome, the address it was taken on and what came back are answered and kept on the account. Changing the entry URL retires the finding.`)
   .option(`--id <id>`, ``)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           accountsProbeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts/{id}/probe`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/accounts\/{id}\/probe".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -632,39 +706,52 @@ registerPromptSpecs(punchout.commands.at(-1)!, accountsProbeSpecs, { method: "po
 const accountsTestSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-test`)
   .description(`The operator's way to tell "the ERP is configured wrong" from "we are broken", with no procurement system in the loop. Builds the entry call this account would receive — its own credentials, in the transport its standard uses — hands it to the same adapter an ERP reaches, and answers the status, the headers and the body the storefront would have written out, rather than a summary of them. It leaves nothing that acts: an entry call opens a visit, so the visit it opened is marked as the tester's and revoked before the answer goes back, its refusals do not count against the credential throttle, and it sends no action that imports a cart. It creates no cart and records no transfer.`)
   .option(`--id <id>`, ``)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           accountsTestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/accounts/{id}/test`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/accounts\/{id}\/test".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -673,38 +760,51 @@ punchout
 registerPromptSpecs(punchout.commands.at(-1)!, accountsTestSpecs, { method: "post" });
 const defaultsSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`defaults`)
   .description(`Seed this tenant's shipped defaults, idempotently — safe to call on every install and on every retry`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           defaultsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/defaults`;
+        const _apiPath = "\/punchout\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -738,32 +838,35 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/entry-refusals`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/punchout\/entry-refusals";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -778,6 +881,7 @@ const entryCxmlSpecs: PromptSpec[] = [
   { key: "contentType", option: "--content-type <content-type>", name: "content_type", description: "The body content type as sent.", type: "string", required: false },
   { key: "headers", option: "--headers <headers>", name: "headers", description: "Request headers as sent, minus hop-by-hop and storefront session headers.", type: "object", required: false },
   { key: "query", option: "--query <query>", name: "query", description: "Query parameters as sent — OCI carries USERNAME/PASSWORD/HOOK_URL here.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`entry-cxml`)
@@ -789,16 +893,22 @@ punchout
   .option(`--content-type <content-type>`, `The body content type as sent.`)
   .option(`--headers <headers>`, `Request headers as sent, minus hop-by-hop and storefront session headers.`)
   .option(`--query <query>`, `Query parameters as sent — OCI carries USERNAME/PASSWORD/HOOK_URL here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { accountCode, method, bodyB64, clientIp, contentType, headers, query } = await promptForMissing(
+        const { accountCode, method, bodyB64, clientIp, contentType, headers, query, idempotencyKey } = await promptForMissing(
           _options,
           entryCxmlSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/entry/cxml/{account_code}`.replace(`{account_code}`, accountCode);
+        const _apiPath = "\/punchout\/entry\/cxml\/{account_code}".replace("{account_code}", encodeURIComponent(simpleValue(accountCode, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -808,31 +918,37 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (bodyB64 !== undefined) {
-          _payload[`body_b64`] = bodyB64;
+          _payload["body_b64"] = bodyB64;
         }
         if (clientIp !== undefined) {
-          _payload[`client_ip`] = clientIp;
+          _payload["client_ip"] = clientIp;
         }
         if (contentType !== undefined) {
-          _payload[`content_type`] = contentType;
+          _payload["content_type"] = contentType;
         }
         if (headers !== undefined) {
-          _payload[`headers`] = resolveBodyParam(headers);
+          _payload["headers"] = resolveBodyParam(headers);
         }
         if (method !== undefined) {
-          _payload[`method`] = method;
+          _payload["method"] = method;
         }
         if (query !== undefined) {
-          _payload[`query`] = resolveBodyParam(query);
+          _payload["query"] = resolveBodyParam(query);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -846,6 +962,7 @@ const entryIdsSpecs: PromptSpec[] = [
   { key: "contentType", option: "--content-type <content-type>", name: "content_type", description: "The body content type as sent.", type: "string", required: false },
   { key: "headers", option: "--headers <headers>", name: "headers", description: "Request headers as sent, minus hop-by-hop and storefront session headers.", type: "object", required: false },
   { key: "query", option: "--query <query>", name: "query", description: "Query parameters as sent — OCI carries USERNAME/PASSWORD/HOOK_URL here.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`entry-ids`)
@@ -856,16 +973,22 @@ punchout
   .option(`--content-type <content-type>`, `The body content type as sent.`)
   .option(`--headers <headers>`, `Request headers as sent, minus hop-by-hop and storefront session headers.`)
   .option(`--query <query>`, `Query parameters as sent — OCI carries USERNAME/PASSWORD/HOOK_URL here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { method, bodyB64, clientIp, contentType, headers, query } = await promptForMissing(
+        const { method, bodyB64, clientIp, contentType, headers, query, idempotencyKey } = await promptForMissing(
           _options,
           entryIdsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/entry/ids`;
+        const _apiPath = "\/punchout\/entry\/ids";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -875,31 +998,37 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (bodyB64 !== undefined) {
-          _payload[`body_b64`] = bodyB64;
+          _payload["body_b64"] = bodyB64;
         }
         if (clientIp !== undefined) {
-          _payload[`client_ip`] = clientIp;
+          _payload["client_ip"] = clientIp;
         }
         if (contentType !== undefined) {
-          _payload[`content_type`] = contentType;
+          _payload["content_type"] = contentType;
         }
         if (headers !== undefined) {
-          _payload[`headers`] = resolveBodyParam(headers);
+          _payload["headers"] = resolveBodyParam(headers);
         }
         if (method !== undefined) {
-          _payload[`method`] = method;
+          _payload["method"] = method;
         }
         if (query !== undefined) {
-          _payload[`query`] = resolveBodyParam(query);
+          _payload["query"] = resolveBodyParam(query);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -914,6 +1043,7 @@ const entryOciSpecs: PromptSpec[] = [
   { key: "contentType", option: "--content-type <content-type>", name: "content_type", description: "The body content type as sent.", type: "string", required: false },
   { key: "headers", option: "--headers <headers>", name: "headers", description: "Request headers as sent, minus hop-by-hop and storefront session headers.", type: "object", required: false },
   { key: "query", option: "--query <query>", name: "query", description: "Query parameters as sent — OCI carries USERNAME/PASSWORD/HOOK_URL here.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`entry-oci`)
@@ -925,16 +1055,22 @@ punchout
   .option(`--content-type <content-type>`, `The body content type as sent.`)
   .option(`--headers <headers>`, `Request headers as sent, minus hop-by-hop and storefront session headers.`)
   .option(`--query <query>`, `Query parameters as sent — OCI carries USERNAME/PASSWORD/HOOK_URL here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { accountCode, method, bodyB64, clientIp, contentType, headers, query } = await promptForMissing(
+        const { accountCode, method, bodyB64, clientIp, contentType, headers, query, idempotencyKey } = await promptForMissing(
           _options,
           entryOciSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/entry/oci/{account_code}`.replace(`{account_code}`, accountCode);
+        const _apiPath = "\/punchout\/entry\/oci\/{account_code}".replace("{account_code}", encodeURIComponent(simpleValue(accountCode, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -944,31 +1080,37 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (bodyB64 !== undefined) {
-          _payload[`body_b64`] = bodyB64;
+          _payload["body_b64"] = bodyB64;
         }
         if (clientIp !== undefined) {
-          _payload[`client_ip`] = clientIp;
+          _payload["client_ip"] = clientIp;
         }
         if (contentType !== undefined) {
-          _payload[`content_type`] = contentType;
+          _payload["content_type"] = contentType;
         }
         if (headers !== undefined) {
-          _payload[`headers`] = resolveBodyParam(headers);
+          _payload["headers"] = resolveBodyParam(headers);
         }
         if (method !== undefined) {
-          _payload[`method`] = method;
+          _payload["method"] = method;
         }
         if (query !== undefined) {
-          _payload[`query`] = resolveBodyParam(query);
+          _payload["query"] = resolveBodyParam(query);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1002,32 +1144,35 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/field-mappings`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/punchout\/field-mappings";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1047,6 +1192,7 @@ const fieldMappingsCreateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", type: "integer", required: false },
   { key: "scope", option: "--scope <scope>", name: "scope", type: "string", required: false },
   { key: "sourceConfig", option: "--source-config <source-config>", name: "source_config", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`field-mappings-create`)
@@ -1068,16 +1214,22 @@ punchout
   .option(`--position <position>`, ``, parseInteger)
   .option(`--scope <scope>`, ``)
   .option(`--source-config <source-config>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { protocol, source, target, targetKind, accountId, document, emit, enabled, mutators, position, scope, sourceConfig } = await promptForMissing(
+        const { protocol, source, target, targetKind, accountId, document, emit, enabled, mutators, position, scope, sourceConfig, idempotencyKey } = await promptForMissing(
           _options,
           fieldMappingsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/field-mappings`;
+        const _apiPath = "\/punchout\/field-mappings";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1087,49 +1239,55 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          _payload["account_id"] = accountId;
         }
         if (document !== undefined) {
-          _payload[`document`] = document;
+          _payload["document"] = document;
         }
         if (emit !== undefined) {
-          _payload[`emit`] = emit;
+          _payload["emit"] = emit;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (mutators !== undefined) {
-          _payload[`mutators`] = resolveBodyParam(mutators);
+          _payload["mutators"] = resolveBodyParam(mutators);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (scope !== undefined) {
-          _payload[`scope`] = scope;
+          _payload["scope"] = scope;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceConfig !== undefined) {
-          _payload[`source_config`] = resolveBodyParam(sourceConfig);
+          _payload["source_config"] = resolveBodyParam(sourceConfig);
         }
         if (target !== undefined) {
-          _payload[`target`] = target;
+          _payload["target"] = target;
         }
         if (targetKind !== undefined) {
-          _payload[`target_kind`] = targetKind;
+          _payload["target_kind"] = targetKind;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1152,19 +1310,22 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/field-mappings/export`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/punchout\/field-mappings\/export";
+        const _query: QueryPair[] = [];
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          appendQuery(_query, "account_id", accountId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1175,6 +1336,7 @@ const fieldMappingsImportSpecs: PromptSpec[] = [
   { key: "accountId", option: "--account-id <account-id>", name: "account_id", description: "The account the configuration belongs to.", type: "string", required: true },
   { key: "configuration", option: "--configuration <configuration>", name: "configuration", description: "The configuration as the old platform stored it.", type: "object", required: true },
   { key: "protocol", option: "--protocol <protocol>", name: "protocol", description: "Optional, and only as a check: it has to be the protocol the account speaks. IDS has no configuration to carry over — the old platform held its document in code.", type: "string", required: false, enum: ["oci","cxml"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`field-mappings-import`)
@@ -1182,16 +1344,22 @@ punchout
   .option(`--account-id <account-id>`, `The account the configuration belongs to.`)
   .option(`--configuration <configuration>`, `The configuration as the old platform stored it.`)
   .option(`--protocol <protocol>`, `Optional, and only as a check: it has to be the protocol the account speaks. IDS has no configuration to carry over — the old platform held its document in code.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { accountId, configuration, protocol } = await promptForMissing(
+        const { accountId, configuration, protocol, idempotencyKey } = await promptForMissing(
           _options,
           fieldMappingsImportSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/field-mappings/import`;
+        const _apiPath = "\/punchout\/field-mappings\/import";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1201,22 +1369,28 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          _payload["account_id"] = accountId;
         }
         if (configuration !== undefined) {
-          _payload[`configuration`] = resolveBodyParam(configuration);
+          _payload["configuration"] = resolveBodyParam(configuration);
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1225,31 +1399,43 @@ punchout
 registerPromptSpecs(punchout.commands.at(-1)!, fieldMappingsImportSpecs, { method: "post" });
 const fieldMappingsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/field-mappings", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`field-mappings-delete`)
   .description(`Delete a field mapping by id`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           fieldMappingsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`punchout field-mappings-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/field-mappings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/field-mappings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1272,16 +1458,19 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/field-mappings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/field-mappings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1302,6 +1491,7 @@ const fieldMappingsUpdateSpecs: PromptSpec[] = [
   { key: "sourceConfig", option: "--source-config <source-config>", name: "source_config", type: "object", required: false },
   { key: "target", option: "--target <target>", name: "target", type: "string", required: false },
   { key: "targetKind", option: "--target-kind <target-kind>", name: "target_kind", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`field-mappings-update`)
@@ -1324,16 +1514,22 @@ punchout
   .option(`--source-config <source-config>`, ``)
   .option(`--target <target>`, ``)
   .option(`--target-kind <target-kind>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, accountId, document, emit, enabled, mutators, position, protocol, scope, source, sourceConfig, target, targetKind } = await promptForMissing(
+        const { id, accountId, document, emit, enabled, mutators, position, protocol, scope, source, sourceConfig, target, targetKind, idempotencyKey } = await promptForMissing(
           _options,
           fieldMappingsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/field-mappings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/field-mappings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1343,49 +1539,55 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          _payload["account_id"] = accountId;
         }
         if (document !== undefined) {
-          _payload[`document`] = document;
+          _payload["document"] = document;
         }
         if (emit !== undefined) {
-          _payload[`emit`] = emit;
+          _payload["emit"] = emit;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (mutators !== undefined) {
-          _payload[`mutators`] = resolveBodyParam(mutators);
+          _payload["mutators"] = resolveBodyParam(mutators);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (scope !== undefined) {
-          _payload[`scope`] = scope;
+          _payload["scope"] = scope;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceConfig !== undefined) {
-          _payload[`source_config`] = resolveBodyParam(sourceConfig);
+          _payload["source_config"] = resolveBodyParam(sourceConfig);
         }
         if (target !== undefined) {
-          _payload[`target`] = target;
+          _payload["target"] = target;
         }
         if (targetKind !== undefined) {
-          _payload[`target_kind`] = targetKind;
+          _payload["target_kind"] = targetKind;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1419,32 +1621,35 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/punchout\/sessions";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1480,6 +1685,7 @@ const sessionsCreateSpecs: PromptSpec[] = [
   { key: "secureTransmissionId", option: "--secure-transmission-id <secure-transmission-id>", name: "secure_transmission_id", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", type: "string", required: false },
   { key: "transferredAt", option: "--transferred-at <transferred-at>", name: "transferred_at", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-create`)
@@ -1512,16 +1718,22 @@ punchout
   .option(`--secure-transmission-id <secure-transmission-id>`, ``)
   .option(`--status <status>`, ``)
   .option(`--transferred-at <transferred-at>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { accountId, channelCode, expiresAt, protocol, psid, cartId, claimedAt, closedReason, contactId, correlationKey, entryAction, entryIntent, entryPayload, externalUserId, orderId, orderNumber, orderStatus, orderedAt, organizationId, origin, purchaseMode, returnMethod, returnUrl, secureSessionId, secureSessionUsedAt, secureTransmissionId, status, transferredAt } = await promptForMissing(
+        const { accountId, channelCode, expiresAt, protocol, psid, cartId, claimedAt, closedReason, contactId, correlationKey, entryAction, entryIntent, entryPayload, externalUserId, orderId, orderNumber, orderStatus, orderedAt, organizationId, origin, purchaseMode, returnMethod, returnUrl, secureSessionId, secureSessionUsedAt, secureTransmissionId, status, transferredAt, idempotencyKey } = await promptForMissing(
           _options,
           sessionsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions`;
+        const _apiPath = "\/punchout\/sessions";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1531,97 +1743,103 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          _payload["account_id"] = accountId;
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (channelCode !== undefined) {
-          _payload[`channel_code`] = channelCode;
+          _payload["channel_code"] = channelCode;
         }
         if (claimedAt !== undefined) {
-          _payload[`claimed_at`] = claimedAt;
+          _payload["claimed_at"] = claimedAt;
         }
         if (closedReason !== undefined) {
-          _payload[`closed_reason`] = closedReason;
+          _payload["closed_reason"] = closedReason;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (correlationKey !== undefined) {
-          _payload[`correlation_key`] = correlationKey;
+          _payload["correlation_key"] = correlationKey;
         }
         if (entryAction !== undefined) {
-          _payload[`entry_action`] = entryAction;
+          _payload["entry_action"] = entryAction;
         }
         if (entryIntent !== undefined) {
-          _payload[`entry_intent`] = resolveBodyParam(entryIntent);
+          _payload["entry_intent"] = resolveBodyParam(entryIntent);
         }
         if (entryPayload !== undefined) {
-          _payload[`entry_payload`] = resolveBodyParam(entryPayload);
+          _payload["entry_payload"] = resolveBodyParam(entryPayload);
         }
         if (expiresAt !== undefined) {
-          _payload[`expires_at`] = expiresAt;
+          _payload["expires_at"] = expiresAt;
         }
         if (externalUserId !== undefined) {
-          _payload[`external_user_id`] = externalUserId;
+          _payload["external_user_id"] = externalUserId;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         if (orderNumber !== undefined) {
-          _payload[`order_number`] = orderNumber;
+          _payload["order_number"] = orderNumber;
         }
         if (orderStatus !== undefined) {
-          _payload[`order_status`] = orderStatus;
+          _payload["order_status"] = orderStatus;
         }
         if (orderedAt !== undefined) {
-          _payload[`ordered_at`] = orderedAt;
+          _payload["ordered_at"] = orderedAt;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (origin !== undefined) {
-          _payload[`origin`] = origin;
+          _payload["origin"] = origin;
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (psid !== undefined) {
-          _payload[`psid`] = psid;
+          _payload["psid"] = psid;
         }
         if (purchaseMode !== undefined) {
-          _payload[`purchase_mode`] = purchaseMode;
+          _payload["purchase_mode"] = purchaseMode;
         }
         if (returnMethod !== undefined) {
-          _payload[`return_method`] = returnMethod;
+          _payload["return_method"] = returnMethod;
         }
         if (returnUrl !== undefined) {
-          _payload[`return_url`] = returnUrl;
+          _payload["return_url"] = returnUrl;
         }
         if (secureSessionId !== undefined) {
-          _payload[`secure_session_id`] = secureSessionId;
+          _payload["secure_session_id"] = secureSessionId;
         }
         if (secureSessionUsedAt !== undefined) {
-          _payload[`secure_session_used_at`] = secureSessionUsedAt;
+          _payload["secure_session_used_at"] = secureSessionUsedAt;
         }
         if (secureTransmissionId !== undefined) {
-          _payload[`secure_transmission_id`] = secureTransmissionId;
+          _payload["secure_transmission_id"] = secureTransmissionId;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (transferredAt !== undefined) {
-          _payload[`transferred_at`] = transferredAt;
+          _payload["transferred_at"] = transferredAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1630,31 +1848,43 @@ punchout
 registerPromptSpecs(punchout.commands.at(-1)!, sessionsCreateSpecs, { method: "post" });
 const sessionsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-delete`)
   .description(`Delete a punchout session by id`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           sessionsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`punchout sessions-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/sessions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1677,16 +1907,19 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/sessions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1723,6 +1956,7 @@ const sessionsUpdateSpecs: PromptSpec[] = [
   { key: "secureTransmissionId", option: "--secure-transmission-id <secure-transmission-id>", name: "secure_transmission_id", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", type: "string", required: false },
   { key: "transferredAt", option: "--transferred-at <transferred-at>", name: "transferred_at", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-update`)
@@ -1756,16 +1990,22 @@ punchout
   .option(`--secure-transmission-id <secure-transmission-id>`, ``)
   .option(`--status <status>`, ``)
   .option(`--transferred-at <transferred-at>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, accountId, cartId, channelCode, claimedAt, closedReason, contactId, correlationKey, entryAction, entryIntent, entryPayload, expiresAt, externalUserId, orderId, orderNumber, orderStatus, orderedAt, organizationId, origin, protocol, psid, purchaseMode, returnMethod, returnUrl, secureSessionId, secureSessionUsedAt, secureTransmissionId, status, transferredAt } = await promptForMissing(
+        const { id, accountId, cartId, channelCode, claimedAt, closedReason, contactId, correlationKey, entryAction, entryIntent, entryPayload, expiresAt, externalUserId, orderId, orderNumber, orderStatus, orderedAt, organizationId, origin, protocol, psid, purchaseMode, returnMethod, returnUrl, secureSessionId, secureSessionUsedAt, secureTransmissionId, status, transferredAt, idempotencyKey } = await promptForMissing(
           _options,
           sessionsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/sessions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1775,97 +2015,103 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          _payload["account_id"] = accountId;
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (channelCode !== undefined) {
-          _payload[`channel_code`] = channelCode;
+          _payload["channel_code"] = channelCode;
         }
         if (claimedAt !== undefined) {
-          _payload[`claimed_at`] = claimedAt;
+          _payload["claimed_at"] = claimedAt;
         }
         if (closedReason !== undefined) {
-          _payload[`closed_reason`] = closedReason;
+          _payload["closed_reason"] = closedReason;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (correlationKey !== undefined) {
-          _payload[`correlation_key`] = correlationKey;
+          _payload["correlation_key"] = correlationKey;
         }
         if (entryAction !== undefined) {
-          _payload[`entry_action`] = entryAction;
+          _payload["entry_action"] = entryAction;
         }
         if (entryIntent !== undefined) {
-          _payload[`entry_intent`] = resolveBodyParam(entryIntent);
+          _payload["entry_intent"] = resolveBodyParam(entryIntent);
         }
         if (entryPayload !== undefined) {
-          _payload[`entry_payload`] = resolveBodyParam(entryPayload);
+          _payload["entry_payload"] = resolveBodyParam(entryPayload);
         }
         if (expiresAt !== undefined) {
-          _payload[`expires_at`] = expiresAt;
+          _payload["expires_at"] = expiresAt;
         }
         if (externalUserId !== undefined) {
-          _payload[`external_user_id`] = externalUserId;
+          _payload["external_user_id"] = externalUserId;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         if (orderNumber !== undefined) {
-          _payload[`order_number`] = orderNumber;
+          _payload["order_number"] = orderNumber;
         }
         if (orderStatus !== undefined) {
-          _payload[`order_status`] = orderStatus;
+          _payload["order_status"] = orderStatus;
         }
         if (orderedAt !== undefined) {
-          _payload[`ordered_at`] = orderedAt;
+          _payload["ordered_at"] = orderedAt;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (origin !== undefined) {
-          _payload[`origin`] = origin;
+          _payload["origin"] = origin;
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (psid !== undefined) {
-          _payload[`psid`] = psid;
+          _payload["psid"] = psid;
         }
         if (purchaseMode !== undefined) {
-          _payload[`purchase_mode`] = purchaseMode;
+          _payload["purchase_mode"] = purchaseMode;
         }
         if (returnMethod !== undefined) {
-          _payload[`return_method`] = returnMethod;
+          _payload["return_method"] = returnMethod;
         }
         if (returnUrl !== undefined) {
-          _payload[`return_url`] = returnUrl;
+          _payload["return_url"] = returnUrl;
         }
         if (secureSessionId !== undefined) {
-          _payload[`secure_session_id`] = secureSessionId;
+          _payload["secure_session_id"] = secureSessionId;
         }
         if (secureSessionUsedAt !== undefined) {
-          _payload[`secure_session_used_at`] = secureSessionUsedAt;
+          _payload["secure_session_used_at"] = secureSessionUsedAt;
         }
         if (secureTransmissionId !== undefined) {
-          _payload[`secure_transmission_id`] = secureTransmissionId;
+          _payload["secure_transmission_id"] = secureTransmissionId;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (transferredAt !== undefined) {
-          _payload[`transferred_at`] = transferredAt;
+          _payload["transferred_at"] = transferredAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1875,39 +2121,52 @@ registerPromptSpecs(punchout.commands.at(-1)!, sessionsUpdateSpecs, { method: "p
 const sessionsClaimSpecs: PromptSpec[] = [
   { key: "psid", option: "--psid <psid>", name: "psid", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-claim`)
   .description(`The start of a punchout visit in the shop. Resolves the buyer the external system named to an ordinary contact — the named one, else the account's fallback contact, else whatever the account's policy for an unknown name says — gives the visit a cart of its own if it brought none (a new, empty one, owned by the visit's handle rather than by the contact, because one contact may carry several ERP users' visits at once), asks the app that owns buyer authentication to sign that contact in, and answers the secret together with the channel, the action and that cart. The secret is single-use and short-lived: redeem it server-side, and keep it out of a redirect URL, a browser history and a Referer. Answered exactly ONCE — the handle travelled through the external system in the clear. A second claim, an expired or revoked visit, one already handed back and a handle nobody minted all get the same answer, deliberately.`)
   .option(`--psid <psid>`, ``)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { psid, body } = await promptForMissing(
+        const { psid, body, idempotencyKey } = await promptForMissing(
           _options,
           sessionsClaimSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions/{psid}/claim`.replace(`{psid}`, psid);
+        const _apiPath = "\/punchout\/sessions\/{psid}\/claim".replace("{psid}", encodeURIComponent(simpleValue(psid, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1917,39 +2176,52 @@ registerPromptSpecs(punchout.commands.at(-1)!, sessionsClaimSpecs, { method: "po
 const sessionsOrderedSpecs: PromptSpec[] = [
   { key: "psid", option: "--psid <psid>", name: "psid", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-ordered`)
   .description(`The other way an IDS visit ends, for an account whose purchase mode is order: the buyer checked out in the shop, and the order is an ORDINARY order placed through the ordinary checkout. Call it after the checkout. This app believes the orders app, not the caller: it reads the order the visit's cart became, records its id, number and status on the visit and closes it as ordered. An order awaiting the buyer organisation's approval counts — the cart is converted either way — and a later decline changes nothing here. A visit that ran out while the buyer checked out is still closed as ordered when the order was created before it ran out. A retried call answers the visit as it was closed.`)
   .option(`--psid <psid>`, ``)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { psid, body } = await promptForMissing(
+        const { psid, body, idempotencyKey } = await promptForMissing(
           _options,
           sessionsOrderedSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions/{psid}/ordered`.replace(`{psid}`, psid);
+        const _apiPath = "\/punchout\/sessions\/{psid}\/ordered".replace("{psid}", encodeURIComponent(simpleValue(psid, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1959,39 +2231,52 @@ registerPromptSpecs(punchout.commands.at(-1)!, sessionsOrderedSpecs, { method: "
 const sessionsReturnSpecs: PromptSpec[] = [
   { key: "psid", option: "--psid <psid>", name: "psid", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-return`)
   .description(`The end of a punchout visit. Answers where the cart goes, by which method and encoding, and the mapped fields to submit — one shape for all three protocols, whether that means dozens of named fields (OCI) or one field holding a whole document (cXML, IDS). The payload is ANSWERED, never posted from here: a request from this app carries none of the buyer's ERP session, and the protocols that expect a browser form post would reject it even if it did. Records a transfer with its normalised lines and the exact payload, mints a correlation key into that payload so an order arriving weeks later can be matched to it, and closes the visit as transferred. Creates NO order and reserves NO stock — the procurement system has decided nothing. On an IDS account whose purchase mode is order_and_transfer the cart was already ordered through the ordinary checkout: the hand-back requires that order, reads it from the orders app, names it in the document (RueckgabeKZ, OrderConfNo) and on the transfer, and closes the visit as transferred. A retried call answers the same payload and records no second transfer; a visit that expired or was revoked is refused, with the same answer a handle that never existed gets.`)
   .option(`--psid <psid>`, ``)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { psid, body } = await promptForMissing(
+        const { psid, body, idempotencyKey } = await promptForMissing(
           _options,
           sessionsReturnSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/sessions/{psid}/return`.replace(`{psid}`, psid);
+        const _apiPath = "\/punchout\/sessions\/{psid}\/return".replace("{psid}", encodeURIComponent(simpleValue(psid, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2005,16 +2290,19 @@ punchout
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/setup`;
+        const _apiPath = "\/punchout\/setup";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2047,32 +2335,35 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/transfer-items`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/punchout\/transfer-items";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2094,34 +2385,41 @@ const transferItemsCreateSpecs: PromptSpec[] = [
   { key: "taxRate", option: "--tax-rate <tax-rate>", name: "tax_rate", type: "number", required: false },
   { key: "unit", option: "--unit <unit>", name: "unit", type: "string", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`transfer-items-create`)
   .description(`Create a transfer line`)
   .option(`--name <name>`, ``)
-  .option(`--quantity <quantity>`, ``, parseInteger)
+  .option(`--quantity <quantity>`, ``, parseNumber)
   .option(`--transfer-id <transfer-id>`, ``)
   .option(`--currency <currency>`, ``)
   .option(`--external-ref <external-ref>`, ``)
-  .option(`--line-gross <line-gross>`, ``, parseInteger)
-  .option(`--line-net <line-net>`, ``, parseInteger)
+  .option(`--line-gross <line-gross>`, ``, parseNumber)
+  .option(`--line-net <line-net>`, ``, parseNumber)
   .option(`--metadata <metadata>`, ``)
   .option(`--position <position>`, ``, parseInteger)
   .option(`--product-id <product-id>`, ``)
   .option(`--sku <sku>`, ``)
-  .option(`--tax-rate <tax-rate>`, ``, parseInteger)
+  .option(`--tax-rate <tax-rate>`, ``, parseNumber)
   .option(`--unit <unit>`, ``)
-  .option(`--unit-price <unit-price>`, ``, parseInteger)
+  .option(`--unit-price <unit-price>`, ``, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, quantity, transferId, currency, externalRef, lineGross, lineNet, metadata, position, productId, sku, taxRate, unit, unitPrice } = await promptForMissing(
+        const { name, quantity, transferId, currency, externalRef, lineGross, lineNet, metadata, position, productId, sku, taxRate, unit, unitPrice, idempotencyKey } = await promptForMissing(
           _options,
           transferItemsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/transfer-items`;
+        const _apiPath = "\/punchout\/transfer-items";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2131,55 +2429,61 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (lineGross !== undefined) {
-          _payload[`line_gross`] = lineGross;
+          _payload["line_gross"] = lineGross;
         }
         if (lineNet !== undefined) {
-          _payload[`line_net`] = lineNet;
+          _payload["line_net"] = lineNet;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (taxRate !== undefined) {
-          _payload[`tax_rate`] = taxRate;
+          _payload["tax_rate"] = taxRate;
         }
         if (transferId !== undefined) {
-          _payload[`transfer_id`] = transferId;
+          _payload["transfer_id"] = transferId;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2202,16 +2506,19 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/transfer-items/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/transfer-items\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2245,32 +2552,35 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/transfers`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/punchout\/transfers";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2292,13 +2602,14 @@ const transfersCreateSpecs: PromptSpec[] = [
   { key: "matchedOrderId", option: "--matched-order-id <matched-order-id>", name: "matched_order_id", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", type: "string", required: false },
   { key: "payload", option: "--payload <payload>", name: "payload", type: "object", required: false },
-  { key: "problems", option: "--problems [problems...]", name: "problems", description: "Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. `transfer.degraded` announces the same, once.", type: "array", required: false },
+  { key: "problems", option: "--problems <problems>", name: "problems", description: "Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. `transfer.degraded` announces the same, once.", type: "object", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the receiving system said back, kept as it said it — the acknowledgement, its ETag, and the fields of it this app does not model. A transfer is evidence and is added to but never rewritten, so this is where a later answer about it goes rather than over `payload`, which is what was handed over and must stay as it was handed over.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this transfer was last confirmed against the system that received it — what an acknowledgement run stamps, and what tells an operator that the receipts have stopped arriving. Null while nobody has confirmed it, which is every transfer this app writes on its own: a hand-back answers a payload for a browser to submit, and whether it arrived is somebody else's answer.", type: "string", required: false },
   { key: "targetUrl", option: "--target-url <target-url>", name: "target_url", type: "string", required: false },
   { key: "totalGross", option: "--total-gross <total-gross>", name: "total_gross", type: "number", required: false },
   { key: "totalNet", option: "--total-net <total-net>", name: "total_net", type: "number", required: false },
   { key: "transferredAt", option: "--transferred-at <transferred-at>", name: "transferred_at", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`transfers-create`)
@@ -2317,23 +2628,29 @@ punchout
   .option(`--matched-order-id <matched-order-id>`, ``)
   .option(`--organization-id <organization-id>`, ``)
   .option(`--payload <payload>`, ``)
-  .option(`--problems [problems...]`, `Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. \`transfer.degraded\` announces the same, once.`)
+  .option(`--problems <problems>`, `Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. \`transfer.degraded\` announces the same, once.`)
   .option(`--source-data <source-data>`, `What the receiving system said back, kept as it said it — the acknowledgement, its ETag, and the fields of it this app does not model. A transfer is evidence and is added to but never rewritten, so this is where a later answer about it goes rather than over \`payload\`, which is what was handed over and must stay as it was handed over.`)
   .option(`--source-synced-at <source-synced-at>`, `When this transfer was last confirmed against the system that received it — what an acknowledgement run stamps, and what tells an operator that the receipts have stopped arriving. Null while nobody has confirmed it, which is every transfer this app writes on its own: a hand-back answers a payload for a browser to submit, and whether it arrived is somebody else's answer.`)
   .option(`--target-url <target-url>`, ``)
-  .option(`--total-gross <total-gross>`, ``, parseInteger)
-  .option(`--total-net <total-net>`, ``, parseInteger)
+  .option(`--total-gross <total-gross>`, ``, parseNumber)
+  .option(`--total-net <total-net>`, ``, parseNumber)
   .option(`--transferred-at <transferred-at>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { accountId, correlationKey, protocol, sessionId, cartId, contactId, currency, externalId, externalRefs, itemCount, matchedAt, matchedOrderId, organizationId, payload, problems, sourceData, sourceSyncedAt, targetUrl, totalGross, totalNet, transferredAt } = await promptForMissing(
+        const { accountId, correlationKey, protocol, sessionId, cartId, contactId, currency, externalId, externalRefs, itemCount, matchedAt, matchedOrderId, organizationId, payload, problems, sourceData, sourceSyncedAt, targetUrl, totalGross, totalNet, transferredAt, idempotencyKey } = await promptForMissing(
           _options,
           transfersCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/transfers`;
+        const _apiPath = "\/punchout\/transfers";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2343,76 +2660,82 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          _payload["account_id"] = accountId;
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (correlationKey !== undefined) {
-          _payload[`correlation_key`] = correlationKey;
+          _payload["correlation_key"] = correlationKey;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (itemCount !== undefined) {
-          _payload[`item_count`] = itemCount;
+          _payload["item_count"] = itemCount;
         }
         if (matchedAt !== undefined) {
-          _payload[`matched_at`] = matchedAt;
+          _payload["matched_at"] = matchedAt;
         }
         if (matchedOrderId !== undefined) {
-          _payload[`matched_order_id`] = matchedOrderId;
+          _payload["matched_order_id"] = matchedOrderId;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (payload !== undefined) {
-          _payload[`payload`] = resolveBodyParam(payload);
+          _payload["payload"] = resolveBodyParam(payload);
         }
         if (problems !== undefined) {
-          _payload[`problems`] = problems;
+          _payload["problems"] = resolveBodyParam(problems);
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (sessionId !== undefined) {
-          _payload[`session_id`] = sessionId;
+          _payload["session_id"] = sessionId;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (targetUrl !== undefined) {
-          _payload[`target_url`] = targetUrl;
+          _payload["target_url"] = targetUrl;
         }
         if (totalGross !== undefined) {
-          _payload[`total_gross`] = totalGross;
+          _payload["total_gross"] = totalGross;
         }
         if (totalNet !== undefined) {
-          _payload[`total_net`] = totalNet;
+          _payload["total_net"] = totalNet;
         }
         if (transferredAt !== undefined) {
-          _payload[`transferred_at`] = transferredAt;
+          _payload["transferred_at"] = transferredAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2435,16 +2758,19 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/transfers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/transfers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2465,7 +2791,7 @@ const transfersUpdateSpecs: PromptSpec[] = [
   { key: "matchedOrderId", option: "--matched-order-id <matched-order-id>", name: "matched_order_id", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", type: "string", required: false },
   { key: "payload", option: "--payload <payload>", name: "payload", type: "object", required: false },
-  { key: "problems", option: "--problems [problems...]", name: "problems", description: "Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. `transfer.degraded` announces the same, once.", type: "array", required: false },
+  { key: "problems", option: "--problems <problems>", name: "problems", description: "Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. `transfer.degraded` announces the same, once.", type: "object", required: false },
   { key: "protocol", option: "--protocol <protocol>", name: "protocol", type: "string", required: false },
   { key: "sessionId", option: "--session-id <session-id>", name: "session_id", type: "string", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the receiving system said back, kept as it said it — the acknowledgement, its ETag, and the fields of it this app does not model. A transfer is evidence and is added to but never rewritten, so this is where a later answer about it goes rather than over `payload`, which is what was handed over and must stay as it was handed over.", type: "object", required: false },
@@ -2474,6 +2800,7 @@ const transfersUpdateSpecs: PromptSpec[] = [
   { key: "totalGross", option: "--total-gross <total-gross>", name: "total_gross", type: "number", required: false },
   { key: "totalNet", option: "--total-net <total-net>", name: "total_net", type: "number", required: false },
   { key: "transferredAt", option: "--transferred-at <transferred-at>", name: "transferred_at", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`transfers-update`)
@@ -2491,25 +2818,31 @@ punchout
   .option(`--matched-order-id <matched-order-id>`, ``)
   .option(`--organization-id <organization-id>`, ``)
   .option(`--payload <payload>`, ``)
-  .option(`--problems [problems...]`, `Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. \`transfer.degraded\` announces the same, once.`)
+  .option(`--problems <problems>`, `Every field the payload is missing, and why: a mapping that failed, or a value the protocol's type could not take. Empty when nothing is missing. \`transfer.degraded\` announces the same, once.`)
   .option(`--protocol <protocol>`, ``)
   .option(`--session-id <session-id>`, ``)
   .option(`--source-data <source-data>`, `What the receiving system said back, kept as it said it — the acknowledgement, its ETag, and the fields of it this app does not model. A transfer is evidence and is added to but never rewritten, so this is where a later answer about it goes rather than over \`payload\`, which is what was handed over and must stay as it was handed over.`)
   .option(`--source-synced-at <source-synced-at>`, `When this transfer was last confirmed against the system that received it — what an acknowledgement run stamps, and what tells an operator that the receipts have stopped arriving. Null while nobody has confirmed it, which is every transfer this app writes on its own: a hand-back answers a payload for a browser to submit, and whether it arrived is somebody else's answer.`)
   .option(`--target-url <target-url>`, ``)
-  .option(`--total-gross <total-gross>`, ``, parseInteger)
-  .option(`--total-net <total-net>`, ``, parseInteger)
+  .option(`--total-gross <total-gross>`, ``, parseNumber)
+  .option(`--total-net <total-net>`, ``, parseNumber)
   .option(`--transferred-at <transferred-at>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, accountId, cartId, contactId, correlationKey, currency, externalId, externalRefs, itemCount, matchedAt, matchedOrderId, organizationId, payload, problems, protocol, sessionId, sourceData, sourceSyncedAt, targetUrl, totalGross, totalNet, transferredAt } = await promptForMissing(
+        const { id, accountId, cartId, contactId, correlationKey, currency, externalId, externalRefs, itemCount, matchedAt, matchedOrderId, organizationId, payload, problems, protocol, sessionId, sourceData, sourceSyncedAt, targetUrl, totalGross, totalNet, transferredAt, idempotencyKey } = await promptForMissing(
           _options,
           transfersUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/transfers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/punchout\/transfers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2519,76 +2852,82 @@ punchout
           Object.assign(_payload, body as RequestParams);
         }
         if (accountId !== undefined) {
-          _payload[`account_id`] = accountId;
+          _payload["account_id"] = accountId;
         }
         if (cartId !== undefined) {
-          _payload[`cart_id`] = cartId;
+          _payload["cart_id"] = cartId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (correlationKey !== undefined) {
-          _payload[`correlation_key`] = correlationKey;
+          _payload["correlation_key"] = correlationKey;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (itemCount !== undefined) {
-          _payload[`item_count`] = itemCount;
+          _payload["item_count"] = itemCount;
         }
         if (matchedAt !== undefined) {
-          _payload[`matched_at`] = matchedAt;
+          _payload["matched_at"] = matchedAt;
         }
         if (matchedOrderId !== undefined) {
-          _payload[`matched_order_id`] = matchedOrderId;
+          _payload["matched_order_id"] = matchedOrderId;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (payload !== undefined) {
-          _payload[`payload`] = resolveBodyParam(payload);
+          _payload["payload"] = resolveBodyParam(payload);
         }
         if (problems !== undefined) {
-          _payload[`problems`] = problems;
+          _payload["problems"] = resolveBodyParam(problems);
         }
         if (protocol !== undefined) {
-          _payload[`protocol`] = protocol;
+          _payload["protocol"] = protocol;
         }
         if (sessionId !== undefined) {
-          _payload[`session_id`] = sessionId;
+          _payload["session_id"] = sessionId;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (targetUrl !== undefined) {
-          _payload[`target_url`] = targetUrl;
+          _payload["target_url"] = targetUrl;
         }
         if (totalGross !== undefined) {
-          _payload[`total_gross`] = totalGross;
+          _payload["total_gross"] = totalGross;
         }
         if (totalNet !== undefined) {
-          _payload[`total_net`] = totalNet;
+          _payload["total_net"] = totalNet;
         }
         if (transferredAt !== undefined) {
-          _payload[`transferred_at`] = transferredAt;
+          _payload["transferred_at"] = transferredAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2616,23 +2955,26 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/vocabularies`;
+        const _apiPath = "\/punchout\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2655,16 +2997,19 @@ punchout
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/punchout/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/punchout\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

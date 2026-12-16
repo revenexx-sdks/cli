@@ -1,12 +1,18 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -14,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const reviewsProducts = new Command("reviews-products")
+export const reviewsProducts = commandGroup("reviews-products")
   .description(
     commandDescriptions["reviewsProducts"] ??
       `What a product page shows: the published reviews of a product with its figures, per market.`,
@@ -48,28 +54,31 @@ reviewsProducts
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/reviews/products/{product_id}`.replace(`{product_id}`, productId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/reviews\/products\/{product_id}".replace("{product_id}", encodeURIComponent(simpleValue(productId, false, false)));
+        const _query: QueryPair[] = [];
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (sort !== undefined) {
-          _payload[`sort`] = sort;
+          appendQuery(_query, "sort", sort, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const costCenters = new Command("cost-centers")
+export const costCenters = commandGroup("cost-centers")
   .description(
     commandDescriptions["costCenters"] ??
       `Commerce Studio Cost Centers App — the money/data half of B2B procurement. Cost centres (booking accounts) with restrictions and an accountable contact, budgets with a change LEDGER (sequential consumption, last budget may go negative), and per-contact personal spending limits. Has zero approval concept: the procurement app owns approval rules, purchase requests and the workflow, and calls this app for condition evaluation (the budget-aware availableBudget plus the per-contact personalLimit gate) and budget movement (reserve, adjusting a held reservation, confirm/withdraw/commit). Ports the cost-centre parts of IntelliShop V8 module-booking-accounts.`,
@@ -55,32 +59,35 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budget-changes`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/cost-centers\/budget-changes";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -103,16 +110,19 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budget-changes/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/budget-changes\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -148,35 +158,38 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budgets`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/cost-centers\/budgets";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (discarded !== undefined) {
-          _payload[`discarded`] = discarded;
+          appendQuery(_query, "discarded", discarded, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -194,6 +207,7 @@ const budgetsCreateSpecs: PromptSpec[] = [
   { key: "recurring", option: "--recurring <recurring>", name: "recurring", type: "boolean", required: false },
   { key: "sequence", option: "--sequence <sequence>", name: "sequence", type: "integer", required: false },
   { key: "takeover", option: "--takeover <takeover>", name: "takeover", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`budgets-create`)
@@ -206,7 +220,7 @@ costCenters
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(`--initial-value <initial-value>`, ``, parseInteger)
+  .option(`--initial-value <initial-value>`, ``, parseNumber)
   .option(`--metadata <metadata>`, ``)
   .option(`--period-length <period-length>`, ``, parseInteger)
   .option(`--period-start <period-start>`, ``)
@@ -218,16 +232,22 @@ costCenters
   )
   .option(`--sequence <sequence>`, ``, parseInteger)
   .option(`--takeover <takeover>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { costCenterId, name, active, initialValue, metadata, periodLength, periodStart, recurring, sequence, takeover } = await promptForMissing(
+        const { costCenterId, name, active, initialValue, metadata, periodLength, periodStart, recurring, sequence, takeover, idempotencyKey } = await promptForMissing(
           _options,
           budgetsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budgets`;
+        const _apiPath = "\/cost-centers\/budgets";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -237,43 +257,49 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (initialValue !== undefined) {
-          _payload[`initial_value`] = initialValue;
+          _payload["initial_value"] = initialValue;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (periodLength !== undefined) {
-          _payload[`period_length`] = periodLength;
+          _payload["period_length"] = periodLength;
         }
         if (periodStart !== undefined) {
-          _payload[`period_start`] = periodStart;
+          _payload["period_start"] = periodStart;
         }
         if (recurring !== undefined) {
-          _payload[`recurring`] = recurring;
+          _payload["recurring"] = recurring;
         }
         if (sequence !== undefined) {
-          _payload[`sequence`] = sequence;
+          _payload["sequence"] = sequence;
         }
         if (takeover !== undefined) {
-          _payload[`takeover`] = resolveBodyParam(takeover);
+          _payload["takeover"] = resolveBodyParam(takeover);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -282,21 +308,28 @@ costCenters
 registerPromptSpecs(costCenters.commands.at(-1)!, budgetsCreateSpecs, { method: "post" });
 const budgetsRolloverSpecs: PromptSpec[] = [
   { key: "today", option: "--today <today>", name: "today", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`budgets-rollover`)
   .description(`Run one budget period rollover pass (idempotent; a rolled period is skipped)`)
   .option(`--today <today>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { today } = await promptForMissing(
+        const { today, idempotencyKey } = await promptForMissing(
           _options,
           budgetsRolloverSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budgets/rollover/run`;
+        const _apiPath = "\/cost-centers\/budgets\/rollover\/run";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -306,16 +339,22 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (today !== undefined) {
-          _payload[`today`] = today;
+          _payload["today"] = today;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -338,16 +377,19 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budgets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/budgets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -366,6 +408,7 @@ const budgetsUpdateSpecs: PromptSpec[] = [
   { key: "recurring", option: "--recurring <recurring>", name: "recurring", type: "boolean", required: false },
   { key: "sequence", option: "--sequence <sequence>", name: "sequence", type: "integer", required: false },
   { key: "takeover", option: "--takeover <takeover>", name: "takeover", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`budgets-update`)
@@ -378,7 +421,7 @@ costCenters
       value === undefined ? true : parseBool(value),
   )
   .option(`--cost-center-id <cost-center-id>`, ``)
-  .option(`--initial-value <initial-value>`, ``, parseInteger)
+  .option(`--initial-value <initial-value>`, ``, parseNumber)
   .option(`--metadata <metadata>`, ``)
   .option(`--name <name>`, ``)
   .option(`--period-length <period-length>`, ``, parseInteger)
@@ -391,16 +434,22 @@ costCenters
   )
   .option(`--sequence <sequence>`, ``, parseInteger)
   .option(`--takeover <takeover>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, costCenterId, initialValue, metadata, name, periodLength, periodStart, recurring, sequence, takeover } = await promptForMissing(
+        const { id, active, costCenterId, initialValue, metadata, name, periodLength, periodStart, recurring, sequence, takeover, idempotencyKey } = await promptForMissing(
           _options,
           budgetsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budgets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/budgets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -410,43 +459,49 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (initialValue !== undefined) {
-          _payload[`initial_value`] = initialValue;
+          _payload["initial_value"] = initialValue;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (periodLength !== undefined) {
-          _payload[`period_length`] = periodLength;
+          _payload["period_length"] = periodLength;
         }
         if (periodStart !== undefined) {
-          _payload[`period_start`] = periodStart;
+          _payload["period_start"] = periodStart;
         }
         if (recurring !== undefined) {
-          _payload[`recurring`] = recurring;
+          _payload["recurring"] = recurring;
         }
         if (sequence !== undefined) {
-          _payload[`sequence`] = sequence;
+          _payload["sequence"] = sequence;
         }
         if (takeover !== undefined) {
-          _payload[`takeover`] = resolveBodyParam(takeover);
+          _payload["takeover"] = resolveBodyParam(takeover);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -460,26 +515,33 @@ const budgetsAdjustSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
   { key: "target", option: "--target <target>", name: "target", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`budgets-adjust`)
   .description(`Manually adjust a budget; appends a manual ledger row with an actor`)
   .option(`--id <id>`, ``)
   .option(`--actor <actor>`, ``)
-  .option(`--amount <amount>`, ``, parseInteger)
+  .option(`--amount <amount>`, ``, parseNumber)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(`--note <note>`, ``)
-  .option(`--target <target>`, ``, parseInteger)
+  .option(`--target <target>`, ``, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, actor, amount, currency, note, target } = await promptForMissing(
+        const { id, actor, amount, currency, note, target, idempotencyKey } = await promptForMissing(
           _options,
           budgetsAdjustSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budgets/{id}/adjust`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/budgets\/{id}\/adjust".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -489,28 +551,34 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (target !== undefined) {
-          _payload[`target`] = target;
+          _payload["target"] = target;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -521,6 +589,7 @@ const budgetsDiscardSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/cost-centers/budgets", hasLimit: true } },
   { key: "actor", option: "--actor <actor>", name: "actor", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`budgets-discard`)
@@ -528,16 +597,22 @@ costCenters
   .option(`--id <id>`, ``)
   .option(`--actor <actor>`, ``)
   .option(`--note <note>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, actor, note } = await promptForMissing(
+        const { id, actor, note, idempotencyKey } = await promptForMissing(
           _options,
           budgetsDiscardSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/budgets/{id}/discard`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/budgets\/{id}\/discard".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -547,19 +622,25 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -567,17 +648,18 @@ costCenters
   );
 registerPromptSpecs(costCenters.commands.at(-1)!, budgetsDiscardSpecs, { method: "post" });
 const commitSpecs: PromptSpec[] = [
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", type: "array", required: true },
+  { key: "allocations", option: "--allocations <allocations>", name: "allocations", type: "object", required: true },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "true runs the pre-flight (currency, no active budget, tracking-only centres) and answers as the real call would — same status, skipped and refusal — while writing nothing and claiming no key. The purchase request / order id may then be omitted.", type: "boolean", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
   { key: "orderId", option: "--order-id <order-id>", name: "order_id", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`commit`)
   .description(`Commit a direct order against budgets, no reservation (idempotent on order_id); tracking-only centres are skipped; dry_run answers without writing`)
-  .option(`--allocations [allocations...]`, ``)
+  .option(`--allocations <allocations>`, ``)
   .option(`--contact-id <contact-id>`, ``)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(
@@ -588,16 +670,22 @@ costCenters
   )
   .option(`--note <note>`, ``)
   .option(`--order-id <order-id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { allocations, contactId, currency, dryRun, note, orderId } = await promptForMissing(
+        const { allocations, contactId, currency, dryRun, note, orderId, idempotencyKey } = await promptForMissing(
           _options,
           commitSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/commit`;
+        const _apiPath = "\/cost-centers\/commit";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -607,31 +695,37 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
+          _payload["allocations"] = resolveBodyParam(allocations);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -640,29 +734,36 @@ costCenters
 registerPromptSpecs(costCenters.commands.at(-1)!, commitSpecs, { method: "post" });
 const confirmSpecs: PromptSpec[] = [
   { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: true },
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", description: "Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.", type: "array", required: false },
+  { key: "allocations", option: "--allocations <allocations>", name: "allocations", description: "Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.", type: "object", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
   { key: "orderId", option: "--order-id <order-id>", name: "order_id", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`confirm`)
   .description(`Confirm a purchase request reservation as an order (idempotent)`)
   .option(`--purchase-request-id <purchase-request-id>`, ``)
-  .option(`--allocations [allocations...]`, `Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.`)
+  .option(`--allocations <allocations>`, `Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.`)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(`--note <note>`, ``)
   .option(`--order-id <order-id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { purchaseRequestId, allocations, currency, note, orderId } = await promptForMissing(
+        const { purchaseRequestId, allocations, currency, note, orderId, idempotencyKey } = await promptForMissing(
           _options,
           confirmSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/confirm`;
+        const _apiPath = "\/cost-centers\/confirm";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -672,28 +773,34 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
+          _payload["allocations"] = resolveBodyParam(allocations);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+          _payload["purchase_request_id"] = purchaseRequestId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -727,32 +834,35 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/contact-limits`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/cost-centers\/contact-limits";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -764,6 +874,7 @@ const contactLimitsCreateSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", type: "object", required: false },
   { key: "monetaryLimit", option: "--monetary-limit <monetary-limit>", name: "monetary_limit", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`contact-limits-create`)
@@ -771,17 +882,23 @@ costCenters
   .option(`--contact-id <contact-id>`, ``)
   .option(`--currency <currency>`, ``)
   .option(`--metadata <metadata>`, ``)
-  .option(`--monetary-limit <monetary-limit>`, ``, parseInteger)
+  .option(`--monetary-limit <monetary-limit>`, ``, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, currency, metadata, monetaryLimit } = await promptForMissing(
+        const { contactId, currency, metadata, monetaryLimit, idempotencyKey } = await promptForMissing(
           _options,
           contactLimitsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/contact-limits`;
+        const _apiPath = "\/cost-centers\/contact-limits";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -791,25 +908,31 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (monetaryLimit !== undefined) {
-          _payload[`monetary_limit`] = monetaryLimit;
+          _payload["monetary_limit"] = monetaryLimit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -818,31 +941,43 @@ costCenters
 registerPromptSpecs(costCenters.commands.at(-1)!, contactLimitsCreateSpecs, { method: "post" });
 const contactLimitsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/cost-centers/contact-limits", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`contact-limits-delete`)
   .description(`Delete a contact limit`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           contactLimitsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`cost-centers contact-limits-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/contact-limits/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/contact-limits\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -865,16 +1000,19 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/contact-limits/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/contact-limits\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -887,6 +1025,7 @@ const contactLimitsUpdateSpecs: PromptSpec[] = [
   { key: "currency", option: "--currency <currency>", name: "currency", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", type: "object", required: false },
   { key: "monetaryLimit", option: "--monetary-limit <monetary-limit>", name: "monetary_limit", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`contact-limits-update`)
@@ -895,17 +1034,23 @@ costCenters
   .option(`--contact-id <contact-id>`, ``)
   .option(`--currency <currency>`, ``)
   .option(`--metadata <metadata>`, ``)
-  .option(`--monetary-limit <monetary-limit>`, ``, parseInteger)
+  .option(`--monetary-limit <monetary-limit>`, ``, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, contactId, currency, metadata, monetaryLimit } = await promptForMissing(
+        const { id, contactId, currency, metadata, monetaryLimit, idempotencyKey } = await promptForMissing(
           _options,
           contactLimitsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/contact-limits/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/contact-limits\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -915,25 +1060,31 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (monetaryLimit !== undefined) {
-          _payload[`monetary_limit`] = monetaryLimit;
+          _payload["monetary_limit"] = monetaryLimit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -971,38 +1122,41 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/cost-centers`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/cost-centers\/cost-centers";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (punchoutAccountCode !== undefined) {
-          _payload[`punchout_account_code`] = punchoutAccountCode;
+          appendQuery(_query, "punchout_account_code", punchoutAccountCode, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1022,6 +1176,7 @@ const costCentersCreateSpecs: PromptSpec[] = [
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", type: "object", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this cost centre, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model — a responsible department, an account range — so an edit here does not silently throw them away.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this cost centre was last confirmed against its source. A delta run asks the source for what changed since it, and a controller reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh `updated_at` means somebody is maintaining by hand what the ERP has stopped delivering.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`cost-centers-create`)
@@ -1043,16 +1198,22 @@ costCenters
   .option(`--metadata <metadata>`, ``)
   .option(`--source-data <source-data>`, `What the source said about this cost centre, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model — a responsible department, an account range — so an edit here does not silently throw them away.`)
   .option(`--source-synced-at <source-synced-at>`, `When this cost centre was last confirmed against its source. A delta run asks the source for what changed since it, and a controller reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh \`updated_at\` means somebody is maintaining by hand what the ERP has stopped delivering.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, organizationId, accountableContactId, active, budgetType, currency, externalId, externalRefs, metadata, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { code, name, organizationId, accountableContactId, active, budgetType, currency, externalId, externalRefs, metadata, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
           _options,
           costCentersCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/cost-centers`;
+        const _apiPath = "\/cost-centers\/cost-centers";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1062,49 +1223,55 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (accountableContactId !== undefined) {
-          _payload[`accountable_contact_id`] = accountableContactId;
+          _payload["accountable_contact_id"] = accountableContactId;
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (budgetType !== undefined) {
-          _payload[`budget_type`] = budgetType;
+          _payload["budget_type"] = budgetType;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1113,31 +1280,43 @@ costCenters
 registerPromptSpecs(costCenters.commands.at(-1)!, costCentersCreateSpecs, { method: "post" });
 const costCentersDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/cost-centers/cost-centers", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`cost-centers-delete`)
   .description(`Delete a cost centre`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           costCentersDeleteSpecs,
           _command,
         );
         await confirmDestructive(`cost-centers cost-centers-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/cost-centers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/cost-centers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1160,16 +1339,19 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/cost-centers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/cost-centers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1190,6 +1372,7 @@ const costCentersUpdateSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", type: "string", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this cost centre, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model — a responsible department, an account range — so an edit here does not silently throw them away.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this cost centre was last confirmed against its source. A delta run asks the source for what changed since it, and a controller reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh `updated_at` means somebody is maintaining by hand what the ERP has stopped delivering.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`cost-centers-update`)
@@ -1212,16 +1395,22 @@ costCenters
   .option(`--organization-id <organization-id>`, ``)
   .option(`--source-data <source-data>`, `What the source said about this cost centre, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model — a responsible department, an account range — so an edit here does not silently throw them away.`)
   .option(`--source-synced-at <source-synced-at>`, `When this cost centre was last confirmed against its source. A delta run asks the source for what changed since it, and a controller reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh \`updated_at\` means somebody is maintaining by hand what the ERP has stopped delivering.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, accountableContactId, active, budgetType, code, currency, externalId, externalRefs, metadata, name, organizationId, sourceData, sourceSyncedAt } = await promptForMissing(
+        const { id, accountableContactId, active, budgetType, code, currency, externalId, externalRefs, metadata, name, organizationId, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
           _options,
           costCentersUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/cost-centers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/cost-centers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1231,49 +1420,55 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (accountableContactId !== undefined) {
-          _payload[`accountable_contact_id`] = accountableContactId;
+          _payload["accountable_contact_id"] = accountableContactId;
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (budgetType !== undefined) {
-          _payload[`budget_type`] = budgetType;
+          _payload["budget_type"] = budgetType;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1282,30 +1477,42 @@ costCenters
 registerPromptSpecs(costCenters.commands.at(-1)!, costCentersUpdateSpecs, { method: "put" });
 const costCentersArchiveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/cost-centers/cost-centers", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`cost-centers-archive`)
   .description(`Archive a cost centre: set it inactive so nothing books to it (idempotent). The way out for a centre that ever held a budget, which the store does not let go`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           costCentersArchiveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/cost-centers/{id}/archive`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/cost-centers\/{id}\/archive".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1320,27 +1527,34 @@ const costCentersConsumeSpecs: PromptSpec[] = [
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
   { key: "orderId", option: "--order-id <order-id>", name: "order_id", type: "string", required: false },
   { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`cost-centers-consume`)
   .description(`Spend across a cost centre budget stack in sequence (last may go negative)`)
   .option(`--id <id>`, ``)
-  .option(`--amount <amount>`, ``, parseInteger)
+  .option(`--amount <amount>`, ``, parseNumber)
   .option(`--actor <actor>`, ``)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(`--note <note>`, ``)
   .option(`--order-id <order-id>`, ``)
   .option(`--purchase-request-id <purchase-request-id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, amount, actor, currency, note, orderId, purchaseRequestId } = await promptForMissing(
+        const { id, amount, actor, currency, note, orderId, purchaseRequestId, idempotencyKey } = await promptForMissing(
           _options,
           costCentersConsumeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/cost-centers/{id}/consume`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/cost-centers\/{id}\/consume".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1350,31 +1564,37 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (actor !== undefined) {
-          _payload[`actor`] = actor;
+          _payload["actor"] = actor;
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+          _payload["purchase_request_id"] = purchaseRequestId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1388,26 +1608,33 @@ const evaluateSpecs: PromptSpec[] = [
   { key: "costCenterId", option: "--cost-center-id <cost-center-id>", name: "cost_center_id", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "punchoutAccountCode", option: "--punchout-account-code <punchout-account-code>", name: "punchout_account_code", description: "Code of the punchout account the request is made in. Omit outside a punchout session: a cost centre restricted with mode 'only' is then out of reach, and one restricted with 'except' is offered. A value that is not a non-empty string is refused with 400.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`evaluate`)
   .description(`Evaluate budget-aware conditions (availableBudget, personalLimit) for a spend; refuses a cost centre this punchout session may not book to`)
-  .option(`--amount <amount>`, ``, parseInteger)
+  .option(`--amount <amount>`, ``, parseNumber)
   .option(`--conditions [conditions...]`, ``)
   .option(`--contact-id <contact-id>`, ``)
   .option(`--cost-center-id <cost-center-id>`, ``)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(`--punchout-account-code <punchout-account-code>`, `Code of the punchout account the request is made in. Omit outside a punchout session: a cost centre restricted with mode 'only' is then out of reach, and one restricted with 'except' is offered. A value that is not a non-empty string is refused with 400.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { amount, conditions, contactId, costCenterId, currency, punchoutAccountCode } = await promptForMissing(
+        const { amount, conditions, contactId, costCenterId, currency, punchoutAccountCode, idempotencyKey } = await promptForMissing(
           _options,
           evaluateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/evaluate`;
+        const _apiPath = "\/cost-centers\/evaluate";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1417,31 +1644,37 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (conditions !== undefined) {
-          _payload[`conditions`] = conditions;
+          _payload["conditions"] = conditions;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (punchoutAccountCode !== undefined) {
-          _payload[`punchout_account_code`] = punchoutAccountCode;
+          _payload["punchout_account_code"] = punchoutAccountCode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1451,30 +1684,37 @@ registerPromptSpecs(costCenters.commands.at(-1)!, evaluateSpecs, { method: "post
 const releaseSpecs: PromptSpec[] = [
   { key: "key", option: "--key <key>", name: "key", description: "Idempotency key of this cancellation within the order (e.g. the cancellation id, or cancellation_id:item_id for one item). A repeat under the same key gives nothing back again.", type: "string", required: true },
   { key: "orderId", option: "--order-id <order-id>", name: "order_id", type: "string", required: true },
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", description: "Optional: the amount to give back per cost centre, capped at what the order booked there. Omit to give back everything still booked for the order.", type: "array", required: false },
+  { key: "allocations", option: "--allocations <allocations>", name: "allocations", description: "Optional: the amount to give back per cost centre, capped at what the order booked there. Omit to give back everything still booked for the order.", type: "object", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`release`)
   .description(`Give back the budget booked for a cancelled order (idempotent on key); a closed period is skipped with a zero entry, tracking-only centres are skipped`)
   .option(`--key <key>`, `Idempotency key of this cancellation within the order (e.g. the cancellation id, or cancellation_id:item_id for one item). A repeat under the same key gives nothing back again.`)
   .option(`--order-id <order-id>`, ``)
-  .option(`--allocations [allocations...]`, `Optional: the amount to give back per cost centre, capped at what the order booked there. Omit to give back everything still booked for the order.`)
+  .option(`--allocations <allocations>`, `Optional: the amount to give back per cost centre, capped at what the order booked there. Omit to give back everything still booked for the order.`)
   .option(`--contact-id <contact-id>`, ``)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(`--note <note>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { key, orderId, allocations, contactId, currency, note } = await promptForMissing(
+        const { key, orderId, allocations, contactId, currency, note, idempotencyKey } = await promptForMissing(
           _options,
           releaseSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/release`;
+        const _apiPath = "\/cost-centers\/release";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1484,31 +1724,37 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
+          _payload["allocations"] = resolveBodyParam(allocations);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1516,17 +1762,18 @@ costCenters
   );
 registerPromptSpecs(costCenters.commands.at(-1)!, releaseSpecs, { method: "post" });
 const reserveSpecs: PromptSpec[] = [
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", type: "array", required: true },
+  { key: "allocations", option: "--allocations <allocations>", name: "allocations", type: "object", required: true },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "true runs the pre-flight (currency, no active budget, tracking-only centres) and answers as the real call would — same status, skipped and refusal — while writing nothing and claiming no key. The purchase request / order id may then be omitted.", type: "boolean", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
   { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`reserve`)
   .description(`Reserve budget for a purchase request (idempotent on purchase_request_id); tracking-only centres are skipped; dry_run answers without writing`)
-  .option(`--allocations [allocations...]`, ``)
+  .option(`--allocations <allocations>`, ``)
   .option(`--contact-id <contact-id>`, ``)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(
@@ -1537,16 +1784,22 @@ costCenters
   )
   .option(`--note <note>`, ``)
   .option(`--purchase-request-id <purchase-request-id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { allocations, contactId, currency, dryRun, note, purchaseRequestId } = await promptForMissing(
+        const { allocations, contactId, currency, dryRun, note, purchaseRequestId, idempotencyKey } = await promptForMissing(
           _options,
           reserveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/reserve`;
+        const _apiPath = "\/cost-centers\/reserve";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1556,31 +1809,37 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
+          _payload["allocations"] = resolveBodyParam(allocations);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+          _payload["purchase_request_id"] = purchaseRequestId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1588,30 +1847,37 @@ costCenters
   );
 registerPromptSpecs(costCenters.commands.at(-1)!, reserveSpecs, { method: "post" });
 const reserveAdjustSpecs: PromptSpec[] = [
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", type: "array", required: true },
+  { key: "allocations", option: "--allocations <allocations>", name: "allocations", type: "object", required: true },
   { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: true },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`reserve-adjust`)
   .description(`Move a held reservation to a new amount; the allocations are its new shape in full (idempotent)`)
-  .option(`--allocations [allocations...]`, ``)
+  .option(`--allocations <allocations>`, ``)
   .option(`--purchase-request-id <purchase-request-id>`, ``)
   .option(`--contact-id <contact-id>`, ``)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(`--note <note>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { allocations, purchaseRequestId, contactId, currency, note } = await promptForMissing(
+        const { allocations, purchaseRequestId, contactId, currency, note, idempotencyKey } = await promptForMissing(
           _options,
           reserveAdjustSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/reserve/adjust`;
+        const _apiPath = "\/cost-centers\/reserve\/adjust";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1621,28 +1887,34 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
+          _payload["allocations"] = resolveBodyParam(allocations);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+          _payload["purchase_request_id"] = purchaseRequestId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1676,32 +1948,35 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/restrictions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/cost-centers\/restrictions";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1713,6 +1988,7 @@ const restrictionsCreateSpecs: PromptSpec[] = [
   { key: "parameters", option: "--parameters <parameters>", name: "parameters", type: "object", required: true },
   { key: "type", option: "--type <type>", name: "type", type: "string", required: true, enum: ["contact","role","product","category","catalog","punchout"] },
   { key: "active", option: "--active <active>", name: "active", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`restrictions-create`)
@@ -1726,16 +2002,22 @@ costCenters
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { costCenterId, parameters, type, active } = await promptForMissing(
+        const { costCenterId, parameters, type, active, idempotencyKey } = await promptForMissing(
           _options,
           restrictionsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/restrictions`;
+        const _apiPath = "\/cost-centers\/restrictions";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1745,25 +2027,31 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (parameters !== undefined) {
-          _payload[`parameters`] = resolveBodyParam(parameters);
+          _payload["parameters"] = resolveBodyParam(parameters);
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1772,31 +2060,43 @@ costCenters
 registerPromptSpecs(costCenters.commands.at(-1)!, restrictionsCreateSpecs, { method: "post" });
 const restrictionsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/cost-centers/restrictions", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`restrictions-delete`)
   .description(`Delete a restriction`)
   .option(`--id <id>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restrictionsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`cost-centers restrictions-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/restrictions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/restrictions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1819,16 +2119,19 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/restrictions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/restrictions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1841,6 +2144,7 @@ const restrictionsUpdateSpecs: PromptSpec[] = [
   { key: "costCenterId", option: "--cost-center-id <cost-center-id>", name: "cost_center_id", type: "string", required: false },
   { key: "parameters", option: "--parameters <parameters>", name: "parameters", type: "object", required: false },
   { key: "type", option: "--type <type>", name: "type", type: "string", required: false, enum: ["contact","role","product","category","catalog","punchout"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`restrictions-update`)
@@ -1855,16 +2159,22 @@ costCenters
   .option(`--cost-center-id <cost-center-id>`, ``)
   .option(`--parameters <parameters>`, ``)
   .option(`--type <type>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, costCenterId, parameters, type } = await promptForMissing(
+        const { id, active, costCenterId, parameters, type, idempotencyKey } = await promptForMissing(
           _options,
           restrictionsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/restrictions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/cost-centers\/restrictions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1874,25 +2184,31 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (costCenterId !== undefined) {
-          _payload[`cost_center_id`] = costCenterId;
+          _payload["cost_center_id"] = costCenterId;
         }
         if (parameters !== undefined) {
-          _payload[`parameters`] = resolveBodyParam(parameters);
+          _payload["parameters"] = resolveBodyParam(parameters);
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1900,30 +2216,37 @@ costCenters
   );
 registerPromptSpecs(costCenters.commands.at(-1)!, restrictionsUpdateSpecs, { method: "put" });
 const usableSpecs: PromptSpec[] = [
-  { key: "lines", option: "--lines [lines...]", name: "lines", type: "array", required: true },
+  { key: "lines", option: "--lines <lines>", name: "lines", type: "object", required: true },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", type: "string", required: true },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },
   { key: "punchoutAccountCode", option: "--punchout-account-code <punchout-account-code>", name: "punchout_account_code", description: "Code of the punchout account the request is made in. Omit outside a punchout session: a cost centre restricted with mode 'only' is then out of reach, and one restricted with 'except' is offered. A value that is not a non-empty string is refused with 400.", type: "string", required: false },
   { key: "roles", option: "--roles [roles...]", name: "roles", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`usable`)
   .description(`Usable cost centres per line for a buyer (restriction eval incl. punchout + auto-select)`)
-  .option(`--lines [lines...]`, ``)
+  .option(`--lines <lines>`, ``)
   .option(`--organization-id <organization-id>`, ``)
   .option(`--contact-id <contact-id>`, ``)
   .option(`--punchout-account-code <punchout-account-code>`, `Code of the punchout account the request is made in. Omit outside a punchout session: a cost centre restricted with mode 'only' is then out of reach, and one restricted with 'except' is offered. A value that is not a non-empty string is refused with 400.`)
   .option(`--roles [roles...]`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { lines, organizationId, contactId, punchoutAccountCode, roles } = await promptForMissing(
+        const { lines, organizationId, contactId, punchoutAccountCode, roles, idempotencyKey } = await promptForMissing(
           _options,
           usableSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/usable`;
+        const _apiPath = "\/cost-centers\/usable";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1933,28 +2256,34 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (lines !== undefined) {
-          _payload[`lines`] = lines;
+          _payload["lines"] = resolveBodyParam(lines);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (punchoutAccountCode !== undefined) {
-          _payload[`punchout_account_code`] = punchoutAccountCode;
+          _payload["punchout_account_code"] = punchoutAccountCode;
         }
         if (roles !== undefined) {
-          _payload[`roles`] = roles;
+          _payload["roles"] = roles;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1968,16 +2297,19 @@ costCenters
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/vocabularies`;
+        const _apiPath = "\/cost-centers\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1999,16 +2331,19 @@ costCenters
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/cost-centers\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2017,27 +2352,34 @@ costCenters
 registerPromptSpecs(costCenters.commands.at(-1)!, vocabularySpecs, { method: "get" });
 const withdrawSpecs: PromptSpec[] = [
   { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: true },
-  { key: "allocations", option: "--allocations [allocations...]", name: "allocations", description: "Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.", type: "array", required: false },
+  { key: "allocations", option: "--allocations <allocations>", name: "allocations", description: "Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.", type: "object", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.", type: "string", required: false },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 costCenters
   .command(`withdraw`)
   .description(`Withdraw a purchase request reservation, crediting budgets back (idempotent)`)
   .option(`--purchase-request-id <purchase-request-id>`, ``)
-  .option(`--allocations [allocations...]`, `Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.`)
+  .option(`--allocations <allocations>`, `Optional: the request's allocations (the reserve's shape; an empty array is the same as none, and only cost_center_id is read), used only to classify its cost centres by budget type. A request holding no reservation whose every centre is tracking-only is then settled with nothing written; one naming a monetary centre, or naming none, is refused with 409 as before. Amounts are read from the ledger, never from here.`)
   .option(`--currency <currency>`, `ISO 4217 code the amount is stated in. Omit to be read in the cost centre's (or the personal limit's) own currency; a code that differs from it is refused with 409 currency_mismatch.`)
   .option(`--note <note>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { purchaseRequestId, allocations, currency, note } = await promptForMissing(
+        const { purchaseRequestId, allocations, currency, note, idempotencyKey } = await promptForMissing(
           _options,
           withdrawSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cost-centers/withdraw`;
+        const _apiPath = "\/cost-centers\/withdraw";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2047,25 +2389,31 @@ costCenters
           Object.assign(_payload, body as RequestParams);
         }
         if (allocations !== undefined) {
-          _payload[`allocations`] = allocations;
+          _payload["allocations"] = resolveBodyParam(allocations);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (purchaseRequestId !== undefined) {
-          _payload[`purchase_request_id`] = purchaseRequestId;
+          _payload["purchase_request_id"] = purchaseRequestId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

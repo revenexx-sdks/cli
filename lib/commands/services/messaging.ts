@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const messaging = new Command("messaging")
+export const messaging = commandGroup("messaging")
   .description(
     commandDescriptions["messaging"] ??
       `Outbound multi-channel messaging (email/SMS/push): templates, event bindings, sends (the sequencer service).`,
@@ -63,35 +67,38 @@ editor is a log that says whatever the last editor wanted.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/audit`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/audit";
+        const _query: QueryPair[] = [];
         if (resourceType !== undefined) {
-          _payload[`resource_type`] = resourceType;
+          appendQuery(_query, "resource_type", resourceType, "form", true, false);
         }
         if (resourceId !== undefined) {
-          _payload[`resource_id`] = resourceId;
+          appendQuery(_query, "resource_id", resourceId, "form", true, false);
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          appendQuery(_query, "subject", subject, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -122,26 +129,29 @@ of this list: "what does this event actually do".`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/bindings`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/bindings";
+        const _query: QueryPair[] = [];
         if (eventTopic !== undefined) {
-          _payload[`event_topic`] = eventTopic;
+          appendQuery(_query, "event_topic", eventTopic, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -191,7 +201,8 @@ nobody made a language decision about silently makes one.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/bindings`;
+        const _apiPath = "\/messaging\/bindings";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -201,34 +212,37 @@ nobody made a language decision about silently makes one.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (eventTopic !== undefined) {
-          _payload[`event_topic`] = eventTopic;
+          _payload["event_topic"] = eventTopic;
         }
         if (fallbackOrder !== undefined) {
-          _payload[`fallback_order`] = fallbackOrder;
+          _payload["fallback_order"] = fallbackOrder;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (recipient !== undefined) {
-          _payload[`recipient`] = recipient;
+          _payload["recipient"] = recipient;
         }
         if (templateKey !== undefined) {
-          _payload[`template_key`] = templateKey;
+          _payload["template_key"] = templateKey;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -253,16 +267,18 @@ when the intent is to pause rather than to forget.`)
         );
         await confirmDestructive(`messaging binding-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/bindings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/bindings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -286,16 +302,19 @@ answered differently would say whether it exists.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/bindings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/bindings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -345,7 +364,8 @@ nobody made a language decision about silently makes one.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/bindings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/bindings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -355,34 +375,37 @@ nobody made a language decision about silently makes one.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (eventTopic !== undefined) {
-          _payload[`event_topic`] = eventTopic;
+          _payload["event_topic"] = eventTopic;
         }
         if (fallbackOrder !== undefined) {
-          _payload[`fallback_order`] = fallbackOrder;
+          _payload["fallback_order"] = fallbackOrder;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (recipient !== undefined) {
-          _payload[`recipient`] = recipient;
+          _payload["recipient"] = recipient;
         }
         if (templateKey !== undefined) {
-          _payload[`template_key`] = templateKey;
+          _payload["template_key"] = templateKey;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -432,7 +455,8 @@ nobody made a language decision about silently makes one.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/bindings/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/bindings\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -442,34 +466,37 @@ nobody made a language decision about silently makes one.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (eventTopic !== undefined) {
-          _payload[`event_topic`] = eventTopic;
+          _payload["event_topic"] = eventTopic;
         }
         if (fallbackOrder !== undefined) {
-          _payload[`fallback_order`] = fallbackOrder;
+          _payload["fallback_order"] = fallbackOrder;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (recipient !== undefined) {
-          _payload[`recipient`] = recipient;
+          _payload["recipient"] = recipient;
         }
         if (templateKey !== undefined) {
-          _payload[`template_key`] = templateKey;
+          _payload["template_key"] = templateKey;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -531,29 +558,32 @@ twenty-six providers' field specifications per market would be most of the respo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/channel-credentials`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/channel-credentials";
+        const _query: QueryPair[] = [];
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          appendQuery(_query, "markets", markets, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -594,19 +624,21 @@ they had not.`)
         );
         await confirmDestructive(`messaging channel-credential-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/channel-credentials/{channel}`.replace(`{channel}`, channel);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/channel-credentials\/{channel}".replace("{channel}", encodeURIComponent(simpleValue(channel, false, false)));
+        const _query: QueryPair[] = [];
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -661,7 +693,11 @@ they had not.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/channel-credentials/{channel}`.replace(`{channel}`, channel);
+        const _apiPath = "\/messaging\/channel-credentials\/{channel}".replace("{channel}", encodeURIComponent(simpleValue(channel, false, false)));
+        const _query: QueryPair[] = [];
+        if (market !== undefined) {
+          appendQuery(_query, "market", market, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -670,20 +706,20 @@ they had not.`)
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (market !== undefined) {
-          _payload[`market`] = market;
-        }
         if (driver !== undefined) {
-          _payload[`driver`] = driver;
+          _payload["driver"] = driver;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -738,7 +774,11 @@ they had not.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/channel-credentials/{channel}`.replace(`{channel}`, channel);
+        const _apiPath = "\/messaging\/channel-credentials\/{channel}".replace("{channel}", encodeURIComponent(simpleValue(channel, false, false)));
+        const _query: QueryPair[] = [];
+        if (market !== undefined) {
+          appendQuery(_query, "market", market, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -747,20 +787,20 @@ they had not.`)
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (market !== undefined) {
-          _payload[`market`] = market;
-        }
         if (driver !== undefined) {
-          _payload[`driver`] = driver;
+          _payload["driver"] = driver;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -804,19 +844,22 @@ they had not.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/channel-credentials/{channel}/verify`.replace(`{channel}`, channel);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/channel-credentials\/{channel}\/verify".replace("{channel}", encodeURIComponent(simpleValue(channel, false, false)));
+        const _query: QueryPair[] = [];
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -848,23 +891,26 @@ release of the client.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/channels`;
+        const _apiPath = "\/messaging\/channels";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -886,16 +932,19 @@ on this one.`)
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/config`;
+        const _apiPath = "\/messaging\/config";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -953,7 +1002,8 @@ other key in the bag along with it.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/config`;
+        const _apiPath = "\/messaging\/config";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -963,28 +1013,31 @@ other key in the bag along with it.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (defaultLocale !== undefined) {
-          _payload[`default_locale`] = defaultLocale;
+          _payload["default_locale"] = defaultLocale;
         }
         if (defaults !== undefined) {
-          _payload[`defaults`] = defaults;
+          _payload["defaults"] = defaults;
         }
         if (product !== undefined) {
-          _payload[`product`] = product;
+          _payload["product"] = product;
         }
         if (quietHours !== undefined) {
-          _payload[`quiet_hours`] = quietHours;
+          _payload["quiet_hours"] = quietHours;
         }
         if (supportEmail !== undefined) {
-          _payload[`support_email`] = supportEmail;
+          _payload["support_email"] = supportEmail;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1043,7 +1096,8 @@ other key in the bag along with it.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/config`;
+        const _apiPath = "\/messaging\/config";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1053,28 +1107,31 @@ other key in the bag along with it.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (defaultLocale !== undefined) {
-          _payload[`default_locale`] = defaultLocale;
+          _payload["default_locale"] = defaultLocale;
         }
         if (defaults !== undefined) {
-          _payload[`defaults`] = defaults;
+          _payload["defaults"] = defaults;
         }
         if (product !== undefined) {
-          _payload[`product`] = product;
+          _payload["product"] = product;
         }
         if (quietHours !== undefined) {
-          _payload[`quiet_hours`] = quietHours;
+          _payload["quiet_hours"] = quietHours;
         }
         if (supportEmail !== undefined) {
-          _payload[`support_email`] = supportEmail;
+          _payload["support_email"] = supportEmail;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1108,26 +1165,29 @@ deliberately is not: somebody holding an id may read it.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/layouts`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/layouts";
+        const _query: QueryPair[] = [];
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          appendQuery(_query, "markets", markets, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1149,16 +1209,19 @@ from now, with nobody left who remembers typing the date.`)
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/layouts`;
+        const _apiPath = "\/messaging\/layouts";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1184,16 +1247,19 @@ one they would only discover from the next mail that went out.`)
         );
         await confirmDestructive(`messaging layout-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/layouts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/layouts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1218,16 +1284,19 @@ layout keeps mailing on it whatever market the reader is looking at.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/layouts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/layouts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1266,16 +1335,19 @@ one until they are recompiled.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/layouts/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/layouts\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1309,29 +1381,32 @@ them into \`/v1/templates\`, and it is the clone that a tenant owns.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/library`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/library";
+        const _query: QueryPair[] = [];
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1368,29 +1443,32 @@ requests, so this is not an archive.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/messages`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/messages";
+        const _query: QueryPair[] = [];
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1415,16 +1493,19 @@ data and why it can be erased — see POST /v1/privacy/erasures.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/messages/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/messages\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1465,7 +1546,8 @@ still resolve. Anything named here wins over all of them.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/preview`;
+        const _apiPath = "\/messaging\/preview";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1475,25 +1557,28 @@ still resolve. Anything named here wins over all of them.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (templateData !== undefined) {
-          _payload[`data`] = resolveBodyParam(templateData);
+          _payload["data"] = resolveBodyParam(templateData);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (template !== undefined) {
-          _payload[`template`] = template;
+          _payload["template"] = template;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1534,7 +1619,8 @@ up with are keyed that way.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/privacy/erasures`;
+        const _apiPath = "\/messaging\/privacy\/erasures";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1544,19 +1630,22 @@ up with are keyed that way.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          _payload["address"] = address;
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1582,19 +1671,21 @@ never seen our id — this is called from a service worker reacting to
         );
         await confirmDestructive(`messaging push-subscription-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/push/subscriptions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/push\/subscriptions";
+        const _query: QueryPair[] = [];
         if (pushEndpoint !== undefined) {
-          _payload[`endpoint`] = pushEndpoint;
+          appendQuery(_query, "endpoint", pushEndpoint, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1630,26 +1721,29 @@ else can push with.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/push/subscriptions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/push\/subscriptions";
+        const _query: QueryPair[] = [];
         if (subscriberId !== undefined) {
-          _payload[`subscriber_id`] = subscriberId;
+          appendQuery(_query, "subscriber_id", subscriberId, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1687,7 +1781,8 @@ thousand rows and push to it a thousand times.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/push/subscriptions`;
+        const _apiPath = "\/messaging\/push\/subscriptions";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1697,25 +1792,28 @@ thousand rows and push to it a thousand times.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (pushEndpoint !== undefined) {
-          _payload[`endpoint`] = pushEndpoint;
+          _payload["endpoint"] = pushEndpoint;
         }
         if (keys !== undefined) {
-          _payload[`keys`] = resolveBodyParam(keys);
+          _payload["keys"] = resolveBodyParam(keys);
         }
         if (subscriberId !== undefined) {
-          _payload[`subscriber_id`] = subscriberId;
+          _payload["subscriber_id"] = subscriberId;
         }
         if (userAgent !== undefined) {
-          _payload[`user_agent`] = userAgent;
+          _payload["user_agent"] = userAgent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1726,12 +1824,13 @@ const sendSendSpecs: PromptSpec[] = [
   { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: true },
   { key: "template", option: "--template <template>", name: "template", type: "string", required: true },
   { key: "to", option: "--to <to>", name: "to", type: "string", required: true },
-  { key: "attachments", option: "--attachments [attachments...]", name: "attachments", description: "Files travelling with the message. Base64 content, never a URL:\nfetching an address that arrives in a request body would make\nthis service a request-forwarder inside the platform network —\nsee App\\Support\\Attachment.", type: "array", required: false },
+  { key: "attachments", option: "--attachments <attachments>", name: "attachments", description: "Files travelling with the message. Base64 content, never a URL:\nfetching an address that arrives in a request body would make\nthis service a request-forwarder inside the platform network —\nsee App\\Support\\Attachment.", type: "object", required: false },
   { key: "templateData", option: "--template-data <template-data>", name: "data", description: "The render model: a free map of variable name to value, resolved against the template's\nplaceholders. Values may be strings, numbers, booleans, or nested objects and arrays —\n`{{ order.number }}` reads a nested one.\n\nNot the only source. A tenant's `defaults`, its layout, and the template's own\n`variable_defaults` are merged underneath, so a placeholder an event did not carry can\nstill resolve. Anything named here wins over all of them.", type: "object", required: false },
   { key: "draft", option: "--draft <draft>", name: "draft", description: "A TEST SEND. Renders the draft instead of the published snapshot,\nwhich is the only way an author can check a correction in a real\nmail client before it goes live to everybody. Deliberately a flag on this route and not a route of its own:\neverything else about it — suppression, quiet hours, the\nlanguage chain, idempotency — has to behave exactly as a real\nsend, and a second endpoint is a second set of those rules that\ndrifts. The one difference is which fassung is rendered.", type: "boolean", required: false },
   { key: "locale", option: "--locale <locale>", name: "locale", description: "The language the CALLER states — step 1 of the resolution order,\nahead of anything in the payload. Absent is normal and is not\n\"English\": it means the recipient's own language decides.", type: "string", required: false },
   { key: "market", option: "--market <market>", name: "market", description: "Which market this send belongs to. Absent means the GLOBAL\nmarket, which is what every send was before markets reached this\npath — so a caller that never heard of them keeps working and\ngets the credentials it always had. The caller states it; nothing here derives it. A country code on\na phone number is a fact and a domain on an address is a guess,\nand a guess that decides which carrier carries a message would\nlook exactly like a decision somebody made.\n\nNot on `preview`: rendering picks no provider, so there is\nnothing there for a market to change.", type: "string", required: false },
   { key: "sendAt", option: "--send-at <send-at>", name: "send_at", description: "Send later. A time in the past is accepted and means now — a\nclient retrying a request it built ten minutes ago is asking for\nthe same send, and refusing it turns a late retry into a lost\nmessage.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes this send retry-safe. Opaque to the service — a ULID, a UUID, an order number; only its length is our business, because it is a unique index (191 characters, truncated beyond that). A repeat of the same key with the same body answers 200 with the message the first call produced; the same key with a DIFFERENT body answers 422 `idempotency_key_reuse`. The body is compared by a hash of its recursively key-sorted form, so a client that serialises from a hash map is not punished for the order its keys came out in.", type: "string", required: false },
 ];
 messaging
   .command(`send-send`)
@@ -1760,7 +1859,7 @@ reported as a refusal rather than as a silent success.`)
   .option(`--channel <channel>`, ``)
   .option(`--template <template>`, ``)
   .option(`--to <to>`, ``)
-  .option(`--attachments [attachments...]`, `Files travelling with the message. Base64 content, never a URL:
+  .option(`--attachments <attachments>`, `Files travelling with the message. Base64 content, never a URL:
 fetching an address that arrives in a request body would make
 this service a request-forwarder inside the platform network —
 see App\\Support\\Attachment.`)
@@ -1800,16 +1899,18 @@ nothing there for a market to change.`)
 client retrying a request it built ten minutes ago is asking for
 the same send, and refusing it turns a late retry into a lost
 message.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes this send retry-safe. Opaque to the service — a ULID, a UUID, an order number; only its length is our business, because it is a unique index (191 characters, truncated beyond that). A repeat of the same key with the same body answers 200 with the message the first call produced; the same key with a DIFFERENT body answers 422 \`idempotency_key_reuse\`. The body is compared by a hash of its recursively key-sorted form, so a client that serialises from a hash map is not punished for the order its keys came out in.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { channel, template, to, attachments, templateData, draft, locale, market, sendAt } = await promptForMissing(
+        const { channel, template, to, attachments, templateData, draft, locale, market, sendAt, idempotencyKey } = await promptForMissing(
           _options,
           sendSendSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/send`;
+        const _apiPath = "\/messaging\/send";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1819,40 +1920,46 @@ message.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (attachments !== undefined) {
-          _payload[`attachments`] = attachments;
+          _payload["attachments"] = resolveBodyParam(attachments);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (templateData !== undefined) {
-          _payload[`data`] = resolveBodyParam(templateData);
+          _payload["data"] = resolveBodyParam(templateData);
         }
         if (draft !== undefined) {
-          _payload[`draft`] = draft;
+          _payload["draft"] = draft;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (sendAt !== undefined) {
-          _payload[`send_at`] = sendAt;
+          _payload["send_at"] = sendAt;
         }
         if (template !== undefined) {
-          _payload[`template`] = template;
+          _payload["template"] = template;
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          _payload["to"] = to;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1921,32 +2028,35 @@ claiming a month nobody has lived through.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/stats`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/stats";
+        const _query: QueryPair[] = [];
         if (days !== undefined) {
-          _payload[`days`] = days;
+          appendQuery(_query, "days", days, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1988,38 +2098,41 @@ address left to match on, and the question is still the same question.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/suppressions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/suppressions";
+        const _query: QueryPair[] = [];
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (scope !== undefined) {
-          _payload[`scope`] = scope;
+          appendQuery(_query, "scope", scope, "form", true, false);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          appendQuery(_query, "reason", reason, "form", true, false);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          appendQuery(_query, "address", address, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2060,7 +2173,8 @@ exist.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/suppressions`;
+        const _apiPath = "\/messaging\/suppressions";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2070,31 +2184,34 @@ exist.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          _payload["address"] = address;
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (expiresAt !== undefined) {
-          _payload[`expires_at`] = expiresAt;
+          _payload["expires_at"] = expiresAt;
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (scope !== undefined) {
-          _payload[`scope`] = scope;
+          _payload["scope"] = scope;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2121,16 +2238,18 @@ not to mail — if a complaint turns into a spam report later, "who took
         );
         await confirmDestructive(`messaging suppression-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/suppressions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/suppressions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2155,16 +2274,19 @@ point — the clear text is gone and the address is still blocked.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/suppressions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/suppressions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2200,29 +2322,32 @@ security, and no value of either parameter reaches another tenant's rows.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/messaging\/templates";
+        const _query: QueryPair[] = [];
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          appendQuery(_query, "markets", markets, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2333,7 +2458,8 @@ unset one means is decided on read (Template::whatsappCategory).`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates`;
+        const _apiPath = "\/messaging\/templates";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2343,70 +2469,73 @@ unset one means is decided on read (Template::whatsappCategory).`)
           Object.assign(_payload, body as RequestParams);
         }
         if (bodyHtml !== undefined) {
-          _payload[`body_html`] = bodyHtml;
+          _payload["body_html"] = bodyHtml;
         }
         if (bodyText !== undefined) {
-          _payload[`body_text`] = bodyText;
+          _payload["body_text"] = bodyText;
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (contentSid !== undefined) {
-          _payload[`content_sid`] = contentSid;
+          _payload["content_sid"] = contentSid;
         }
         if (design !== undefined) {
-          _payload[`design`] = design;
+          _payload["design"] = design;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (layoutId !== undefined) {
-          _payload[`layout_id`] = layoutId;
+          _payload["layout_id"] = layoutId;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          _payload["markets"] = markets;
         }
         if (messageClass !== undefined) {
-          _payload[`message_class`] = messageClass;
+          _payload["message_class"] = messageClass;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         if (testMode !== undefined) {
-          _payload[`test_mode`] = testMode;
+          _payload["test_mode"] = testMode;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         if (variableDefaults !== undefined) {
-          _payload[`variable_defaults`] = variableDefaults;
+          _payload["variable_defaults"] = variableDefaults;
         }
         if (variables !== undefined) {
-          _payload[`variables`] = variables;
+          _payload["variables"] = variables;
         }
         if (whatsappCategory !== undefined) {
-          _payload[`whatsapp_category`] = whatsappCategory;
+          _payload["whatsapp_category"] = whatsappCategory;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2433,16 +2562,18 @@ something an operator can act on six weeks later.`)
         );
         await confirmDestructive(`messaging template-destroy`);
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/templates\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2470,16 +2601,19 @@ and somebody holding an id may read the row.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/templates\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2567,7 +2701,8 @@ stopped being true.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/templates\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2577,61 +2712,64 @@ stopped being true.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (bodyHtml !== undefined) {
-          _payload[`body_html`] = bodyHtml;
+          _payload["body_html"] = bodyHtml;
         }
         if (bodyText !== undefined) {
-          _payload[`body_text`] = bodyText;
+          _payload["body_text"] = bodyText;
         }
         if (contentSid !== undefined) {
-          _payload[`content_sid`] = contentSid;
+          _payload["content_sid"] = contentSid;
         }
         if (design !== undefined) {
-          _payload[`design`] = design;
+          _payload["design"] = design;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (layoutId !== undefined) {
-          _payload[`layout_id`] = layoutId;
+          _payload["layout_id"] = layoutId;
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          _payload["markets"] = markets;
         }
         if (messageClass !== undefined) {
-          _payload[`message_class`] = messageClass;
+          _payload["message_class"] = messageClass;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         if (testMode !== undefined) {
-          _payload[`test_mode`] = testMode;
+          _payload["test_mode"] = testMode;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         if (variableDefaults !== undefined) {
-          _payload[`variable_defaults`] = variableDefaults;
+          _payload["variable_defaults"] = variableDefaults;
         }
         if (variables !== undefined) {
-          _payload[`variables`] = variables;
+          _payload["variables"] = variables;
         }
         if (whatsappCategory !== undefined) {
-          _payload[`whatsapp_category`] = whatsappCategory;
+          _payload["whatsapp_category"] = whatsappCategory;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2719,7 +2857,8 @@ stopped being true.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/messaging\/templates\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2729,61 +2868,64 @@ stopped being true.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (bodyHtml !== undefined) {
-          _payload[`body_html`] = bodyHtml;
+          _payload["body_html"] = bodyHtml;
         }
         if (bodyText !== undefined) {
-          _payload[`body_text`] = bodyText;
+          _payload["body_text"] = bodyText;
         }
         if (contentSid !== undefined) {
-          _payload[`content_sid`] = contentSid;
+          _payload["content_sid"] = contentSid;
         }
         if (design !== undefined) {
-          _payload[`design`] = design;
+          _payload["design"] = design;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (layoutId !== undefined) {
-          _payload[`layout_id`] = layoutId;
+          _payload["layout_id"] = layoutId;
         }
         if (markets !== undefined) {
-          _payload[`markets`] = markets;
+          _payload["markets"] = markets;
         }
         if (messageClass !== undefined) {
-          _payload[`message_class`] = messageClass;
+          _payload["message_class"] = messageClass;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         if (testMode !== undefined) {
-          _payload[`test_mode`] = testMode;
+          _payload["test_mode"] = testMode;
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = title;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         if (variableDefaults !== undefined) {
-          _payload[`variable_defaults`] = variableDefaults;
+          _payload["variable_defaults"] = variableDefaults;
         }
         if (variables !== undefined) {
-          _payload[`variables`] = variables;
+          _payload["variables"] = variables;
         }
         if (whatsappCategory !== undefined) {
-          _payload[`whatsapp_category`] = whatsappCategory;
+          _payload["whatsapp_category"] = whatsappCategory;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2810,7 +2952,8 @@ whether its press did anything without diffing the payload.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{templateId}/publish`.replace(`{templateId}`, templateId);
+        const _apiPath = "\/messaging\/templates\/{templateId}\/publish".replace("{templateId}", encodeURIComponent(simpleValue(templateId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2820,16 +2963,19 @@ whether its press did anything without diffing the payload.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (note !== undefined) {
-          _payload[`note`] = note;
+          _payload["note"] = note;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2869,23 +3015,26 @@ the draft has moved on since.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{templateId}/versions`.replace(`{templateId}`, templateId);
+        const _apiPath = "\/messaging\/templates\/{templateId}\/versions".replace("{templateId}", encodeURIComponent(simpleValue(templateId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2916,16 +3065,19 @@ is the thing to read when the question is "what did the mail we sent in
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{templateId}/versions/{version}`.replace(`{templateId}`, templateId).replace(`{version}`, templateVersion);
+        const _apiPath = "\/messaging\/templates\/{templateId}\/versions\/{version}".replace("{templateId}", encodeURIComponent(simpleValue(templateId, false, false))).replace("{version}", encodeURIComponent(simpleValue(templateVersion, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2959,7 +3111,8 @@ the caller for a second round trip.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/messaging/templates/{templateId}/versions/{version}/restore`.replace(`{templateId}`, templateId).replace(`{version}`, templateVersion);
+        const _apiPath = "\/messaging\/templates\/{templateId}\/versions\/{version}\/restore".replace("{templateId}", encodeURIComponent(simpleValue(templateId, false, false))).replace("{version}", encodeURIComponent(simpleValue(templateVersion, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2969,16 +3122,19 @@ the caller for a second round trip.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (publish !== undefined) {
-          _payload[`publish`] = publish;
+          _payload["publish"] = publish;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

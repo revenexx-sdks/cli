@@ -1,11 +1,18 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
+  parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -13,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const consentManagerDelivery = new Command("consent-manager-delivery")
+export const consentManagerDelivery = commandGroup("consent-manager-delivery")
   .description(
     commandDescriptions["consentManagerDelivery"] ??
       `What the storefront reads: the latest published policy of the market (else the shop's), cached at the gateway per market and dropped on every publish, and a draft preview by token.`,
@@ -30,16 +37,19 @@ consentManagerDelivery
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/delivery/policy`;
+        const _apiPath = "\/consent-manager\/delivery\/policy";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -61,16 +71,19 @@ consentManagerDelivery
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/delivery/preview/{token}`.replace(`{token}`, previewToken);
+        const _apiPath = "\/consent-manager\/delivery\/preview\/{token}".replace("{token}", encodeURIComponent(simpleValue(previewToken, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

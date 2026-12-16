@@ -1,12 +1,18 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -14,7 +20,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const journeysSteps = new Command("journeys-steps")
+export const journeysSteps = commandGroup("journeys-steps")
   .description(
     commandDescriptions["journeysSteps"] ??
       `The steps of each version as rows — kind, settings and the next, yes and no edges. Written by saving the canvas and frozen when the version goes live.`,
@@ -73,65 +79,68 @@ journeysSteps
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/steps`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/journeys\/steps";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (journeyVersionId !== undefined) {
-          _payload[`journey_version_id`] = journeyVersionId;
+          appendQuery(_query, "journey_version_id", journeyVersionId, "form", true, false);
         }
         if (journeyId !== undefined) {
-          _payload[`journey_id`] = journeyId;
+          appendQuery(_query, "journey_id", journeyId, "form", true, false);
         }
         if (stepsVersion !== undefined) {
-          _payload[`version`] = stepsVersion;
+          appendQuery(_query, "version", stepsVersion, "form", true, false);
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          appendQuery(_query, "key", key, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (label !== undefined) {
-          _payload[`label`] = label;
+          appendQuery(_query, "label", label, "form", true, false);
         }
         if (nextKey !== undefined) {
-          _payload[`next_key`] = nextKey;
+          appendQuery(_query, "next_key", nextKey, "form", true, false);
         }
         if (yesKey !== undefined) {
-          _payload[`yes_key`] = yesKey;
+          appendQuery(_query, "yes_key", yesKey, "form", true, false);
         }
         if (noKey !== undefined) {
-          _payload[`no_key`] = noKey;
+          appendQuery(_query, "no_key", noKey, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -154,16 +163,19 @@ journeysSteps
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/journeys/steps/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/journeys\/steps\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

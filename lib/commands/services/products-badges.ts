@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const productsBadges = new Command("products-badges")
+export const productsBadges = commandGroup("products-badges")
   .description(
     commandDescriptions["productsBadges"] ??
       `Labels a shopper sees on a product tile and page — "Sale", "New", "Promotion". The library of labels with their text, tone, icon and priority; the assignments that put one on a product by hand or from another app, with a window; the rules that put one on every product they select; and the effective set every read and the search index carry. Read this group for "which labels does this product show, and why".`,
@@ -85,62 +89,65 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badge_assignments`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/badge_assignments";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (badgeId !== undefined) {
-          _payload[`badge_id`] = badgeId;
+          appendQuery(_query, "badge_id", badgeId, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          appendQuery(_query, "source_ref", sourceRef, "form", true, false);
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          appendQuery(_query, "valid_from", validFrom, "form", true, false);
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          appendQuery(_query, "valid_until", validUntil, "form", true, false);
         }
         if (whileInStock !== undefined) {
-          _payload[`while_in_stock`] = whileInStock;
+          appendQuery(_query, "while_in_stock", whileInStock, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -155,6 +162,7 @@ const badgeAssignmentsCreateSpecs: PromptSpec[] = [
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "When the label starts to show, inclusive. Null: already. A start in the future shows from the next quarter-hourly pass after it.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "When it stops, exclusive. Null: open-ended. Has to be after `valid_from` (400 `invalid_window`).", type: "string", required: false },
   { key: "whileInStock", option: "--while-in-stock <while-in-stock>", name: "while_in_stock", description: "True: the label shows only while inventories says the product can be ordered now — \"while stocks last\". Followed by the quarter-hourly pass.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`badge-assignments-create`)
@@ -176,16 +184,22 @@ One label put on one product by a person (\`source\` \`manual\`) or by another a
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { badgeId, productId, source, sourceRef, validFrom, validUntil, whileInStock } = await promptForMissing(
+        const { badgeId, productId, source, sourceRef, validFrom, validUntil, whileInStock, idempotencyKey } = await promptForMissing(
           _options,
           badgeAssignmentsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badge_assignments`;
+        const _apiPath = "\/products\/badge_assignments";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -195,34 +209,40 @@ One label put on one product by a person (\`source\` \`manual\`) or by another a
           Object.assign(_payload, body as RequestParams);
         }
         if (badgeId !== undefined) {
-          _payload[`badge_id`] = badgeId;
+          _payload["badge_id"] = badgeId;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          _payload["source_ref"] = sourceRef;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         if (whileInStock !== undefined) {
-          _payload[`while_in_stock`] = whileInStock;
+          _payload["while_in_stock"] = whileInStock;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -231,6 +251,7 @@ One label put on one product by a person (\`source\` \`manual\`) or by another a
 registerPromptSpecs(productsBadges.commands.at(-1)!, badgeAssignmentsCreateSpecs, { method: "post" });
 const badgeAssignmentsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `badge_assignments` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/badge_assignments`. An id no badge assignment of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/badge_assignments", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`badge-assignments-delete`)
@@ -241,26 +262,37 @@ Nothing in this schema references it, so nothing else changes.
 An id no label assignment of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
   .alias("products-badge-assignments-delete")
   .option(`--id <id>`, `The \`badge_assignments\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/badge_assignments\`. An id no badge assignment of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           badgeAssignmentsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`products-badges badge-assignments-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/badge_assignments/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badge_assignments\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -290,16 +322,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badge_assignments/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badge_assignments\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -315,6 +350,7 @@ const badgeAssignmentsUpdateSpecs: PromptSpec[] = [
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "When the label starts to show, inclusive. Null: already. A start in the future shows from the next quarter-hourly pass after it.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "When it stops, exclusive. Null: open-ended. Has to be after `valid_from` (400 `invalid_window`).", type: "string", required: false },
   { key: "whileInStock", option: "--while-in-stock <while-in-stock>", name: "while_in_stock", description: "True: the label shows only while inventories says the product can be ordered now — \"while stocks last\". Followed by the quarter-hourly pass.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`badge-assignments-update`)
@@ -337,16 +373,22 @@ A body that names nothing writable is refused with 400 rather than answered as a
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, badgeId, productId, source, sourceRef, validFrom, validUntil, whileInStock } = await promptForMissing(
+        const { id, badgeId, productId, source, sourceRef, validFrom, validUntil, whileInStock, idempotencyKey } = await promptForMissing(
           _options,
           badgeAssignmentsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badge_assignments/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badge_assignments\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -356,34 +398,40 @@ A body that names nothing writable is refused with 400 rather than answered as a
           Object.assign(_payload, body as RequestParams);
         }
         if (badgeId !== undefined) {
-          _payload[`badge_id`] = badgeId;
+          _payload["badge_id"] = badgeId;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          _payload["source_ref"] = sourceRef;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         if (whileInStock !== undefined) {
-          _payload[`while_in_stock`] = whileInStock;
+          _payload["while_in_stock"] = whileInStock;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -454,74 +502,77 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/badges";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (labels !== undefined) {
-          _payload[`labels`] = labels;
+          appendQuery(_query, "labels", labels, "form", true, false);
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          appendQuery(_query, "tone", tone, "form", true, false);
         }
         if (icon !== undefined) {
-          _payload[`icon`] = icon;
+          appendQuery(_query, "icon", icon, "form", true, false);
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          appendQuery(_query, "priority", priority, "form", true, false);
         }
         if (rules !== undefined) {
-          _payload[`rules`] = rules;
+          appendQuery(_query, "rules", rules, "form", true, false);
         }
         if (ruleMatch !== undefined) {
-          _payload[`rule_match`] = ruleMatch;
+          appendQuery(_query, "rule_match", ruleMatch, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          appendQuery(_query, "external_refs", externalRefs, "form", true, false);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          appendQuery(_query, "metadata", metadata, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -540,6 +591,7 @@ const createSpecs: PromptSpec[] = [
   { key: "ruleMatch", option: "--rule-match <rule-match>", name: "rule_match", description: "How the rule's conditions combine: 'all' ANDs them (the default), 'any' ORs them. An `in_stock` condition needs 'all'.", type: "string", required: false, enum: ["all","any"] },
   { key: "rules", option: "--rules <rules>", name: "rules", description: "The selector that puts this label on every product it matches — the category rule language plus `created_at` `within_days` N (created less than N days ago) and `in_stock` `eq` true/false (true: inventories says it can be ordered now; false: inventories tracks it and it cannot — a product inventories does not track is neither; only under `rule_match` `all`). Null: the label goes only where an assignment puts it. Matches are worked out on every write that changes the rule, a quarter-hourly pass, and `POST /products/badges/recompute`; `POST /products/badges/{id}/rules/preview` counts a rule before it is stored.", type: "object", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "What the label says by its colour: 'sale' (a price advantage), 'info', 'success', 'warning' or 'neutral' (the default). The colour itself belongs to the storefront theme — `GET /products/vocabularies/badge-tones` serves the words.", type: "string", required: false, enum: ["sale","info","success","warning","neutral"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`create`)
@@ -564,16 +616,22 @@ A label a shopper sees on a product — "Sale", "New", "Promotion": its text per
   .option(`--rule-match <rule-match>`, `How the rule's conditions combine: 'all' ANDs them (the default), 'any' ORs them. An \`in_stock\` condition needs 'all'.`)
   .option(`--rules <rules>`, `The selector that puts this label on every product it matches — the category rule language plus \`created_at\` \`within_days\` N (created less than N days ago) and \`in_stock\` \`eq\` true/false (true: inventories says it can be ordered now; false: inventories tracks it and it cannot — a product inventories does not track is neither; only under \`rule_match\` \`all\`). Null: the label goes only where an assignment puts it. Matches are worked out on every write that changes the rule, a quarter-hourly pass, and \`POST /products/badges/recompute\`; \`POST /products/badges/{id}/rules/preview\` counts a rule before it is stored.`)
   .option(`--tone <tone>`, `What the label says by its colour: 'sale' (a price advantage), 'info', 'success', 'warning' or 'neutral' (the default). The colour itself belongs to the storefront theme — \`GET /products/vocabularies/badge-tones\` serves the words.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, active, externalId, externalRefs, icon, labels, metadata, priority, ruleMatch, rules, tone } = await promptForMissing(
+        const { code, active, externalId, externalRefs, icon, labels, metadata, priority, ruleMatch, rules, tone, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges`;
+        const _apiPath = "\/products\/badges";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -583,46 +641,52 @@ A label a shopper sees on a product — "Sale", "New", "Promotion": its text per
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (icon !== undefined) {
-          _payload[`icon`] = icon;
+          _payload["icon"] = icon;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveLooseParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
         }
         if (ruleMatch !== undefined) {
-          _payload[`rule_match`] = ruleMatch;
+          _payload["rule_match"] = ruleMatch;
         }
         if (rules !== undefined) {
-          _payload[`rules`] = resolveBodyParam(rules);
+          _payload["rules"] = resolveLooseParam(rules);
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -631,21 +695,28 @@ A label a shopper sees on a product — "Sale", "New", "Promotion": its text per
 registerPromptSpecs(productsBadges.commands.at(-1)!, createSpecs, { method: "post" });
 const recomputeSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "The `cursor` a previous call answered. Omitted or null: start with the first label.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`recompute`)
   .description(`Works out which products show each label now — its rule, its assignments inside their window, stock where a rule or an assignment asks for it — and writes the difference. What the quarter-hourly \`refresh-badges\` schedule runs: it opens and closes windows and follows stock. Labels are taken one after another while the call's budget lasts, and a label's own pass stops at that budget too; \`done: false\` hands back the \`cursor\` to continue from (the label left unfinished, or the next one). The schedule keeps no cursor: each tick starts one label further and wraps round, so every label is reached. A label that fails is reported in its entry and does not stop the others. A pass that moves nothing writes nothing.`)
   .option(`--cursor <cursor>`, `The \`cursor\` a previous call answered. Omitted or null: start with the first label.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor } = await promptForMissing(
+        const { cursor, idempotencyKey } = await promptForMissing(
           _options,
           recomputeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/recompute`;
+        const _apiPath = "\/products\/badges\/recompute";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -655,16 +726,22 @@ productsBadges
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -675,6 +752,7 @@ const resolveSpecs: PromptSpec[] = [
   { key: "locale", option: "--locale <locale>", name: "locale", description: "The locale whose text `text` carries. Omitted: the first of the tenant's label locales.", type: "string", required: false },
   { key: "productIds", option: "--product-ids [product-ids...]", name: "product_ids", description: "Product ids. At most 500.", type: "array", required: false },
   { key: "skus", option: "--skus [skus...]", name: "skus", description: "Product SKUs. At most 500. Unioned with `product_ids`.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`resolve`)
@@ -682,16 +760,22 @@ productsBadges
   .option(`--locale <locale>`, `The locale whose text \`text\` carries. Omitted: the first of the tenant's label locales.`)
   .option(`--product-ids [product-ids...]`, `Product ids. At most 500.`)
   .option(`--skus [skus...]`, `Product SKUs. At most 500. Unioned with \`product_ids\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { locale, productIds, skus } = await promptForMissing(
+        const { locale, productIds, skus, idempotencyKey } = await promptForMissing(
           _options,
           resolveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/resolve`;
+        const _apiPath = "\/products\/badges\/resolve";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -701,22 +785,28 @@ productsBadges
           Object.assign(_payload, body as RequestParams);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (productIds !== undefined) {
-          _payload[`product_ids`] = productIds;
+          _payload["product_ids"] = productIds;
         }
         if (skus !== undefined) {
-          _payload[`skus`] = skus;
+          _payload["skus"] = skus;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -725,6 +815,7 @@ productsBadges
 registerPromptSpecs(productsBadges.commands.at(-1)!, resolveSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `badges` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/badges`. An id no badge of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/badges", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`delete`)
@@ -734,26 +825,37 @@ It takes what hangs off it: product labels (\`badge_id\`), label assignments (\`
 
 An id no label of this tenant carries answers 404; there is no 409, because every foreign key pointing at this entity resolves itself on delete rather than blocking one.`)
   .option(`--id <id>`, `The \`badges\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/badges\`. An id no badge of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`products-badges delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -782,16 +884,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -811,6 +916,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "ruleMatch", option: "--rule-match <rule-match>", name: "rule_match", description: "How the rule's conditions combine: 'all' ANDs them (the default), 'any' ORs them. An `in_stock` condition needs 'all'.", type: "string", required: false, enum: ["all","any"] },
   { key: "rules", option: "--rules <rules>", name: "rules", description: "The selector that puts this label on every product it matches — the category rule language plus `created_at` `within_days` N (created less than N days ago) and `in_stock` `eq` true/false (true: inventories says it can be ordered now; false: inventories tracks it and it cannot — a product inventories does not track is neither; only under `rule_match` `all`). Null: the label goes only where an assignment puts it. Matches are worked out on every write that changes the rule, a quarter-hourly pass, and `POST /products/badges/recompute`; `POST /products/badges/{id}/rules/preview` counts a rule before it is stored.", type: "object", required: false },
   { key: "tone", option: "--tone <tone>", name: "tone", description: "What the label says by its colour: 'sale' (a price advantage), 'info', 'success', 'warning' or 'neutral' (the default). The colour itself belongs to the storefront theme — `GET /products/vocabularies/badge-tones` serves the words.", type: "string", required: false, enum: ["sale","info","success","warning","neutral"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`update`)
@@ -836,16 +942,22 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--rule-match <rule-match>`, `How the rule's conditions combine: 'all' ANDs them (the default), 'any' ORs them. An \`in_stock\` condition needs 'all'.`)
   .option(`--rules <rules>`, `The selector that puts this label on every product it matches — the category rule language plus \`created_at\` \`within_days\` N (created less than N days ago) and \`in_stock\` \`eq\` true/false (true: inventories says it can be ordered now; false: inventories tracks it and it cannot — a product inventories does not track is neither; only under \`rule_match\` \`all\`). Null: the label goes only where an assignment puts it. Matches are worked out on every write that changes the rule, a quarter-hourly pass, and \`POST /products/badges/recompute\`; \`POST /products/badges/{id}/rules/preview\` counts a rule before it is stored.`)
   .option(`--tone <tone>`, `What the label says by its colour: 'sale' (a price advantage), 'info', 'success', 'warning' or 'neutral' (the default). The colour itself belongs to the storefront theme — \`GET /products/vocabularies/badge-tones\` serves the words.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, externalId, externalRefs, icon, labels, metadata, priority, ruleMatch, rules, tone } = await promptForMissing(
+        const { id, active, code, externalId, externalRefs, icon, labels, metadata, priority, ruleMatch, rules, tone, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -855,46 +967,52 @@ A body that names nothing writable is refused with 400 rather than answered as a
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (icon !== undefined) {
-          _payload[`icon`] = icon;
+          _payload["icon"] = icon;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveLooseParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
         }
         if (ruleMatch !== undefined) {
-          _payload[`rule_match`] = ruleMatch;
+          _payload["rule_match"] = ruleMatch;
         }
         if (rules !== undefined) {
-          _payload[`rules`] = resolveBodyParam(rules);
+          _payload["rules"] = resolveLooseParam(rules);
         }
         if (tone !== undefined) {
-          _payload[`tone`] = tone;
+          _payload["tone"] = tone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -911,6 +1029,7 @@ const assignSpecs: PromptSpec[] = [
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "When the label starts to show, inclusive. Omitted or null: now.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "When it stops, exclusive. Omitted or null: open-ended.", type: "string", required: false },
   { key: "whileInStock", option: "--while-in-stock <while-in-stock>", name: "while_in_stock", description: "True: show it only while inventories says the product can be ordered now.", type: "boolean", required: false, default: "false" },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`assign`)
@@ -936,16 +1055,22 @@ The labels every named product shows are worked out in the same call, so a windo
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, productIds, replace, skus, source, sourceRef, validFrom, validUntil, whileInStock } = await promptForMissing(
+        const { id, productIds, replace, skus, source, sourceRef, validFrom, validUntil, whileInStock, idempotencyKey } = await promptForMissing(
           _options,
           assignSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/{id}/assign`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badges\/{id}\/assign".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -955,37 +1080,43 @@ The labels every named product shows are worked out in the same call, so a windo
           Object.assign(_payload, body as RequestParams);
         }
         if (productIds !== undefined) {
-          _payload[`product_ids`] = productIds;
+          _payload["product_ids"] = productIds;
         }
         if (replace !== undefined) {
-          _payload[`replace`] = replace;
+          _payload["replace"] = replace;
         }
         if (skus !== undefined) {
-          _payload[`skus`] = skus;
+          _payload["skus"] = skus;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          _payload["source_ref"] = sourceRef;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         if (whileInStock !== undefined) {
-          _payload[`while_in_stock`] = whileInStock;
+          _payload["while_in_stock"] = whileInStock;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -994,25 +1125,32 @@ The labels every named product shows are worked out in the same call, so a windo
 registerPromptSpecs(productsBadges.commands.at(-1)!, assignSpecs, { method: "post" });
 const rulesPreviewSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `badges` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/badges`. An id no badge of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/badges", hasLimit: true } },
-  { key: "conditions", option: "--conditions [conditions...]", name: "conditions", description: "Between 1 and 25 conditions.", type: "array", required: true },
+  { key: "conditions", option: "--conditions <conditions>", name: "conditions", description: "Between 1 and 25 conditions.", type: "object", required: true },
   { key: "ruleMatch", option: "--rule-match <rule-match>", name: "rule_match", description: "'all' ANDs every condition (default), 'any' ORs them.", type: "string", required: false, enum: ["all","any"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`rules-preview`)
   .description(`Counts how many products a label rule selects, with a sample of up to ten, and WRITES NOTHING — the label editor's live count. Counted the way a category rule preview counts (exact, or \`capped\` with a lower bound). An \`in_stock\` condition is not asked of inventories here: the count is before stock, and \`stock_unchecked\` says so.`)
   .option(`--id <id>`, `The \`badges\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/badges\`. An id no badge of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
-  .option(`--conditions [conditions...]`, `Between 1 and 25 conditions.`)
+  .option(`--conditions <conditions>`, `Between 1 and 25 conditions.`)
   .option(`--rule-match <rule-match>`, `'all' ANDs every condition (default), 'any' ORs them.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, conditions, ruleMatch } = await promptForMissing(
+        const { id, conditions, ruleMatch, idempotencyKey } = await promptForMissing(
           _options,
           rulesPreviewSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/{id}/rules/preview`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badges\/{id}\/rules\/preview".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1022,19 +1160,25 @@ productsBadges
           Object.assign(_payload, body as RequestParams);
         }
         if (conditions !== undefined) {
-          _payload[`conditions`] = conditions;
+          _payload["conditions"] = resolveBodyParam(conditions);
         }
         if (ruleMatch !== undefined) {
-          _payload[`rule_match`] = ruleMatch;
+          _payload["rule_match"] = ruleMatch;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1047,6 +1191,7 @@ const unassignSpecs: PromptSpec[] = [
   { key: "skus", option: "--skus [skus...]", name: "skus", description: "Product SKUs. At most 500. Unioned with `product_ids`.", type: "array", required: false },
   { key: "source", option: "--source <source>", name: "source", description: "Who sets the label: 'manual' for a person (the default), or the code of the calling app.", type: "string", required: false, default: "manual" },
   { key: "sourceRef", option: "--source-ref <source-ref>", name: "source_ref", description: "The caller's own key — a promotion's id. Required for any `source` but 'manual'; what an unassign names to take exactly this back.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsBadges
   .command(`unassign`)
@@ -1056,16 +1201,22 @@ productsBadges
   .option(`--skus [skus...]`, `Product SKUs. At most 500. Unioned with \`product_ids\`.`)
   .option(`--source <source>`, `Who sets the label: 'manual' for a person (the default), or the code of the calling app.`)
   .option(`--source-ref <source-ref>`, `The caller's own key — a promotion's id. Required for any \`source\` but 'manual'; what an unassign names to take exactly this back.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, productIds, skus, source, sourceRef } = await promptForMissing(
+        const { id, productIds, skus, source, sourceRef, idempotencyKey } = await promptForMissing(
           _options,
           unassignSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/badges/{id}/unassign`.replace(`{id}`, id);
+        const _apiPath = "\/products\/badges\/{id}\/unassign".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1075,25 +1226,31 @@ productsBadges
           Object.assign(_payload, body as RequestParams);
         }
         if (productIds !== undefined) {
-          _payload[`product_ids`] = productIds;
+          _payload["product_ids"] = productIds;
         }
         if (skus !== undefined) {
-          _payload[`skus`] = skus;
+          _payload["skus"] = skus;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          _payload["source_ref"] = sourceRef;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1148,56 +1305,59 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_badges`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/product_badges";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (badgeId !== undefined) {
-          _payload[`badge_id`] = badgeId;
+          appendQuery(_query, "badge_id", badgeId, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          appendQuery(_query, "valid_until", validUntil, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1227,16 +1387,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/product_badges/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/product_badges\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

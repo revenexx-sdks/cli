@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const consentManagerRegistry = new Command("consent-manager-registry")
+export const consentManagerRegistry = commandGroup("consent-manager-registry")
   .description(
     commandDescriptions["consentManagerRegistry"] ??
       `What a shop asks consent for: purposes with their legal basis (consent, legitimate interest, necessary), the vendors a merchant uses with their company, hosts and cookies, and the shipped vendor catalogue those vendors are adopted from. An adopted vendor is a tenant-owned copy; a newer catalogue entry is flagged and never applied without the merchant.`,
@@ -52,26 +56,29 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/catalog`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/catalog";
+        const _query: QueryPair[] = [];
         if (category !== undefined) {
-          _payload[`category`] = category;
+          appendQuery(_query, "category", category, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -82,6 +89,7 @@ const catalogAdoptSpecs: PromptSpec[] = [
   { key: "key", option: "--key <key>", name: "key", description: "The catalogue key.", type: "string", required: true },
   { key: "purposes", option: "--purposes [purposes...]", name: "purposes", description: "Purpose codes to file the vendor under instead of the catalogue's.", type: "array", required: false },
   { key: "refresh", option: "--refresh <refresh>", name: "refresh", description: "Take the current catalogue entry for a vendor already adopted.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`catalog-adopt`)
@@ -95,16 +103,22 @@ consentManagerRegistry
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { key, purposes, refresh } = await promptForMissing(
+        const { key, purposes, refresh, idempotencyKey } = await promptForMissing(
           _options,
           catalogAdoptSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/catalog/adopt`;
+        const _apiPath = "\/consent-manager\/catalog\/adopt";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -114,22 +128,28 @@ consentManagerRegistry
           Object.assign(_payload, body as RequestParams);
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (purposes !== undefined) {
-          _payload[`purposes`] = purposes;
+          _payload["purposes"] = purposes;
         }
         if (refresh !== undefined) {
-          _payload[`refresh`] = refresh;
+          _payload["refresh"] = refresh;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -180,56 +200,59 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/cookies`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/cookies";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (vendorId !== undefined) {
-          _payload[`vendor_id`] = vendorId;
+          appendQuery(_query, "vendor_id", vendorId, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (host !== undefined) {
-          _payload[`host`] = host;
+          appendQuery(_query, "host", host, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -247,6 +270,7 @@ const cookiesCreateSpecs: PromptSpec[] = [
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Where on the device it is stored: cookie, local_storage, session_storage, indexeddb or pixel. Null restores the default.", type: "string", required: false, enum: ["cookie","local_storage","session_storage","indexeddb","pixel"] },
   { key: "position", option: "--position <position>", name: "position", description: "Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.", type: "integer", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`cookies-create`)
@@ -262,16 +286,22 @@ consentManagerRegistry
   .option(`--kind <kind>`, `Where on the device it is stored: cookie, local_storage, session_storage, indexeddb or pixel. Null restores the default.`)
   .option(`--position <position>`, `Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.`, parseInteger)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, vendorId, createdAt, description, duration, host, id, kind, position, updatedAt } = await promptForMissing(
+        const { name, vendorId, createdAt, description, duration, host, id, kind, position, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           cookiesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/cookies`;
+        const _apiPath = "\/consent-manager\/cookies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -281,43 +311,49 @@ consentManagerRegistry
           Object.assign(_payload, body as RequestParams);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (description !== undefined) {
-          _payload[`description`] = resolveBodyParam(description);
+          _payload["description"] = resolveLooseParam(description);
         }
         if (duration !== undefined) {
-          _payload[`duration`] = resolveBodyParam(duration);
+          _payload["duration"] = resolveLooseParam(duration);
         }
         if (host !== undefined) {
-          _payload[`host`] = host;
+          _payload["host"] = host;
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          _payload["id"] = id;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         if (vendorId !== undefined) {
-          _payload[`vendor_id`] = vendorId;
+          _payload["vendor_id"] = vendorId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -326,32 +362,44 @@ consentManagerRegistry
 registerPromptSpecs(consentManagerRegistry.commands.at(-1)!, cookiesCreateSpecs, { method: "post" });
 const cookiesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The cookie.", type: "string", required: true, resource: { listPath: "/consent-manager/cookies", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`cookies-delete`)
   .description(`Removes one cookie.`)
   .alias("consent-manager-cookies-delete")
   .option(`--id <id>`, `The cookie.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           cookiesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`consent-manager-registry cookies-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/cookies/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/cookies\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -375,16 +423,19 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/cookies/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/cookies\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -403,6 +454,7 @@ const cookiesUpdateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.", type: "integer", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
   { key: "vendorId", option: "--vendor-id <vendor-id>", name: "vendor_id", description: "The vendor that sets this cookie. It has to be a vendor this tenant keeps.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`cookies-update`)
@@ -419,16 +471,22 @@ consentManagerRegistry
   .option(`--position <position>`, `Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.`, parseInteger)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
   .option(`--vendor-id <vendor-id>`, `The vendor that sets this cookie. It has to be a vendor this tenant keeps.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, createdAt, description, duration, host, idBody, kind, name, position, updatedAt, vendorId } = await promptForMissing(
+        const { id, createdAt, description, duration, host, idBody, kind, name, position, updatedAt, vendorId, idempotencyKey } = await promptForMissing(
           _options,
           cookiesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/cookies/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/cookies\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -438,43 +496,49 @@ consentManagerRegistry
           Object.assign(_payload, body as RequestParams);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (description !== undefined) {
-          _payload[`description`] = resolveBodyParam(description);
+          _payload["description"] = resolveLooseParam(description);
         }
         if (duration !== undefined) {
-          _payload[`duration`] = resolveBodyParam(duration);
+          _payload["duration"] = resolveLooseParam(duration);
         }
         if (host !== undefined) {
-          _payload[`host`] = host;
+          _payload["host"] = host;
         }
         if (idBody !== undefined) {
-          _payload[`id`] = idBody;
+          _payload["id"] = idBody;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         if (vendorId !== undefined) {
-          _payload[`vendor_id`] = vendorId;
+          _payload["vendor_id"] = vendorId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -483,39 +547,52 @@ consentManagerRegistry
 registerPromptSpecs(consentManagerRegistry.commands.at(-1)!, cookiesUpdateSpecs, { method: "put" });
 const defaultsRunSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`defaults-run`)
   .description(`Creates the five standard purposes (necessary, statistics, marketing, comfort, external_media), the shop's banner draft with a German and an English text, and exactly one vendor — \`revenexx\`, the shop's own necessary cookies — whatever of that is missing, and nothing else. The catalogue is a library: every other vendor, necessary ones included, appears only once the tenant adopts it. Idempotent by code: a purpose or draft the merchant changed is left exactly as it is. The install announcement runs the same seeding, but it is not reliably delivered, so a live check calls this first.`)
   .alias("consent-manager-defaults-run")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           defaultsRunSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/defaults`;
+        const _apiPath = "\/consent-manager\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -576,56 +653,59 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/purposes`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/purposes";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (legalBasis !== undefined) {
-          _payload[`legal_basis`] = legalBasis;
+          appendQuery(_query, "legal_basis", legalBasis, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          appendQuery(_query, "is_active", isActive, "form", true, false);
         }
         if (isSystem !== undefined) {
-          _payload[`is_system`] = isSystem;
+          appendQuery(_query, "is_system", isSystem, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -643,6 +723,7 @@ const purposesCreateSpecs: PromptSpec[] = [
   { key: "isActive", option: "--is-active <is-active>", name: "is_active", description: "Whether this row takes part in the next published version. Switching it off keeps the row and leaves it out of every version published afterwards; versions already published are untouched. Null restores the default.", type: "boolean", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.", type: "integer", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`purposes-create`)
@@ -663,16 +744,22 @@ consentManagerRegistry
   )
   .option(`--position <position>`, `Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.`, parseInteger)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, legalBasis, name, createdAt, description, googleSignals, id, isActive, position, updatedAt } = await promptForMissing(
+        const { code, legalBasis, name, createdAt, description, googleSignals, id, isActive, position, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           purposesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/purposes`;
+        const _apiPath = "\/consent-manager\/purposes";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -682,43 +769,49 @@ consentManagerRegistry
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (description !== undefined) {
-          _payload[`description`] = resolveBodyParam(description);
+          _payload["description"] = resolveLooseParam(description);
         }
         if (googleSignals !== undefined) {
-          _payload[`google_signals`] = googleSignals;
+          _payload["google_signals"] = googleSignals;
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          _payload["id"] = id;
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          _payload["is_active"] = isActive;
         }
         if (legalBasis !== undefined) {
-          _payload[`legal_basis`] = legalBasis;
+          _payload["legal_basis"] = legalBasis;
         }
         if (name !== undefined) {
-          _payload[`name`] = resolveBodyParam(name);
+          _payload["name"] = resolveLooseParam(name);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -727,32 +820,44 @@ consentManagerRegistry
 registerPromptSpecs(consentManagerRegistry.commands.at(-1)!, purposesCreateSpecs, { method: "post" });
 const purposesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The purpose.", type: "string", required: true, resource: { listPath: "/consent-manager/purposes", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`purposes-delete`)
   .description(`Removes a purpose. Refused while any vendor serves it — switch it inactive instead, which leaves it out of the next version.`)
   .alias("consent-manager-purposes-delete")
   .option(`--id <id>`, `The purpose.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           purposesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`consent-manager-registry purposes-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/purposes/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/purposes\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -776,16 +881,19 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/purposes/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/purposes\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -804,6 +912,7 @@ const purposesUpdateSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "What a visitor reads for this purpose. A text per language tag, e.g. { \"de\": \"…\", \"en\": \"…\" }.", type: "object", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.", type: "integer", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`purposes-update`)
@@ -825,16 +934,22 @@ consentManagerRegistry
   .option(`--name <name>`, `What a visitor reads for this purpose. A text per language tag, e.g. { "de": "…", "en": "…" }.`)
   .option(`--position <position>`, `Where this row sorts in the order a screen and the banner show them, ascending. Presentation only. Null restores the default.`, parseInteger)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, createdAt, description, googleSignals, idBody, isActive, legalBasis, name, position, updatedAt } = await promptForMissing(
+        const { id, code, createdAt, description, googleSignals, idBody, isActive, legalBasis, name, position, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           purposesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/purposes/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/purposes\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -844,43 +959,49 @@ consentManagerRegistry
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (description !== undefined) {
-          _payload[`description`] = resolveBodyParam(description);
+          _payload["description"] = resolveLooseParam(description);
         }
         if (googleSignals !== undefined) {
-          _payload[`google_signals`] = googleSignals;
+          _payload["google_signals"] = googleSignals;
         }
         if (idBody !== undefined) {
-          _payload[`id`] = idBody;
+          _payload["id"] = idBody;
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          _payload["is_active"] = isActive;
         }
         if (legalBasis !== undefined) {
-          _payload[`legal_basis`] = legalBasis;
+          _payload["legal_basis"] = legalBasis;
         }
         if (name !== undefined) {
-          _payload[`name`] = resolveBodyParam(name);
+          _payload["name"] = resolveLooseParam(name);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -965,92 +1086,95 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/vendors`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/consent-manager\/vendors";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (category !== undefined) {
-          _payload[`category`] = category;
+          appendQuery(_query, "category", category, "form", true, false);
         }
         if (company !== undefined) {
-          _payload[`company`] = company;
+          appendQuery(_query, "company", company, "form", true, false);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          appendQuery(_query, "address", address, "form", true, false);
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          appendQuery(_query, "country", country, "form", true, false);
         }
         if (privacyPolicyUrl !== undefined) {
-          _payload[`privacy_policy_url`] = privacyPolicyUrl;
+          appendQuery(_query, "privacy_policy_url", privacyPolicyUrl, "form", true, false);
         }
         if (dpaUrl !== undefined) {
-          _payload[`dpa_url`] = dpaUrl;
+          appendQuery(_query, "dpa_url", dpaUrl, "form", true, false);
         }
         if (thirdCountryTransfer !== undefined) {
-          _payload[`third_country_transfer`] = thirdCountryTransfer;
+          appendQuery(_query, "third_country_transfer", thirdCountryTransfer, "form", true, false);
         }
         if (transferBasis !== undefined) {
-          _payload[`transfer_basis`] = transferBasis;
+          appendQuery(_query, "transfer_basis", transferBasis, "form", true, false);
         }
         if (registryKey !== undefined) {
-          _payload[`registry_key`] = registryKey;
+          appendQuery(_query, "registry_key", registryKey, "form", true, false);
         }
         if (logo !== undefined) {
-          _payload[`logo`] = logo;
+          appendQuery(_query, "logo", logo, "form", true, false);
         }
         if (legalBasisOverride !== undefined) {
-          _payload[`legal_basis_override`] = legalBasisOverride;
+          appendQuery(_query, "legal_basis_override", legalBasisOverride, "form", true, false);
         }
         if (catalogKey !== undefined) {
-          _payload[`catalog_key`] = catalogKey;
+          appendQuery(_query, "catalog_key", catalogKey, "form", true, false);
         }
         if (catalogVersion !== undefined) {
-          _payload[`catalog_version`] = catalogVersion;
+          appendQuery(_query, "catalog_version", catalogVersion, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          appendQuery(_query, "is_active", isActive, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1083,6 +1207,7 @@ const vendorsCreateSpecs: PromptSpec[] = [
   { key: "thirdCountryTransfer", option: "--third-country-transfer <third-country-transfer>", name: "third_country_transfer", description: "Whether data reaches a country outside the EU/EEA. The banner says so, because a visitor is owed it before agreeing. Null restores the default.", type: "boolean", required: false },
   { key: "transferBasis", option: "--transfer-basis <transfer-basis>", name: "transfer_basis", description: "What a third-country transfer rests on, in the words the banner shows.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`vendors-create`)
@@ -1123,16 +1248,22 @@ consentManagerRegistry
   )
   .option(`--transfer-basis <transfer-basis>`, `What a third-country transfer rests on, in the words the banner shows.`)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, address, catalogKey, catalogVersion, category, chains, company, country, createdAt, description, dpaUrl, hosts, id, isActive, legalBasisOverride, logo, position, privacyPolicyUrl, purposes, registryKey, retentionNote, thirdCountryTransfer, transferBasis, updatedAt } = await promptForMissing(
+        const { code, name, address, catalogKey, catalogVersion, category, chains, company, country, createdAt, description, dpaUrl, hosts, id, isActive, legalBasisOverride, logo, position, privacyPolicyUrl, purposes, registryKey, retentionNote, thirdCountryTransfer, transferBasis, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           vendorsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/vendors`;
+        const _apiPath = "\/consent-manager\/vendors";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1142,88 +1273,94 @@ consentManagerRegistry
           Object.assign(_payload, body as RequestParams);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          _payload["address"] = address;
         }
         if (catalogKey !== undefined) {
-          _payload[`catalog_key`] = catalogKey;
+          _payload["catalog_key"] = catalogKey;
         }
         if (catalogVersion !== undefined) {
-          _payload[`catalog_version`] = catalogVersion;
+          _payload["catalog_version"] = catalogVersion;
         }
         if (category !== undefined) {
-          _payload[`category`] = category;
+          _payload["category"] = category;
         }
         if (chains !== undefined) {
-          _payload[`chains`] = chains;
+          _payload["chains"] = chains;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (company !== undefined) {
-          _payload[`company`] = company;
+          _payload["company"] = company;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (description !== undefined) {
-          _payload[`description`] = resolveBodyParam(description);
+          _payload["description"] = resolveLooseParam(description);
         }
         if (dpaUrl !== undefined) {
-          _payload[`dpa_url`] = dpaUrl;
+          _payload["dpa_url"] = dpaUrl;
         }
         if (hosts !== undefined) {
-          _payload[`hosts`] = hosts;
+          _payload["hosts"] = hosts;
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          _payload["id"] = id;
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          _payload["is_active"] = isActive;
         }
         if (legalBasisOverride !== undefined) {
-          _payload[`legal_basis_override`] = legalBasisOverride;
+          _payload["legal_basis_override"] = legalBasisOverride;
         }
         if (logo !== undefined) {
-          _payload[`logo`] = logo;
+          _payload["logo"] = logo;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (privacyPolicyUrl !== undefined) {
-          _payload[`privacy_policy_url`] = privacyPolicyUrl;
+          _payload["privacy_policy_url"] = privacyPolicyUrl;
         }
         if (purposes !== undefined) {
-          _payload[`purposes`] = purposes;
+          _payload["purposes"] = purposes;
         }
         if (registryKey !== undefined) {
-          _payload[`registry_key`] = registryKey;
+          _payload["registry_key"] = registryKey;
         }
         if (retentionNote !== undefined) {
-          _payload[`retention_note`] = resolveBodyParam(retentionNote);
+          _payload["retention_note"] = resolveLooseParam(retentionNote);
         }
         if (thirdCountryTransfer !== undefined) {
-          _payload[`third_country_transfer`] = thirdCountryTransfer;
+          _payload["third_country_transfer"] = thirdCountryTransfer;
         }
         if (transferBasis !== undefined) {
-          _payload[`transfer_basis`] = transferBasis;
+          _payload["transfer_basis"] = transferBasis;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1232,32 +1369,44 @@ consentManagerRegistry
 registerPromptSpecs(consentManagerRegistry.commands.at(-1)!, vendorsCreateSpecs, { method: "post" });
 const vendorsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The vendor.", type: "string", required: true, resource: { listPath: "/consent-manager/vendors", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`vendors-delete`)
   .description(`Removes the vendor, its cookies and its purpose links. Published versions keep naming it — they are frozen.`)
   .alias("consent-manager-vendors-delete")
   .option(`--id <id>`, `The vendor.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           vendorsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`consent-manager-registry vendors-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/vendors/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/vendors\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1281,16 +1430,19 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/vendors/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/vendors\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1324,6 +1476,7 @@ const vendorsUpdateSpecs: PromptSpec[] = [
   { key: "thirdCountryTransfer", option: "--third-country-transfer <third-country-transfer>", name: "third_country_transfer", description: "Whether data reaches a country outside the EU/EEA. The banner says so, because a visitor is owed it before agreeing. Null restores the default.", type: "boolean", required: false },
   { key: "transferBasis", option: "--transfer-basis <transfer-basis>", name: "transfer_basis", description: "What a third-country transfer rests on, in the words the banner shows.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "As a form echoes it. Ignored — server-set.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 consentManagerRegistry
   .command(`vendors-update`)
@@ -1365,16 +1518,22 @@ consentManagerRegistry
   )
   .option(`--transfer-basis <transfer-basis>`, `What a third-country transfer rests on, in the words the banner shows.`)
   .option(`--updated-at <updated-at>`, `As a form echoes it. Ignored — server-set.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, address, catalogKey, catalogVersion, category, chains, code, company, country, createdAt, description, dpaUrl, hosts, idBody, isActive, legalBasisOverride, logo, name, position, privacyPolicyUrl, purposes, registryKey, retentionNote, thirdCountryTransfer, transferBasis, updatedAt } = await promptForMissing(
+        const { id, address, catalogKey, catalogVersion, category, chains, code, company, country, createdAt, description, dpaUrl, hosts, idBody, isActive, legalBasisOverride, logo, name, position, privacyPolicyUrl, purposes, registryKey, retentionNote, thirdCountryTransfer, transferBasis, updatedAt, idempotencyKey } = await promptForMissing(
           _options,
           vendorsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/vendors/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/consent-manager\/vendors\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1384,88 +1543,94 @@ consentManagerRegistry
           Object.assign(_payload, body as RequestParams);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          _payload["address"] = address;
         }
         if (catalogKey !== undefined) {
-          _payload[`catalog_key`] = catalogKey;
+          _payload["catalog_key"] = catalogKey;
         }
         if (catalogVersion !== undefined) {
-          _payload[`catalog_version`] = catalogVersion;
+          _payload["catalog_version"] = catalogVersion;
         }
         if (category !== undefined) {
-          _payload[`category`] = category;
+          _payload["category"] = category;
         }
         if (chains !== undefined) {
-          _payload[`chains`] = chains;
+          _payload["chains"] = chains;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (company !== undefined) {
-          _payload[`company`] = company;
+          _payload["company"] = company;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          _payload["created_at"] = createdAt;
         }
         if (description !== undefined) {
-          _payload[`description`] = resolveBodyParam(description);
+          _payload["description"] = resolveLooseParam(description);
         }
         if (dpaUrl !== undefined) {
-          _payload[`dpa_url`] = dpaUrl;
+          _payload["dpa_url"] = dpaUrl;
         }
         if (hosts !== undefined) {
-          _payload[`hosts`] = hosts;
+          _payload["hosts"] = hosts;
         }
         if (idBody !== undefined) {
-          _payload[`id`] = idBody;
+          _payload["id"] = idBody;
         }
         if (isActive !== undefined) {
-          _payload[`is_active`] = isActive;
+          _payload["is_active"] = isActive;
         }
         if (legalBasisOverride !== undefined) {
-          _payload[`legal_basis_override`] = legalBasisOverride;
+          _payload["legal_basis_override"] = legalBasisOverride;
         }
         if (logo !== undefined) {
-          _payload[`logo`] = logo;
+          _payload["logo"] = logo;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (privacyPolicyUrl !== undefined) {
-          _payload[`privacy_policy_url`] = privacyPolicyUrl;
+          _payload["privacy_policy_url"] = privacyPolicyUrl;
         }
         if (purposes !== undefined) {
-          _payload[`purposes`] = purposes;
+          _payload["purposes"] = purposes;
         }
         if (registryKey !== undefined) {
-          _payload[`registry_key`] = registryKey;
+          _payload["registry_key"] = registryKey;
         }
         if (retentionNote !== undefined) {
-          _payload[`retention_note`] = resolveBodyParam(retentionNote);
+          _payload["retention_note"] = resolveLooseParam(retentionNote);
         }
         if (thirdCountryTransfer !== undefined) {
-          _payload[`third_country_transfer`] = thirdCountryTransfer;
+          _payload["third_country_transfer"] = thirdCountryTransfer;
         }
         if (transferBasis !== undefined) {
-          _payload[`transfer_basis`] = transferBasis;
+          _payload["transfer_basis"] = transferBasis;
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          _payload["updated_at"] = updatedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1494,23 +1659,26 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/vocabularies`;
+        const _apiPath = "\/consent-manager\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1534,16 +1702,19 @@ consentManagerRegistry
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/consent-manager/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/consent-manager\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const documentsRegister = new Command("documents-register")
+export const documentsRegister = commandGroup("documents-register")
   .description(
     commandDescriptions["documentsRegister"] ??
       `The records a buyer is sent, and the one question this app exists to answer: which document belongs to which transaction. A document is an invoice, a delivery note, a credit note or a return receipt — filed against a transaction (\`entity_type\` + \`entity_id\`, and \`order\` is the only owner accepted today), carrying the \`number\` a customer quotes on the phone, and pointing at bytes it never holds: \`source\` decides whether the file is an asset of this platform (\`storage_asset_id\`) or a file on the tenant's own host (\`external_url\`), and a database CHECK pairs the two so neither can be half-filled. Nothing here produces a document and nothing here serves one — a finance system issues them, this records what was issued. The column to read twice is \`visibility\`: an \`internal\` document is answered to an operator and NEVER to a storefront caller, which is confined to the customer ones in the query itself, so an internal row is missing from its list, missing from its page total and a 404 at its own address.`,
@@ -81,7 +86,7 @@ documentsRegister
   .option(`--byte-size <byte-size>`, `Filter to rows whose \`byte_size\` is exactly this value. How large the file is, in bytes — what a download link shows next to it. Nullable, and never computed here: this app does not read the bytes.`, parseInteger)
   .option(`--issued-at <issued-at>`, `Exact equality — this API has no range filter. To bound a period, sort with \`order\` and page. The date ON the document — when the merchant issued it, not when this row was written. It is the date a buyer sorts their invoices by and the one that appears in a tax return, which is why it is a date and not a timestamp: a document is issued on a day.`)
   .option(`--due-date <due-date>`, `Exact equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the amount on this document is due. Only some kinds carry one — an invoice does, a delivery note does not — so it is nullable, and nothing in this app dunns on it.`)
-  .option(`--total-amount <total-amount>`, `Filter to rows whose \`total_amount\` is exactly this value. The gross amount printed on the document, in \`currency\`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.`, parseInteger)
+  .option(`--total-amount <total-amount>`, `Filter to rows whose \`total_amount\` is exactly this value. The gross amount printed on the document, in \`currency\`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.`, parseNumber)
   .option(`--currency <currency>`, `Filter to rows whose \`currency\` is exactly this value. The ISO 4217 code the amount is in. Nullable exactly where the amount is, and carried per document rather than per tenant because a merchant selling across markets issues in more than one.`)
   .option(`--visibility <visibility>`, `Filter by who may read the document. A storefront caller is confined to 'customer' whatever it sends here, so this selector narrows an operator's list and can never widen a buyer's.`)
   .option(`--external-id <external-id>`, `Look a document up by the key the system that issued it knows it by — what a feed does before deciding between a create and an update. Unique per tenant, so this answers at most one document.`)
@@ -113,119 +118,122 @@ documentsRegister
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/documents\/documents";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (entityType !== undefined) {
-          _payload[`entity_type`] = entityType;
+          appendQuery(_query, "entity_type", entityType, "form", true, false);
         }
         if (entityId !== undefined) {
-          _payload[`entity_id`] = entityId;
+          appendQuery(_query, "entity_id", entityId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          appendQuery(_query, "number", number, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (storageAssetId !== undefined) {
-          _payload[`storage_asset_id`] = storageAssetId;
+          appendQuery(_query, "storage_asset_id", storageAssetId, "form", true, false);
         }
         if (deliveryPath !== undefined) {
-          _payload[`delivery_path`] = deliveryPath;
+          appendQuery(_query, "delivery_path", deliveryPath, "form", true, false);
         }
         if (externalUrl !== undefined) {
-          _payload[`external_url`] = externalUrl;
+          appendQuery(_query, "external_url", externalUrl, "form", true, false);
         }
         if (filename !== undefined) {
-          _payload[`filename`] = filename;
+          appendQuery(_query, "filename", filename, "form", true, false);
         }
         if (contentType !== undefined) {
-          _payload[`content_type`] = contentType;
+          appendQuery(_query, "content_type", contentType, "form", true, false);
         }
         if (byteSize !== undefined) {
-          _payload[`byte_size`] = byteSize;
+          appendQuery(_query, "byte_size", byteSize, "form", true, false);
         }
         if (issuedAt !== undefined) {
-          _payload[`issued_at`] = issuedAt;
+          appendQuery(_query, "issued_at", issuedAt, "form", true, false);
         }
         if (dueDate !== undefined) {
-          _payload[`due_date`] = dueDate;
+          appendQuery(_query, "due_date", dueDate, "form", true, false);
         }
         if (totalAmount !== undefined) {
-          _payload[`total_amount`] = totalAmount;
+          appendQuery(_query, "total_amount", totalAmount, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          appendQuery(_query, "visibility", visibility, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          appendQuery(_query, "deleted_at", deletedAt, "form", true, false);
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          appendQuery(_query, "deleted_by", deletedBy, "form", true, false);
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          appendQuery(_query, "deleted_by_id", deletedById, "form", true, false);
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          appendQuery(_query, "trash_batch", trashBatch, "form", true, false);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          appendQuery(_query, "purge_at", purgeAt, "form", true, false);
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -255,6 +263,7 @@ const documentsCreateSpecs: PromptSpec[] = [
   { key: "storageAssetId", option: "--storage-asset-id <storage-asset-id>", name: "storage_asset_id", description: "The stable identity of the stored file, as the platform's storage service issued it. Required while `source` is 'storage' and null otherwise. It is the IDENTITY, not an address: it survives a move or a rename, which `delivery_path` does not, and it is what POST /documents/documents/{id}/link signs. The file is uploaded by whoever ISSUES the document — this app stores no bytes and has no upload route.", type: "string", required: false },
   { key: "totalAmount", option: "--total-amount <total-amount>", name: "total_amount", description: "The gross amount printed on the document, in `currency`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.", type: "number", required: false },
   { key: "visibility", option: "--visibility <visibility>", name: "visibility", description: "Who may read this document. 'customer' — the buyer may, which is what an account area shows and the column's default, because a document a finance system issues to a customer is the normal case. 'internal' — the merchant's side only: a margin sheet, a supplier confirmation, a credit note still being argued about. A storefront caller is confined to 'customer' IN THE QUERY, so an internal document is absent from its list, absent from its page total and answered 404 at its own address. This is the one value in this app that, set wrongly, shows a buyer another buyer's invoice. Defaults to 'customer'.", type: "string", required: false, enum: ["internal","customer"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsRegister
   .command(`documents-create`)
@@ -280,18 +289,24 @@ documentsRegister
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it. Carries the ETag a write-back has to return in \`If-Match\`, and the source fields this app does not model — without it those are lost on the first edit here. Answered and NOT filterable — see the note on \`metadata\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.`)
   .option(`--storage-asset-id <storage-asset-id>`, `The stable identity of the stored file, as the platform's storage service issued it. Required while \`source\` is 'storage' and null otherwise. It is the IDENTITY, not an address: it survives a move or a rename, which \`delivery_path\` does not, and it is what POST /documents/documents/{id}/link signs. The file is uploaded by whoever ISSUES the document — this app stores no bytes and has no upload route.`)
-  .option(`--total-amount <total-amount>`, `The gross amount printed on the document, in \`currency\`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.`, parseInteger)
+  .option(`--total-amount <total-amount>`, `The gross amount printed on the document, in \`currency\`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.`, parseNumber)
   .option(`--visibility <visibility>`, `Who may read this document. 'customer' — the buyer may, which is what an account area shows and the column's default, because a document a finance system issues to a customer is the normal case. 'internal' — the merchant's side only: a margin sheet, a supplier confirmation, a credit note still being argued about. A storefront caller is confined to 'customer' IN THE QUERY, so an internal document is absent from its list, absent from its page total and answered 404 at its own address. This is the one value in this app that, set wrongly, shows a buyer another buyer's invoice. Defaults to 'customer'.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { entityId, entityType, filename, kind, byteSize, contentType, currency, deliveryPath, dueDate, externalId, externalRefs, externalUrl, issuedAt, metadata, number, organizationId, source, sourceData, sourceSyncedAt, storageAssetId, totalAmount, visibility } = await promptForMissing(
+        const { entityId, entityType, filename, kind, byteSize, contentType, currency, deliveryPath, dueDate, externalId, externalRefs, externalUrl, issuedAt, metadata, number, organizationId, source, sourceData, sourceSyncedAt, storageAssetId, totalAmount, visibility, idempotencyKey } = await promptForMissing(
           _options,
           documentsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents`;
+        const _apiPath = "\/documents\/documents";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -301,79 +316,85 @@ documentsRegister
           Object.assign(_payload, body as RequestParams);
         }
         if (byteSize !== undefined) {
-          _payload[`byte_size`] = byteSize;
+          _payload["byte_size"] = byteSize;
         }
         if (contentType !== undefined) {
-          _payload[`content_type`] = contentType;
+          _payload["content_type"] = contentType;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (deliveryPath !== undefined) {
-          _payload[`delivery_path`] = deliveryPath;
+          _payload["delivery_path"] = deliveryPath;
         }
         if (dueDate !== undefined) {
-          _payload[`due_date`] = dueDate;
+          _payload["due_date"] = dueDate;
         }
         if (entityId !== undefined) {
-          _payload[`entity_id`] = entityId;
+          _payload["entity_id"] = entityId;
         }
         if (entityType !== undefined) {
-          _payload[`entity_type`] = entityType;
+          _payload["entity_type"] = entityType;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (externalUrl !== undefined) {
-          _payload[`external_url`] = externalUrl;
+          _payload["external_url"] = externalUrl;
         }
         if (filename !== undefined) {
-          _payload[`filename`] = filename;
+          _payload["filename"] = filename;
         }
         if (issuedAt !== undefined) {
-          _payload[`issued_at`] = issuedAt;
+          _payload["issued_at"] = issuedAt;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          _payload["number"] = number;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (storageAssetId !== undefined) {
-          _payload[`storage_asset_id`] = storageAssetId;
+          _payload["storage_asset_id"] = storageAssetId;
         }
         if (totalAmount !== undefined) {
-          _payload[`total_amount`] = totalAmount;
+          _payload["total_amount"] = totalAmount;
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          _payload["visibility"] = visibility;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -382,39 +403,52 @@ documentsRegister
 registerPromptSpecs(documentsRegister.commands.at(-1)!, documentsCreateSpecs, { method: "post" });
 const documentsEmptyTrashSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsRegister
   .command(`documents-empty-trash`)
   .description(`A document is one record a merchant issued and filed against a transaction — an invoice, a delivery note, a credit note, a return receipt. The row is the REGISTER entry: it says which transaction the document belongs to, what kind of record it is, the number a customer quotes, who may read it and where its bytes live. It never holds the bytes, and this app never produces a document. Removes every register entry in the trash for good, oldest first, up to 1000 per call — the Cockpit's "empty the trash". What could not be deleted stays in the trash and is listed under \`blocked\` with the reason. The files are not touched.`)
   .alias("documents-documents-empty-trash")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           documentsEmptyTrashSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents/trash/empty`;
+        const _apiPath = "\/documents\/documents\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -423,39 +457,52 @@ documentsRegister
 registerPromptSpecs(documentsRegister.commands.at(-1)!, documentsEmptyTrashSpecs, { method: "post" });
 const documentsPurgeSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsRegister
   .command(`documents-purge`)
   .description(`A document is one record a merchant issued and filed against a transaction — an invoice, a delivery note, a credit note, a return receipt. The row is the REGISTER entry: it says which transaction the document belongs to, what kind of record it is, the number a customer quotes, who may read it and where its bytes live. It never holds the bytes, and this app never produces a document. The purge the nightly schedule runs, callable by hand: every document that went into the trash longer ago than the tenant's trash retention is deleted for good, and \`purge_at\` of the rest is brought in line with that retention. When the retention cannot be read the run does nothing and says so (\`skipped: true\`) — guessing would be the dangerous direction.`)
   .alias("documents-documents-purge")
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           documentsPurgeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents/trash/purge`;
+        const _apiPath = "\/documents\/documents\/trash\/purge";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -464,32 +511,44 @@ documentsRegister
 registerPromptSpecs(documentsRegister.commands.at(-1)!, documentsPurgeSpecs, { method: "post" });
 const documentsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The document to move to the trash, or — when it is already there — to delete for good.", type: "string", required: true, resource: { listPath: "/documents/documents", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsRegister
   .command(`documents-delete`)
   .description(`A document is one record a merchant issued and filed against a transaction — an invoice, a delivery note, a credit note, a return receipt. The row is the REGISTER entry: it says which transaction the document belongs to, what kind of record it is, the number a customer quotes, who may read it and where its bytes live. It never holds the bytes, and this app never produces a document. Deleting is two steps. A live document goes into the TRASH: it stays where it is with \`deleted_at\` set, is left out of every list and every storefront answer, hands out no link and refuses edits — and POST /documents/documents/{id}/restore brings it back exactly as it was. A DELETE on a document that is already in the trash removes the register entry for good, and so do emptying the trash and the nightly purge once the tenant's trash retention (90 days unless the tenant set another) has passed. Neither step deletes the file: the bytes live in the platform's asset storage or on the tenant's own host, and this app has never held them. A feed re-sending a trashed document by its \`external_id\` is refused with 409 \`in_trash\` rather than reviving it.`)
   .alias("documents-documents-delete")
   .option(`--id <id>`, `The document to move to the trash, or — when it is already there — to delete for good.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           documentsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`documents-register documents-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/documents\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -513,16 +572,19 @@ documentsRegister
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/documents\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -553,6 +615,7 @@ const documentsUpdateSpecs: PromptSpec[] = [
   { key: "storageAssetId", option: "--storage-asset-id <storage-asset-id>", name: "storage_asset_id", description: "The stable identity of the stored file, as the platform's storage service issued it. Required while `source` is 'storage' and null otherwise. It is the IDENTITY, not an address: it survives a move or a rename, which `delivery_path` does not, and it is what POST /documents/documents/{id}/link signs. The file is uploaded by whoever ISSUES the document — this app stores no bytes and has no upload route.", type: "string", required: false },
   { key: "totalAmount", option: "--total-amount <total-amount>", name: "total_amount", description: "The gross amount printed on the document, in `currency`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.", type: "number", required: false },
   { key: "visibility", option: "--visibility <visibility>", name: "visibility", description: "Who may read this document. 'customer' — the buyer may, which is what an account area shows and the column's default, because a document a finance system issues to a customer is the normal case. 'internal' — the merchant's side only: a margin sheet, a supplier confirmation, a credit note still being argued about. A storefront caller is confined to 'customer' IN THE QUERY, so an internal document is absent from its list, absent from its page total and answered 404 at its own address. This is the one value in this app that, set wrongly, shows a buyer another buyer's invoice. Defaults to 'customer'.", type: "string", required: false, enum: ["internal","customer"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsRegister
   .command(`documents-update`)
@@ -579,18 +642,24 @@ documentsRegister
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it. Carries the ETag a write-back has to return in \`If-Match\`, and the source fields this app does not model — without it those are lost on the first edit here. Answered and NOT filterable — see the note on \`metadata\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks for changes since it, and an operator reads it to see that a feed has gone quiet. An edit made here does not touch it: it records when the SOURCE was last seen, not when the row changed.`)
   .option(`--storage-asset-id <storage-asset-id>`, `The stable identity of the stored file, as the platform's storage service issued it. Required while \`source\` is 'storage' and null otherwise. It is the IDENTITY, not an address: it survives a move or a rename, which \`delivery_path\` does not, and it is what POST /documents/documents/{id}/link signs. The file is uploaded by whoever ISSUES the document — this app stores no bytes and has no upload route.`)
-  .option(`--total-amount <total-amount>`, `The gross amount printed on the document, in \`currency\`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.`, parseInteger)
+  .option(`--total-amount <total-amount>`, `The gross amount printed on the document, in \`currency\`. A COPY of what the document says, kept so a list can show it without fetching the file — it is not recomputed here and never corrects the document. Nullable: a delivery note carries no amount.`, parseNumber)
   .option(`--visibility <visibility>`, `Who may read this document. 'customer' — the buyer may, which is what an account area shows and the column's default, because a document a finance system issues to a customer is the normal case. 'internal' — the merchant's side only: a margin sheet, a supplier confirmation, a credit note still being argued about. A storefront caller is confined to 'customer' IN THE QUERY, so an internal document is absent from its list, absent from its page total and answered 404 at its own address. This is the one value in this app that, set wrongly, shows a buyer another buyer's invoice. Defaults to 'customer'.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, byteSize, contentType, currency, deliveryPath, dueDate, entityId, entityType, externalId, externalRefs, externalUrl, filename, issuedAt, kind, metadata, number, organizationId, source, sourceData, sourceSyncedAt, storageAssetId, totalAmount, visibility } = await promptForMissing(
+        const { id, byteSize, contentType, currency, deliveryPath, dueDate, entityId, entityType, externalId, externalRefs, externalUrl, filename, issuedAt, kind, metadata, number, organizationId, source, sourceData, sourceSyncedAt, storageAssetId, totalAmount, visibility, idempotencyKey } = await promptForMissing(
           _options,
           documentsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/documents\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -600,79 +669,85 @@ documentsRegister
           Object.assign(_payload, body as RequestParams);
         }
         if (byteSize !== undefined) {
-          _payload[`byte_size`] = byteSize;
+          _payload["byte_size"] = byteSize;
         }
         if (contentType !== undefined) {
-          _payload[`content_type`] = contentType;
+          _payload["content_type"] = contentType;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (deliveryPath !== undefined) {
-          _payload[`delivery_path`] = deliveryPath;
+          _payload["delivery_path"] = deliveryPath;
         }
         if (dueDate !== undefined) {
-          _payload[`due_date`] = dueDate;
+          _payload["due_date"] = dueDate;
         }
         if (entityId !== undefined) {
-          _payload[`entity_id`] = entityId;
+          _payload["entity_id"] = entityId;
         }
         if (entityType !== undefined) {
-          _payload[`entity_type`] = entityType;
+          _payload["entity_type"] = entityType;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (externalUrl !== undefined) {
-          _payload[`external_url`] = externalUrl;
+          _payload["external_url"] = externalUrl;
         }
         if (filename !== undefined) {
-          _payload[`filename`] = filename;
+          _payload["filename"] = filename;
         }
         if (issuedAt !== undefined) {
-          _payload[`issued_at`] = issuedAt;
+          _payload["issued_at"] = issuedAt;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (number !== undefined) {
-          _payload[`number`] = number;
+          _payload["number"] = number;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          _payload["source"] = source;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (storageAssetId !== undefined) {
-          _payload[`storage_asset_id`] = storageAssetId;
+          _payload["storage_asset_id"] = storageAssetId;
         }
         if (totalAmount !== undefined) {
-          _payload[`total_amount`] = totalAmount;
+          _payload["total_amount"] = totalAmount;
         }
         if (visibility !== undefined) {
-          _payload[`visibility`] = visibility;
+          _payload["visibility"] = visibility;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -681,31 +756,43 @@ documentsRegister
 registerPromptSpecs(documentsRegister.commands.at(-1)!, documentsUpdateSpecs, { method: "put" });
 const documentsLinkSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The document to mint a link for.", type: "string", required: true, resource: { listPath: "/documents/documents", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsRegister
   .command(`documents-link`)
   .description(`A document is one record a merchant issued and filed against a transaction — an invoice, a delivery note, a credit note, a return receipt. The row is the REGISTER entry: it says which transaction the document belongs to, what kind of record it is, the number a customer quotes, who may read it and where its bytes live. It never holds the bytes, and this app never produces a document. This is how the bytes are handed over, and the ONLY way: the storage bucket is private, so the answer is a signed URL valid for minutes, which the caller then fetches directly. Nothing streams through this app — a 40 MB invoice through a function with a 15-second timeout is a bad trade, and the signature is the authorisation, so proxying it would add a second copy of a check that is already in the URL. There is no upload route for the same reason in reverse: whoever ISSUES the document uploads it to POST /v1/storage/assets itself, takes the \`ast_…\` id back and records it here. It is a POST because each call mints a new signature with a new expiry, so the answer must not be cached. ⚠ The AUDIENCE RULE applies here exactly as it does at the document's own address: a storefront caller asking for a link to an \`internal\` document is answered 404 — not 403 — because a link is the one thing that would turn a guessed id into another buyer's invoice. An \`external\` document has no asset of ours to sign and is refused with its \`external_url\` instead. A SALES USER (a caller the rep portal or the Sales Companion asserts) needs revenexx.documents.read, and is answered like a storefront caller — customer documents only, every kind — and on top of that only the documents of the organizations in that permission's data scope, as the gateway states it: their own customers, their team's or all. A document outside the scope is absent from a list and a 404 at its address.`)
   .alias("documents-documents-link")
   .option(`--id <id>`, `The document to mint a link for.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           documentsLinkSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents/{id}/link`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/documents\/{id}\/link".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -714,31 +801,43 @@ documentsRegister
 registerPromptSpecs(documentsRegister.commands.at(-1)!, documentsLinkSpecs, { method: "post" });
 const documentsRestoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The trashed document to restore.", type: "string", required: true, resource: { listPath: "/documents/documents", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 documentsRegister
   .command(`documents-restore`)
   .description(`A document is one record a merchant issued and filed against a transaction — an invoice, a delivery note, a credit note, a return receipt. The row is the REGISTER entry: it says which transaction the document belongs to, what kind of record it is, the number a customer quotes, who may read it and where its bytes live. It never holds the bytes, and this app never produces a document. Restoring clears the trash columns and nothing else: the document is back in the lists, in the storefront's answers and at its link exactly as it was before it was deleted.`)
   .alias("documents-documents-restore")
   .option(`--id <id>`, `The trashed document to restore.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           documentsRestoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/documents/documents/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/documents\/documents\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

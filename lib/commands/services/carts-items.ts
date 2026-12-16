@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const cartsItems = new Command("carts-items")
+export const cartsItems = commandGroup("carts-items")
   .description(
     commandDescriptions["cartsItems"] ??
       `The lines inside one cart, always addressed through the cart that owns them (\`/carts/{cart_id}/items\`) — a line is never reachable on its own, and an id from another cart answers 404 rather than the row. A line is a catalogue product, a configured product or a free position, and it carries its price twice: the working \`unit_price\` and the \`snapshot\` the buyer was shown. Adding the same article at the same price folds into the line that is already there instead of opening a second one; a configured line always stands alone. Every write here recomputes the owning cart's \`item_count\` and \`subtotal\`, so a cart can never disagree with its own lines.`,
@@ -57,11 +62,11 @@ cartsItems
   .option(`--product-id <product-id>`, `Lines for one catalogue product.`)
   .option(`--sku <sku>`, `Exact article number — the join every ERP integration makes. Not a search: no prefix, no wildcard.`)
   .option(`--name <name>`, `Exact line name. Not a search.`)
-  .option(`--quantity <quantity>`, `Exact quantity — equality, so it matches a line of exactly this many, never 'at least'.`, parseInteger)
+  .option(`--quantity <quantity>`, `Exact quantity — equality, so it matches a line of exactly this many, never 'at least'.`, parseNumber)
   .option(`--unit <unit>`, `Lines counted in one unit ('pcs', 'm').`)
-  .option(`--unit-price <unit-price>`, `Exact unit price — the lines still sitting at one particular number after a repricing run.`, parseInteger)
-  .option(`--tax-rate <tax-rate>`, `Lines at one VAT rate.`, parseInteger)
-  .option(`--line-total <line-total>`, `Exact line total. Equality only — there is no range form, so this finds \`0\` and little else.`, parseInteger)
+  .option(`--unit-price <unit-price>`, `Exact unit price — the lines still sitting at one particular number after a repricing run.`, parseNumber)
+  .option(`--tax-rate <tax-rate>`, `Lines at one VAT rate.`, parseNumber)
+  .option(`--line-total <line-total>`, `Exact line total. Equality only — there is no range form, so this finds \`0\` and little else.`, parseNumber)
   .option(`--position <position>`, `The line at one position.`, parseInteger)
   .option(`--created-at <created-at>`, `Exact instant, not a range.`)
   .option(`--updated-at <updated-at>`, `Exact instant, not a range.`)
@@ -84,74 +89,77 @@ cartsItems
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{cart_id}/items`.replace(`{cart_id}`, cartId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/carts\/{cart_id}\/items".replace("{cart_id}", encodeURIComponent(simpleValue(cartId, false, false)));
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          appendQuery(_query, "sku", sku, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          appendQuery(_query, "quantity", quantity, "form", true, false);
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          appendQuery(_query, "unit", unit, "form", true, false);
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          appendQuery(_query, "unit_price", unitPrice, "form", true, false);
         }
         if (taxRate !== undefined) {
-          _payload[`tax_rate`] = taxRate;
+          appendQuery(_query, "tax_rate", taxRate, "form", true, false);
         }
         if (lineTotal !== undefined) {
-          _payload[`line_total`] = lineTotal;
+          appendQuery(_query, "line_total", lineTotal, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -174,6 +182,7 @@ const createSpecs: PromptSpec[] = [
   { key: "type", option: "--type <type>", name: "type", description: "Line type (default 'product'). Plain product lines merge by product+price; configurations always stand alone.", type: "string", required: false, enum: ["product","configuration","custom"] },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "The unit the quantity is counted in. Display and ERP hand-over only — this app converts nothing.", type: "string", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "Net price of one unit — line_total is always derived from it, never sent. Part of the merge identity: the same article at a different price opens a new line rather than averaging into the old one.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsItems
   .command(`create`)
@@ -186,23 +195,32 @@ cartsItems
   .option(`--name <name>`, `What the line reads as on the cart page. Falls back to 'sku' when omitted, so a line always has something to show.`)
   .option(`--position <position>`, `Sort order within the cart, ascending. Default 0 when adding a line; in a bulk replace the payload order fills it in.`, parseInteger)
   .option(`--product-id <product-id>`, `The catalogue product, when the line comes from one. Part of the merge identity: same product, same price, one line.`)
-  .option(`--quantity <quantity>`, `How much of it — default 1. Fractional is legal (2.5 m of cable); zero and negative are not. On a plain product line that merges into an existing one, this is ADDED to what is already there, and max_quantity_per_line is checked on the result.`, parseInteger)
+  .option(`--quantity <quantity>`, `How much of it — default 1. Fractional is legal (2.5 m of cable); zero and negative are not. On a plain product line that merges into an existing one, this is ADDED to what is already there, and max_quantity_per_line is checked on the result.`, parseNumber)
   .option(`--sku <sku>`, `The article number, exactly as the merchant knows it. Free text — this app does not resolve it against the catalogue — and part of the merge identity together with product_id and unit_price. The example only shows the shape of a real article number; nothing here enforces one.`)
   .option(`--snapshot <snapshot>`, `The product as the buyer was shown it when this line was added — the cart's own copy, so it stays honest when the catalogue moves underneath it. Free-form apart from the price: conversion reads \`unit_price\` (or \`price\` as a fallback) and nothing else. A snapshot without a readable price leaves the line alone in both price modes, which is deliberate — a missing snapshot must never be read as "free".`)
-  .option(`--tax-rate <tax-rate>`, `VAT percent for this line, as a number (19 means 19 %). Stored for the order to use — no total in this app includes tax.`, parseInteger)
+  .option(`--tax-rate <tax-rate>`, `VAT percent for this line, as a number (19 means 19 %). Stored for the order to use — no total in this app includes tax.`, parseNumber)
   .option(`--type <type>`, `Line type (default 'product'). Plain product lines merge by product+price; configurations always stand alone.`)
   .option(`--unit <unit>`, `The unit the quantity is counted in. Display and ERP hand-over only — this app converts nothing.`)
-  .option(`--unit-price <unit-price>`, `Net price of one unit — line_total is always derived from it, never sent. Part of the merge identity: the same article at a different price opens a new line rather than averaging into the old one.`, parseInteger)
+  .option(`--unit-price <unit-price>`, `Net price of one unit — line_total is always derived from it, never sent. Part of the merge identity: the same article at a different price opens a new line rather than averaging into the old one.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, sessionKey, configuration, currency, metadata, name, position, productId, quantity, sku, snapshot, taxRate, type, unit, unitPrice } = await promptForMissing(
+        const { cartId, sessionKey, configuration, currency, metadata, name, position, productId, quantity, sku, snapshot, taxRate, type, unit, unitPrice, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{cart_id}/items`.replace(`{cart_id}`, cartId);
+        const _apiPath = "\/carts\/{cart_id}\/items".replace("{cart_id}", encodeURIComponent(simpleValue(cartId, false, false)));
+        const _query: QueryPair[] = [];
+        if (sessionKey !== undefined) {
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -211,56 +229,59 @@ cartsItems
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
-        }
         if (configuration !== undefined) {
-          _payload[`configuration`] = resolveBodyParam(configuration);
+          _payload["configuration"] = resolveBodyParam(configuration);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (snapshot !== undefined) {
-          _payload[`snapshot`] = resolveBodyParam(snapshot);
+          _payload["snapshot"] = resolveBodyParam(snapshot);
         }
         if (taxRate !== undefined) {
-          _payload[`tax_rate`] = taxRate;
+          _payload["tax_rate"] = taxRate;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -269,25 +290,35 @@ cartsItems
 registerPromptSpecs(cartsItems.commands.at(-1)!, createSpecs, { method: "post" });
 const replaceSpecs: PromptSpec[] = [
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", description: "The cart the line belongs to, by its id. An id no cart in this tenant has answers 404 rather than an empty list, so a wrong cart is never mistaken for an empty one.", type: "string", required: true },
-  { key: "items", option: "--items [items...]", name: "items", description: "The complete new item set (set semantics).", type: "array", required: true },
+  { key: "items", option: "--items <items>", name: "items", description: "The complete new item set (set semantics).", type: "object", required: true },
   { key: "sessionKey", option: "--session-key <session-key>", name: "session_key", description: "For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsItems
   .command(`replace`)
   .description(`Set semantics: the payload IS the cart. Every existing line is dropped and the payload is written in its place, so a line left out of the array is a line removed — this is the storefront sync, not a bulk add, and carts.items.create is what adds. Lines are numbered by their place in the array unless they carry their own \`position\`, and nothing merges: two identical lines in one payload stay two rows. The limits are checked against the payload BEFORE a single existing line is destroyed, so a sync refused with 422 leaves the cart exactly as it was. The cart must be active, and its totals are recomputed before the answer.`)
   .option(`--cart-id <cart-id>`, `The cart the line belongs to, by its id. An id no cart in this tenant has answers 404 rather than an empty list, so a wrong cart is never mistaken for an empty one.`)
-  .option(`--items [items...]`, `The complete new item set (set semantics).`)
+  .option(`--items <items>`, `The complete new item set (set semantics).`)
   .option(`--session-key <session-key>`, `For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, items, sessionKey } = await promptForMissing(
+        const { cartId, items, sessionKey, idempotencyKey } = await promptForMissing(
           _options,
           replaceSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{cart_id}/items`.replace(`{cart_id}`, cartId);
+        const _apiPath = "\/carts\/{cart_id}\/items".replace("{cart_id}", encodeURIComponent(simpleValue(cartId, false, false)));
+        const _query: QueryPair[] = [];
+        if (sessionKey !== undefined) {
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -296,20 +327,23 @@ cartsItems
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
-        }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -324,6 +358,7 @@ const pricedSpecs: PromptSpec[] = [
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number, when no product id is at hand. Resolved against the products catalogue.", type: "string", required: false },
   { key: "taxRate", option: "--tax-rate <tax-rate>", name: "tax_rate", description: "VAT percent, read only for an article the prices app has no price for, together with `unit_price`. A rate prices answers always wins.", type: "number", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "An agreed net unit price that overrides the resolved one. Omit it and the line carries the price the customer would see in the shop. The snapshot keeps both.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsItems
   .command(`priced`)
@@ -331,20 +366,29 @@ cartsItems
   .option(`--cart-id <cart-id>`, `The cart the line belongs to, by its id. An id no cart in this tenant has answers 404 rather than an empty list, so a wrong cart is never mistaken for an empty one.`)
   .option(`--session-key <session-key>`, `For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.`)
   .option(`--product-id <product-id>`, `The catalogue product. Send this or \`sku\`.`)
-  .option(`--quantity <quantity>`, `How much of it — default 1. It is also the quantity the price is resolved for, so a tier price applies.`, parseInteger)
+  .option(`--quantity <quantity>`, `How much of it — default 1. It is also the quantity the price is resolved for, so a tier price applies.`, parseNumber)
   .option(`--sku <sku>`, `The article number, when no product id is at hand. Resolved against the products catalogue.`)
-  .option(`--tax-rate <tax-rate>`, `VAT percent, read only for an article the prices app has no price for, together with \`unit_price\`. A rate prices answers always wins.`, parseInteger)
-  .option(`--unit-price <unit-price>`, `An agreed net unit price that overrides the resolved one. Omit it and the line carries the price the customer would see in the shop. The snapshot keeps both.`, parseInteger)
+  .option(`--tax-rate <tax-rate>`, `VAT percent, read only for an article the prices app has no price for, together with \`unit_price\`. A rate prices answers always wins.`, parseNumber)
+  .option(`--unit-price <unit-price>`, `An agreed net unit price that overrides the resolved one. Omit it and the line carries the price the customer would see in the shop. The snapshot keeps both.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, sessionKey, productId, quantity, sku, taxRate, unitPrice } = await promptForMissing(
+        const { cartId, sessionKey, productId, quantity, sku, taxRate, unitPrice, idempotencyKey } = await promptForMissing(
           _options,
           pricedSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{cart_id}/items/priced`.replace(`{cart_id}`, cartId);
+        const _apiPath = "\/carts\/{cart_id}\/items\/priced".replace("{cart_id}", encodeURIComponent(simpleValue(cartId, false, false)));
+        const _query: QueryPair[] = [];
+        if (sessionKey !== undefined) {
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -353,32 +397,35 @@ cartsItems
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
-        }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (taxRate !== undefined) {
-          _payload[`tax_rate`] = taxRate;
+          _payload["tax_rate"] = taxRate;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -389,6 +436,7 @@ const deleteSpecs: PromptSpec[] = [
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", description: "The cart the line belongs to, by its id. An id no cart in this tenant has answers 404 rather than an empty list, so a wrong cart is never mistaken for an empty one.", type: "string", required: true },
   { key: "id", option: "--id <id>", name: "id", description: "The line, by its id. The cart in the path is checked too: a line that belongs to a different cart answers 404, so an id guessed from another cart never resolves here.", type: "string", required: true, resource: { listPath: "/carts/{cart_id}/items", hasLimit: true } },
   { key: "sessionKey", option: "--session-key <session-key>", name: "session_key", description: "For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsItems
   .command(`delete`)
@@ -396,29 +444,40 @@ cartsItems
   .option(`--cart-id <cart-id>`, `The cart the line belongs to, by its id. An id no cart in this tenant has answers 404 rather than an empty list, so a wrong cart is never mistaken for an empty one.`)
   .option(`--id <id>`, `The line, by its id. The cart in the path is checked too: a line that belongs to a different cart answers 404, so an id guessed from another cart never resolves here.`)
   .option(`--session-key <session-key>`, `For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, id, sessionKey } = await promptForMissing(
+        const { cartId, id, sessionKey, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`carts-items delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{cart_id}/items/{id}`.replace(`{cart_id}`, cartId).replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/carts\/{cart_id}\/items\/{id}".replace("{cart_id}", encodeURIComponent(simpleValue(cartId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -445,19 +504,22 @@ cartsItems
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{cart_id}/items/{id}`.replace(`{cart_id}`, cartId).replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/carts\/{cart_id}\/items\/{id}".replace("{cart_id}", encodeURIComponent(simpleValue(cartId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -481,6 +543,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "type", option: "--type <type>", name: "type", description: "Line type (default 'product'). Plain product lines merge by product+price; configurations always stand alone.", type: "string", required: false, enum: ["product","configuration","custom"] },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "The unit the quantity is counted in. Display and ERP hand-over only — this app converts nothing.", type: "string", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "Net price of one unit — line_total is always derived from it, never sent. Part of the merge identity: the same article at a different price opens a new line rather than averaging into the old one.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 cartsItems
   .command(`update`)
@@ -494,23 +557,32 @@ cartsItems
   .option(`--name <name>`, `What the line reads as on the cart page. Falls back to 'sku' when omitted, so a line always has something to show.`)
   .option(`--position <position>`, `Sort order within the cart, ascending. Default 0 when adding a line; in a bulk replace the payload order fills it in.`, parseInteger)
   .option(`--product-id <product-id>`, `The catalogue product, when the line comes from one. Part of the merge identity: same product, same price, one line.`)
-  .option(`--quantity <quantity>`, `How much of it — default 1. Fractional is legal (2.5 m of cable); zero and negative are not. On a plain product line that merges into an existing one, this is ADDED to what is already there, and max_quantity_per_line is checked on the result.`, parseInteger)
+  .option(`--quantity <quantity>`, `How much of it — default 1. Fractional is legal (2.5 m of cable); zero and negative are not. On a plain product line that merges into an existing one, this is ADDED to what is already there, and max_quantity_per_line is checked on the result.`, parseNumber)
   .option(`--sku <sku>`, `The article number, exactly as the merchant knows it. Free text — this app does not resolve it against the catalogue — and part of the merge identity together with product_id and unit_price. The example only shows the shape of a real article number; nothing here enforces one.`)
   .option(`--snapshot <snapshot>`, `The product as the buyer was shown it when this line was added — the cart's own copy, so it stays honest when the catalogue moves underneath it. Free-form apart from the price: conversion reads \`unit_price\` (or \`price\` as a fallback) and nothing else. A snapshot without a readable price leaves the line alone in both price modes, which is deliberate — a missing snapshot must never be read as "free".`)
-  .option(`--tax-rate <tax-rate>`, `VAT percent for this line, as a number (19 means 19 %). Stored for the order to use — no total in this app includes tax.`, parseInteger)
+  .option(`--tax-rate <tax-rate>`, `VAT percent for this line, as a number (19 means 19 %). Stored for the order to use — no total in this app includes tax.`, parseNumber)
   .option(`--type <type>`, `Line type (default 'product'). Plain product lines merge by product+price; configurations always stand alone.`)
   .option(`--unit <unit>`, `The unit the quantity is counted in. Display and ERP hand-over only — this app converts nothing.`)
-  .option(`--unit-price <unit-price>`, `Net price of one unit — line_total is always derived from it, never sent. Part of the merge identity: the same article at a different price opens a new line rather than averaging into the old one.`, parseInteger)
+  .option(`--unit-price <unit-price>`, `Net price of one unit — line_total is always derived from it, never sent. Part of the merge identity: the same article at a different price opens a new line rather than averaging into the old one.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, id, sessionKey, configuration, currency, metadata, name, position, productId, quantity, sku, snapshot, taxRate, type, unit, unitPrice } = await promptForMissing(
+        const { cartId, id, sessionKey, configuration, currency, metadata, name, position, productId, quantity, sku, snapshot, taxRate, type, unit, unitPrice, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/carts/{cart_id}/items/{id}`.replace(`{cart_id}`, cartId).replace(`{id}`, id);
+        const _apiPath = "\/carts\/{cart_id}\/items\/{id}".replace("{cart_id}", encodeURIComponent(simpleValue(cartId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        if (sessionKey !== undefined) {
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -519,56 +591,59 @@ cartsItems
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (sessionKey !== undefined) {
-          _payload[`session_key`] = sessionKey;
-        }
         if (configuration !== undefined) {
-          _payload[`configuration`] = resolveBodyParam(configuration);
+          _payload["configuration"] = resolveBodyParam(configuration);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (snapshot !== undefined) {
-          _payload[`snapshot`] = resolveBodyParam(snapshot);
+          _payload["snapshot"] = resolveBodyParam(snapshot);
         }
         if (taxRate !== undefined) {
-          _payload[`tax_rate`] = taxRate;
+          _payload["tax_rate"] = taxRate;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

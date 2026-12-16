@@ -9,6 +9,14 @@ revenexx settings get-app-settings \
     --app ''
 ```
 
+## list-portals
+
+List the tenant's Sales Portal origins
+
+```bash
+revenexx settings list-portals
+```
+
 ## list-storefronts
 
 List the tenant's storefronts

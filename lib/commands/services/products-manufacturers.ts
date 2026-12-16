@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const productsManufacturers = new Command("products-manufacturers")
+export const productsManufacturers = commandGroup("products-manufacturers")
   .description(
     commandDescriptions["productsManufacturers"] ??
       `The companies that make what this catalog sells, as records of their own: a name and logo for a brand page, a description per language, and the data the EU General Product Safety Regulation requires an online offer to show — legal name, postal address, e-mail address, and the responsible person in the EEA for a manufacturer outside it. Manufacturers are global records that can be restricted to markets. A product points at one through \`manufacturer_id\`; the routes here also list a manufacturer's products, set its logo, check its GPSR data, and move a catalog off the free-text manufacturer value, which is deprecated: still accepted, refusing it is a 2.0 — write \`manufacturer_id\`.`,
@@ -145,143 +149,146 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/manufacturers";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (aliases !== undefined) {
-          _payload[`aliases`] = aliases;
+          appendQuery(_query, "aliases", aliases, "form", true, false);
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = descriptions;
+          appendQuery(_query, "descriptions", descriptions, "form", true, false);
         }
         if (logo !== undefined) {
-          _payload[`logo`] = logo;
+          appendQuery(_query, "logo", logo, "form", true, false);
         }
         if (website !== undefined) {
-          _payload[`website`] = website;
+          appendQuery(_query, "website", website, "form", true, false);
         }
         if (legalName !== undefined) {
-          _payload[`legal_name`] = legalName;
+          appendQuery(_query, "legal_name", legalName, "form", true, false);
         }
         if (street !== undefined) {
-          _payload[`street`] = street;
+          appendQuery(_query, "street", street, "form", true, false);
         }
         if (postalCode !== undefined) {
-          _payload[`postal_code`] = postalCode;
+          appendQuery(_query, "postal_code", postalCode, "form", true, false);
         }
         if (city !== undefined) {
-          _payload[`city`] = city;
+          appendQuery(_query, "city", city, "form", true, false);
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          appendQuery(_query, "country", country, "form", true, false);
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          appendQuery(_query, "email", email, "form", true, false);
         }
         if (eeaResponsibleName !== undefined) {
-          _payload[`eea_responsible_name`] = eeaResponsibleName;
+          appendQuery(_query, "eea_responsible_name", eeaResponsibleName, "form", true, false);
         }
         if (eeaResponsibleStreet !== undefined) {
-          _payload[`eea_responsible_street`] = eeaResponsibleStreet;
+          appendQuery(_query, "eea_responsible_street", eeaResponsibleStreet, "form", true, false);
         }
         if (eeaResponsiblePostalCode !== undefined) {
-          _payload[`eea_responsible_postal_code`] = eeaResponsiblePostalCode;
+          appendQuery(_query, "eea_responsible_postal_code", eeaResponsiblePostalCode, "form", true, false);
         }
         if (eeaResponsibleCity !== undefined) {
-          _payload[`eea_responsible_city`] = eeaResponsibleCity;
+          appendQuery(_query, "eea_responsible_city", eeaResponsibleCity, "form", true, false);
         }
         if (eeaResponsibleCountry !== undefined) {
-          _payload[`eea_responsible_country`] = eeaResponsibleCountry;
+          appendQuery(_query, "eea_responsible_country", eeaResponsibleCountry, "form", true, false);
         }
         if (eeaResponsibleEmail !== undefined) {
-          _payload[`eea_responsible_email`] = eeaResponsibleEmail;
+          appendQuery(_query, "eea_responsible_email", eeaResponsibleEmail, "form", true, false);
         }
         if (postalAddress !== undefined) {
-          _payload[`postal_address`] = postalAddress;
+          appendQuery(_query, "postal_address", postalAddress, "form", true, false);
         }
         if (eeaResponsibleAddress !== undefined) {
-          _payload[`eea_responsible_address`] = eeaResponsibleAddress;
+          appendQuery(_query, "eea_responsible_address", eeaResponsibleAddress, "form", true, false);
         }
         if (gpsrComplete !== undefined) {
-          _payload[`gpsr_complete`] = gpsrComplete;
+          appendQuery(_query, "gpsr_complete", gpsrComplete, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          appendQuery(_query, "external_refs", externalRefs, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = sourceData;
+          appendQuery(_query, "source_data", sourceData, "form", true, false);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          appendQuery(_query, "metadata", metadata, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          appendQuery(_query, "deleted_at", deletedAt, "form", true, false);
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          appendQuery(_query, "deleted_by", deletedBy, "form", true, false);
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          appendQuery(_query, "deleted_by_id", deletedById, "form", true, false);
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          appendQuery(_query, "trash_batch", trashBatch, "form", true, false);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          appendQuery(_query, "purge_at", purgeAt, "form", true, false);
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -321,6 +328,7 @@ const createSpecs: PromptSpec[] = [
   { key: "street", option: "--street <street>", name: "street", description: "GPSR: street and house number of the manufacturer's postal address.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.", type: "string", required: false },
   { key: "website", option: "--website <website>", name: "website", description: "The manufacturer's public website. An http(s) URL with no whitespace; the database refuses anything else.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`create`)
@@ -366,16 +374,22 @@ A manufacturer is the company a product is made by, kept once and pointed at by 
   .option(`--street <street>`, `GPSR: street and house number of the manufacturer's postal address.`)
   .option(`--trash-batch <trash-batch>`, `The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.`)
   .option(`--website <website>`, `The manufacturer's public website. An http(s) URL with no whitespace; the database refuses anything else.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, country, name, active, aliases, city, deletedAt, deletedBy, deletedById, descriptions, eeaResponsibleAddress, eeaResponsibleCity, eeaResponsibleCountry, eeaResponsibleEmail, eeaResponsibleName, eeaResponsiblePostalCode, eeaResponsibleStreet, email, externalId, externalRefs, legalName, logo, metadata, postalAddress, postalCode, purgeAt, purgeBlockedReason, sourceData, sourceSyncedAt, street, trashBatch, website } = await promptForMissing(
+        const { code, country, name, active, aliases, city, deletedAt, deletedBy, deletedById, descriptions, eeaResponsibleAddress, eeaResponsibleCity, eeaResponsibleCountry, eeaResponsibleEmail, eeaResponsibleName, eeaResponsiblePostalCode, eeaResponsibleStreet, email, externalId, externalRefs, legalName, logo, metadata, postalAddress, postalCode, purgeAt, purgeBlockedReason, sourceData, sourceSyncedAt, street, trashBatch, website, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers`;
+        const _apiPath = "\/products\/manufacturers";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -385,109 +399,115 @@ A manufacturer is the company a product is made by, kept once and pointed at by 
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (aliases !== undefined) {
-          _payload[`aliases`] = resolveBodyParam(aliases);
+          _payload["aliases"] = resolveLooseParam(aliases);
         }
         if (city !== undefined) {
-          _payload[`city`] = city;
+          _payload["city"] = city;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveLooseParam(descriptions);
         }
         if (eeaResponsibleAddress !== undefined) {
-          _payload[`eea_responsible_address`] = resolveBodyParam(eeaResponsibleAddress);
+          _payload["eea_responsible_address"] = resolveLooseParam(eeaResponsibleAddress);
         }
         if (eeaResponsibleCity !== undefined) {
-          _payload[`eea_responsible_city`] = eeaResponsibleCity;
+          _payload["eea_responsible_city"] = eeaResponsibleCity;
         }
         if (eeaResponsibleCountry !== undefined) {
-          _payload[`eea_responsible_country`] = eeaResponsibleCountry;
+          _payload["eea_responsible_country"] = eeaResponsibleCountry;
         }
         if (eeaResponsibleEmail !== undefined) {
-          _payload[`eea_responsible_email`] = eeaResponsibleEmail;
+          _payload["eea_responsible_email"] = eeaResponsibleEmail;
         }
         if (eeaResponsibleName !== undefined) {
-          _payload[`eea_responsible_name`] = eeaResponsibleName;
+          _payload["eea_responsible_name"] = eeaResponsibleName;
         }
         if (eeaResponsiblePostalCode !== undefined) {
-          _payload[`eea_responsible_postal_code`] = eeaResponsiblePostalCode;
+          _payload["eea_responsible_postal_code"] = eeaResponsiblePostalCode;
         }
         if (eeaResponsibleStreet !== undefined) {
-          _payload[`eea_responsible_street`] = eeaResponsibleStreet;
+          _payload["eea_responsible_street"] = eeaResponsibleStreet;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (legalName !== undefined) {
-          _payload[`legal_name`] = legalName;
+          _payload["legal_name"] = legalName;
         }
         if (logo !== undefined) {
-          _payload[`logo`] = logo;
+          _payload["logo"] = logo;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (postalAddress !== undefined) {
-          _payload[`postal_address`] = resolveBodyParam(postalAddress);
+          _payload["postal_address"] = resolveLooseParam(postalAddress);
         }
         if (postalCode !== undefined) {
-          _payload[`postal_code`] = postalCode;
+          _payload["postal_code"] = postalCode;
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (street !== undefined) {
-          _payload[`street`] = street;
+          _payload["street"] = street;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         if (website !== undefined) {
-          _payload[`website`] = website;
+          _payload["website"] = website;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -497,6 +517,7 @@ registerPromptSpecs(productsManufacturers.commands.at(-1)!, createSpecs, { metho
 const migrateSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "The `cursor` the previous call answered — a product id — to continue where it stopped. Omitted or null starts at the first product.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing. False creates the records and links the products.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`migrate`)
@@ -514,16 +535,22 @@ productsManufacturers
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, dryRun } = await promptForMissing(
+        const { cursor, dryRun, idempotencyKey } = await promptForMissing(
           _options,
           migrateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/migrate`;
+        const _apiPath = "\/products\/manufacturers\/migrate";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -533,19 +560,25 @@ productsManufacturers
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -555,6 +588,7 @@ registerPromptSpecs(productsManufacturers.commands.at(-1)!, migrateSpecs, { meth
 const resolveSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "The manufacturer's name as the source spells it.", type: "string", required: true },
   { key: "postalAddress", option: "--postal-address <postal-address>", name: "postal_address", description: "The manufacturer's postal address as the platform's address type (`country_code`, `organization_name`, `address_line1`, `postal_code`, `locality`, …). Optional; when sent it founds the record with it, or updates a matched record whose address differs.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`resolve`)
@@ -563,16 +597,22 @@ productsManufacturers
 A record founded without an address has no country, as one the migration founds, and stays incomplete for GPSR until somebody fills it in.`)
   .option(`--name <name>`, `The manufacturer's name as the source spells it.`)
   .option(`--postal-address <postal-address>`, `The manufacturer's postal address as the platform's address type (\`country_code\`, \`organization_name\`, \`address_line1\`, \`postal_code\`, \`locality\`, …). Optional; when sent it founds the record with it, or updates a matched record whose address differs.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, postalAddress } = await promptForMissing(
+        const { name, postalAddress, idempotencyKey } = await promptForMissing(
           _options,
           resolveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/resolve`;
+        const _apiPath = "\/products\/manufacturers\/resolve";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -582,49 +622,76 @@ A record founded without an address has no country, as one the migration founds,
           Object.assign(_payload, body as RequestParams);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (postalAddress !== undefined) {
-          _payload[`postal_address`] = resolveBodyParam(postalAddress);
+          _payload["postal_address"] = resolveBodyParam(postalAddress);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(productsManufacturers.commands.at(-1)!, resolveSpecs, { method: "post" });
+const emptyTrashSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 productsManufacturers
   .command(`empty-trash`)
   .description(`Deletes the manufacturers in the trash for good, oldest first, up to 200 per call, each through the same checks as a second \`DELETE\`. One that is held is reported with its reason and the rest go on; \`more\` says another call has work left. Refused with 403 for a storefront contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          emptyTrashSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/trash/empty`;
+        const _apiPath = "\/products\/manufacturers\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(productsManufacturers.commands.at(-1)!, emptyTrashSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `manufacturers` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/manufacturers`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/manufacturers", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`delete`)
@@ -636,26 +703,37 @@ The second call deletes it for good, with the rows of its group, and only then d
 
 An id no manufacturer of this tenant carries answers 404.`)
   .option(`--id <id>`, `The \`manufacturers\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/manufacturers\`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`products-manufacturers delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -684,16 +762,19 @@ Answered from the gateway's tenant cache for up to 30 minutes and dropped the mo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -734,6 +815,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "street", option: "--street <street>", name: "street", description: "GPSR: street and house number of the manufacturer's postal address.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.", type: "string", required: false },
   { key: "website", option: "--website <website>", name: "website", description: "The manufacturer's public website. An http(s) URL with no whitespace; the database refuses anything else.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`update`)
@@ -780,16 +862,22 @@ A body that names nothing writable is refused with 400 rather than answered as a
   .option(`--street <street>`, `GPSR: street and house number of the manufacturer's postal address.`)
   .option(`--trash-batch <trash-batch>`, `The group the record went to the trash with. One delete stamps the record and everything that goes with it — the variants of a model, the whole subtree of a category — with the same value, and a restore brings back exactly that group. A record trashed on its own earlier keeps its own.`)
   .option(`--website <website>`, `The manufacturer's public website. An http(s) URL with no whitespace; the database refuses anything else.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, aliases, city, code, country, deletedAt, deletedBy, deletedById, descriptions, eeaResponsibleAddress, eeaResponsibleCity, eeaResponsibleCountry, eeaResponsibleEmail, eeaResponsibleName, eeaResponsiblePostalCode, eeaResponsibleStreet, email, externalId, externalRefs, legalName, logo, metadata, name, postalAddress, postalCode, purgeAt, purgeBlockedReason, sourceData, sourceSyncedAt, street, trashBatch, website } = await promptForMissing(
+        const { id, active, aliases, city, code, country, deletedAt, deletedBy, deletedById, descriptions, eeaResponsibleAddress, eeaResponsibleCity, eeaResponsibleCountry, eeaResponsibleEmail, eeaResponsibleName, eeaResponsiblePostalCode, eeaResponsibleStreet, email, externalId, externalRefs, legalName, logo, metadata, name, postalAddress, postalCode, purgeAt, purgeBlockedReason, sourceData, sourceSyncedAt, street, trashBatch, website, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -799,109 +887,115 @@ A body that names nothing writable is refused with 400 rather than answered as a
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (aliases !== undefined) {
-          _payload[`aliases`] = resolveBodyParam(aliases);
+          _payload["aliases"] = resolveLooseParam(aliases);
         }
         if (city !== undefined) {
-          _payload[`city`] = city;
+          _payload["city"] = city;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveLooseParam(descriptions);
         }
         if (eeaResponsibleAddress !== undefined) {
-          _payload[`eea_responsible_address`] = resolveBodyParam(eeaResponsibleAddress);
+          _payload["eea_responsible_address"] = resolveLooseParam(eeaResponsibleAddress);
         }
         if (eeaResponsibleCity !== undefined) {
-          _payload[`eea_responsible_city`] = eeaResponsibleCity;
+          _payload["eea_responsible_city"] = eeaResponsibleCity;
         }
         if (eeaResponsibleCountry !== undefined) {
-          _payload[`eea_responsible_country`] = eeaResponsibleCountry;
+          _payload["eea_responsible_country"] = eeaResponsibleCountry;
         }
         if (eeaResponsibleEmail !== undefined) {
-          _payload[`eea_responsible_email`] = eeaResponsibleEmail;
+          _payload["eea_responsible_email"] = eeaResponsibleEmail;
         }
         if (eeaResponsibleName !== undefined) {
-          _payload[`eea_responsible_name`] = eeaResponsibleName;
+          _payload["eea_responsible_name"] = eeaResponsibleName;
         }
         if (eeaResponsiblePostalCode !== undefined) {
-          _payload[`eea_responsible_postal_code`] = eeaResponsiblePostalCode;
+          _payload["eea_responsible_postal_code"] = eeaResponsiblePostalCode;
         }
         if (eeaResponsibleStreet !== undefined) {
-          _payload[`eea_responsible_street`] = eeaResponsibleStreet;
+          _payload["eea_responsible_street"] = eeaResponsibleStreet;
         }
         if (email !== undefined) {
-          _payload[`email`] = email;
+          _payload["email"] = email;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveLooseParam(externalRefs);
         }
         if (legalName !== undefined) {
-          _payload[`legal_name`] = legalName;
+          _payload["legal_name"] = legalName;
         }
         if (logo !== undefined) {
-          _payload[`logo`] = logo;
+          _payload["logo"] = logo;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (postalAddress !== undefined) {
-          _payload[`postal_address`] = resolveBodyParam(postalAddress);
+          _payload["postal_address"] = resolveLooseParam(postalAddress);
         }
         if (postalCode !== undefined) {
-          _payload[`postal_code`] = postalCode;
+          _payload["postal_code"] = postalCode;
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveLooseParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (street !== undefined) {
-          _payload[`street`] = street;
+          _payload["street"] = street;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         if (website !== undefined) {
-          _payload[`website`] = website;
+          _payload["website"] = website;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -924,16 +1018,19 @@ productsManufacturers
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}/gpsr`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}\/gpsr".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -942,31 +1039,43 @@ productsManufacturers
 registerPromptSpecs(productsManufacturers.commands.at(-1)!, gpsrSpecs, { method: "get" });
 const logoRemoveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `manufacturers` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/manufacturers`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/manufacturers", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`logo-remove`)
   .description(`Clears the manufacturer's \`logo\`, so a brand page shows its name instead. Reach for it when a logo is wrong or outdated and there is no replacement yet; to swap one logo for another, set the new one directly. The asset or the stored file it pointed at is left alone — other records, or a product's media, may still show it.`)
   .option(`--id <id>`, `The \`manufacturers\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/manufacturers\`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           logoRemoveSpecs,
           _command,
         );
         await confirmDestructive(`products-manufacturers logo-remove`);
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}/logo`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}\/logo".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -977,6 +1086,7 @@ const logoSetSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `manufacturers` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/manufacturers`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/manufacturers", hasLimit: true } },
   { key: "assetId", option: "--asset-id <asset-id>", name: "asset_id", description: "An asset of this catalog; its code becomes the logo link. It needs a delivery path or an external URL already.", type: "string", required: false },
   { key: "path", option: "--path <path>", name: "path", description: "A delivery path in the platform storage, or an https URL.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`logo-set`)
@@ -984,16 +1094,22 @@ productsManufacturers
   .option(`--id <id>`, `The \`manufacturers\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/manufacturers\`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
   .option(`--asset-id <asset-id>`, `An asset of this catalog; its code becomes the logo link. It needs a delivery path or an external URL already.`)
   .option(`--path <path>`, `A delivery path in the platform storage, or an https URL.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, assetId, path } = await promptForMissing(
+        const { id, assetId, path, idempotencyKey } = await promptForMissing(
           _options,
           logoSetSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}/logo`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}\/logo".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1003,19 +1119,25 @@ productsManufacturers
           Object.assign(_payload, body as RequestParams);
         }
         if (assetId !== undefined) {
-          _payload[`asset_id`] = assetId;
+          _payload["asset_id"] = assetId;
         }
         if (path !== undefined) {
-          _payload[`path`] = path;
+          _payload["path"] = path;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1026,6 +1148,7 @@ const mergeSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `manufacturers` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/manufacturers`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/manufacturers", hasLimit: true } },
   { key: "from", option: "--from [from...]", name: "from", description: "The manufacturers to merge into the one in the path, in the order their data fills its gaps.", type: "array", required: true },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing. False merges.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`merge`)
@@ -1046,16 +1169,22 @@ productsManufacturers
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, from, dryRun } = await promptForMissing(
+        const { id, from, dryRun, idempotencyKey } = await promptForMissing(
           _options,
           mergeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}/merge`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}\/merge".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1065,19 +1194,25 @@ productsManufacturers
           Object.assign(_payload, body as RequestParams);
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          _payload["from"] = from;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1106,25 +1241,28 @@ productsManufacturers
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}/products`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/products\/manufacturers\/{id}\/products".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1133,6 +1271,7 @@ productsManufacturers
 registerPromptSpecs(productsManufacturers.commands.at(-1)!, productsSpecs, { method: "get" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `manufacturers` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products/manufacturers`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products/manufacturers", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 productsManufacturers
   .command(`restore`)
@@ -1140,25 +1279,36 @@ productsManufacturers
 
 Restoring needs the same right as deleting.`)
   .option(`--id <id>`, `The \`manufacturers\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products/manufacturers\`. An id no manufacturer of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/products/manufacturers/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/products\/manufacturers\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

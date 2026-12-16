@@ -171,6 +171,23 @@ revenexx customers-contacts restore \
     --id ''
 ```
 
+## my-preferences-get
+
+Read the signed-in buyer's order preferences
+
+```bash
+revenexx customers-contacts my-preferences-get
+```
+
+## my-preferences-replace
+
+Replace the signed-in buyer's order preferences
+
+```bash
+revenexx customers-contacts my-preferences-replace \
+    --preferences '{ "key": "value" }'
+```
+
 ## organizations-events-create
 
 Log an activity from the company page

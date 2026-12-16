@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const inventoriesLocations = new Command("inventories-locations")
+export const inventoriesLocations = commandGroup("inventories-locations")
   .description(
     commandDescriptions["inventoriesLocations"] ??
       `WHERE stock is kept — the list every other group points at. A location is a warehouse, a shop floor, a supplier that dropships or a virtual bucket for pre-orders and quarantine, and it holds no quantity itself: what is at it is a stock level, and the \`location_id\` on every stock row, every ledger booking and every reservation resolves here. Three columns carry the behaviour and only one of them is obvious: \`type\` is descriptive and nothing branches on it, \`priority\` is what the allocation strategy sorts by when it picks a location to reserve from, and \`enabled\` is the on/off switch — a disabled location keeps its stock and every row that points at it, and simply stops being offered by availability and reserve, which is the reversible thing to do instead of deleting one. Every tenant is seeded with \`main\` on install, because the stock calls fall back to a configured default location code and a tenant with none would answer 400 on its first receipt.`,
@@ -40,6 +44,10 @@ const listSpecs: PromptSpec[] = [
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Exact-match filter on `priority`. Sourcing order for POST /inventories/reserve while `allocation_strategy` is 'priority': the enabled locations are walked ASCENDING and the first that can cover the item wins, so a LOWER number is preferred.", type: "integer", required: false },
   { key: "enabled", option: "--enabled <enabled>", name: "enabled", description: "Exact-match filter on `enabled`. Only enabled locations are ever served by availability or reserve, so `true` is the operational subset.", type: "boolean", required: false },
   { key: "address", option: "--address <address>", name: "address", description: "Exact-match filter on `address`. Where the location physically is, as the platform's one address type — the schema the customers app publishes (GET /customers/address-format), vendored here at the version `contracts/address-type.lock.json` pins. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
+  { key: "public", option: "--public <public>", name: "public", description: "Exact-match filter on `public`. Only locations that may be shown to shoppers. A storefront reads them from GET /inventories/stores.", type: "boolean", required: false },
+  { key: "openingHours", option: "--opening-hours <opening-hours>", name: "opening_hours", description: "Exact-match filter on `opening_hours`. When the location is open, as two lists. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
+  { key: "phone", option: "--phone <phone>", name: "phone", description: "Exact-match filter on `phone`. The phone number shoppers call to reach this location, with its country code where known.", type: "string", required: false },
+  { key: "email", option: "--email <email>", name: "email", description: "Exact-match filter on `email`. The email address shoppers write to.", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Exact-match filter on `metadata`. Free-form data the tenant keeps on the location — an ERP site number, a contact, a cut-off time. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact-match filter on `external_id`. The key this row has in the system that OWNS it.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Exact-match filter on `external_refs`. Every OTHER system that knows this row, keyed by system name. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
@@ -68,6 +76,15 @@ inventoriesLocations
       value === undefined ? true : parseBool(value),
   )
   .option(`--address <address>`, `Exact-match filter on \`address\`. Where the location physically is, as the platform's one address type — the schema the customers app publishes (GET /customers/address-format), vendored here at the version \`contracts/address-type.lock.json\` pins. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
+  .option(
+    `--public [value]`,
+    `Exact-match filter on \`public\`. Only locations that may be shown to shoppers. A storefront reads them from GET /inventories/stores.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--opening-hours <opening-hours>`, `Exact-match filter on \`opening_hours\`. When the location is open, as two lists. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
+  .option(`--phone <phone>`, `Exact-match filter on \`phone\`. The phone number shoppers call to reach this location, with its country code where known.`)
+  .option(`--email <email>`, `Exact-match filter on \`email\`. The email address shoppers write to.`)
   .option(`--metadata <metadata>`, `Exact-match filter on \`metadata\`. Free-form data the tenant keeps on the location — an ERP site number, a contact, a cut-off time. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
   .option(`--external-id <external-id>`, `Exact-match filter on \`external_id\`. The key this row has in the system that OWNS it.`)
   .option(`--external-refs <external-refs>`, `Exact-match filter on \`external_refs\`. Every OTHER system that knows this row, keyed by system name. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
@@ -84,83 +101,98 @@ inventoriesLocations
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, code, name, labels, type, priority, enabled, address, metadata, externalId, externalRefs, sourceSyncedAt, sourceData, createdAt, updatedAt, filter } = await promptForMissing(
+        const { limit, offset, order, id, code, name, labels, type, priority, enabled, address, public: xPublic, openingHours, phone, email, metadata, externalId, externalRefs, sourceSyncedAt, sourceData, createdAt, updatedAt, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/locations`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/inventories\/locations";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (labels !== undefined) {
-          _payload[`labels`] = labels;
+          appendQuery(_query, "labels", labels, "form", true, false);
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          appendQuery(_query, "priority", priority, "form", true, false);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          appendQuery(_query, "enabled", enabled, "form", true, false);
         }
         if (address !== undefined) {
-          _payload[`address`] = address;
+          appendQuery(_query, "address", address, "form", true, false);
+        }
+        if (xPublic !== undefined) {
+          appendQuery(_query, "public", xPublic, "form", true, false);
+        }
+        if (openingHours !== undefined) {
+          appendQuery(_query, "opening_hours", openingHours, "form", true, false);
+        }
+        if (phone !== undefined) {
+          appendQuery(_query, "phone", phone, "form", true, false);
+        }
+        if (email !== undefined) {
+          appendQuery(_query, "email", email, "form", true, false);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          appendQuery(_query, "metadata", metadata, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = externalRefs;
+          appendQuery(_query, "external_refs", externalRefs, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = sourceData;
+          appendQuery(_query, "source_data", sourceData, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -171,11 +203,16 @@ const createSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The location's stable identifier, and the name every stock call uses instead of an id: `location_code` on receive / adjust / restock / reserve, and the `default_location_code` setting. Unique per tenant, at least one character (CHECK `length(code) > 0`). Every tenant starts with `main` — POST /inventories/locations/defaults seeds it and the app.installed event runs the same seed — so `main` is the one code that resolves everywhere.", type: "string", required: true },
   { key: "name", option: "--name <name>", name: "name", description: "What the place is called for an operator, in the tenant's working language. At least one character (CHECK `length(name) > 0`). It is a label only: nothing addresses a location by name.", type: "string", required: true },
   { key: "address", option: "--address <address>", name: "address", description: "Where the location physically is, as the platform's one address type — the schema the customers app publishes (GET /customers/address-format), vendored here at the version `contracts/address-type.lock.json` pins. A write is checked against the type and the rules of its country and refused with 400 `invalid_address` naming the field; the old flat shape (`street`, `zip`, `city`, `country`) is still accepted and mapped. `formatted` is worked out by this app on every write from the address itself, so a value a caller sends for it is replaced. A location stored before 2.1.0 in the old shape is answered in the type and not rewritten until its next write. Every read also answers the old flat keys (`street`, `street2`, `zip`, `city`, `region`, `country`, `company`, `name`, `name2`, `phone`) beside the type, derived from it and never stored, so a client reading them keeps working; read the type's keys instead, the old ones will be retired in a major version. An edit that sends a read back is held to its `country_code` and the type's keys, and the old keys in it are ignored. One key is READ: `country_code`, which POST /inventories/reserve compares against `ship_to.country` when `allocation_strategy` is 'nearest' — that is what stops a German order pulling from the US warehouse because it happens to sort first. Null means the location has no address.", type: "object", required: false },
+  { key: "email", option: "--email <email>", name: "email", description: "The email address shoppers write to. Trimmed, its domain stored in lower case. Not the one in `address`: that is the carrier's, for a delivery.", type: "string", required: false },
   { key: "enabled", option: "--enabled <enabled>", name: "enabled", description: "Whether this location takes part in stock at all. POST /inventories/availability and POST /inventories/reserve look at enabled locations and nothing else, so switching this off hides a location's stock from the storefront without deleting a row or losing a single ledger booking; its stock stays readable through GET /inventories/stock. Defaults to true.", type: "boolean", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "The location name per language tag, for a UI that has to render it in the reader's language. Falls back to `name` when a tag is missing. Keys are language tags, values plain strings.", type: "object", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data the tenant keeps on the location — an ERP site number, a contact, a cut-off time. No route in this app reads it; it is stored and handed back unchanged.", type: "object", required: false },
+  { key: "openingHours", option: "--opening-hours <opening-hours>", name: "opening_hours", description: "When the location is open, as two lists. `weekly` holds the usual week: `{ days, opens, closes }`, a day with a break being two entries. `exceptions` holds single dates that replace that day's usual hours: `{ date, closed: true }`, or `{ date, opens, closes }`, each with an optional `note`. Times are HH:MM on the location's own clock and closing is later than opening, so hours past midnight are two entries. Entries that overlap are refused. Each entry is one schema.org OpeningHoursSpecification: `days` is `dayOfWeek`, `date` is `validFrom` and `validThrough`, and a closed day opens and closes at 00:00. Null when nobody stated any.", type: "object", required: false },
+  { key: "phone", option: "--phone <phone>", name: "phone", description: "The phone number shoppers call to reach this location, with its country code where known. Not the one in `address`: that is the carrier's, for a delivery.", type: "string", required: false },
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Sourcing order for POST /inventories/reserve while `allocation_strategy` is 'priority': the enabled locations are walked ASCENDING and the first that can cover the item wins, so a LOWER number is preferred. Locations that tie keep the order the database returns them in — give every location a distinct priority if the order matters. Defaults to 0.", type: "integer", required: false },
+  { key: "public", option: "--public <public>", name: "public", description: "Whether this location may be shown to shoppers: in a store finder, as structured data, on a facts page. False until somebody switches it on, and it opens nothing here by itself — it says nothing about stock, and no route of this app answers differently for it. A reader shows a location only when `type` is 'store', `enabled` is true AND `public` is true. Defaults to false; null reads as false.", type: "boolean", required: false },
   { key: "type", option: "--type <type>", name: "type", description: "What kind of place holds the stock. 'warehouse' — own stock, the default. 'store' — a retail floor, the stock a click-and-collect order draws on. 'dropship' — a supplier ships it and this row tracks what they say they hold. 'virtual' — a bucket that is not a building (pre-orders, consignment, a quarantine shelf). Descriptive only: sourcing order comes from `priority`, and no route in this app treats one type differently from another. Defaults to 'warehouse'.", type: "string", required: false, enum: ["warehouse","store","dropship","virtual"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesLocations
   .command(`create`)
@@ -183,6 +220,7 @@ inventoriesLocations
   .option(`--code <code>`, `The location's stable identifier, and the name every stock call uses instead of an id: \`location_code\` on receive / adjust / restock / reserve, and the \`default_location_code\` setting. Unique per tenant, at least one character (CHECK \`length(code) > 0\`). Every tenant starts with \`main\` — POST /inventories/locations/defaults seeds it and the app.installed event runs the same seed — so \`main\` is the one code that resolves everywhere.`)
   .option(`--name <name>`, `What the place is called for an operator, in the tenant's working language. At least one character (CHECK \`length(name) > 0\`). It is a label only: nothing addresses a location by name.`)
   .option(`--address <address>`, `Where the location physically is, as the platform's one address type — the schema the customers app publishes (GET /customers/address-format), vendored here at the version \`contracts/address-type.lock.json\` pins. A write is checked against the type and the rules of its country and refused with 400 \`invalid_address\` naming the field; the old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`) is still accepted and mapped. \`formatted\` is worked out by this app on every write from the address itself, so a value a caller sends for it is replaced. A location stored before 2.1.0 in the old shape is answered in the type and not rewritten until its next write. Every read also answers the old flat keys (\`street\`, \`street2\`, \`zip\`, \`city\`, \`region\`, \`country\`, \`company\`, \`name\`, \`name2\`, \`phone\`) beside the type, derived from it and never stored, so a client reading them keeps working; read the type's keys instead, the old ones will be retired in a major version. An edit that sends a read back is held to its \`country_code\` and the type's keys, and the old keys in it are ignored. One key is READ: \`country_code\`, which POST /inventories/reserve compares against \`ship_to.country\` when \`allocation_strategy\` is 'nearest' — that is what stops a German order pulling from the US warehouse because it happens to sort first. Null means the location has no address.`)
+  .option(`--email <email>`, `The email address shoppers write to. Trimmed, its domain stored in lower case. Not the one in \`address\`: that is the carrier's, for a delivery.`)
   .option(
     `--enabled [value]`,
     `Whether this location takes part in stock at all. POST /inventories/availability and POST /inventories/reserve look at enabled locations and nothing else, so switching this off hides a location's stock from the storefront without deleting a row or losing a single ledger booking; its stock stays readable through GET /inventories/stock. Defaults to true.`,
@@ -191,18 +229,32 @@ inventoriesLocations
   )
   .option(`--labels <labels>`, `The location name per language tag, for a UI that has to render it in the reader's language. Falls back to \`name\` when a tag is missing. Keys are language tags, values plain strings.`)
   .option(`--metadata <metadata>`, `Free-form data the tenant keeps on the location — an ERP site number, a contact, a cut-off time. No route in this app reads it; it is stored and handed back unchanged.`)
+  .option(`--opening-hours <opening-hours>`, `When the location is open, as two lists. \`weekly\` holds the usual week: \`{ days, opens, closes }\`, a day with a break being two entries. \`exceptions\` holds single dates that replace that day's usual hours: \`{ date, closed: true }\`, or \`{ date, opens, closes }\`, each with an optional \`note\`. Times are HH:MM on the location's own clock and closing is later than opening, so hours past midnight are two entries. Entries that overlap are refused. Each entry is one schema.org OpeningHoursSpecification: \`days\` is \`dayOfWeek\`, \`date\` is \`validFrom\` and \`validThrough\`, and a closed day opens and closes at 00:00. Null when nobody stated any.`)
+  .option(`--phone <phone>`, `The phone number shoppers call to reach this location, with its country code where known. Not the one in \`address\`: that is the carrier's, for a delivery.`)
   .option(`--priority <priority>`, `Sourcing order for POST /inventories/reserve while \`allocation_strategy\` is 'priority': the enabled locations are walked ASCENDING and the first that can cover the item wins, so a LOWER number is preferred. Locations that tie keep the order the database returns them in — give every location a distinct priority if the order matters. Defaults to 0.`, parseInteger)
+  .option(
+    `--public [value]`,
+    `Whether this location may be shown to shoppers: in a store finder, as structured data, on a facts page. False until somebody switches it on, and it opens nothing here by itself — it says nothing about stock, and no route of this app answers differently for it. A reader shows a location only when \`type\` is 'store', \`enabled\` is true AND \`public\` is true. Defaults to false; null reads as false.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--type <type>`, `What kind of place holds the stock. 'warehouse' — own stock, the default. 'store' — a retail floor, the stock a click-and-collect order draws on. 'dropship' — a supplier ships it and this row tracks what they say they hold. 'virtual' — a bucket that is not a building (pre-orders, consignment, a quarantine shelf). Descriptive only: sourcing order comes from \`priority\`, and no route in this app treats one type differently from another. Defaults to 'warehouse'.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, address, enabled, labels, metadata, priority, type } = await promptForMissing(
+        const { code, name, address, email, enabled, labels, metadata, openingHours, phone, priority, public: xPublic, type, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/locations`;
+        const _apiPath = "\/inventories\/locations";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -212,92 +264,142 @@ inventoriesLocations
           Object.assign(_payload, body as RequestParams);
         }
         if (address !== undefined) {
-          _payload[`address`] = resolveBodyParam(address);
+          _payload["address"] = resolveBodyParam(address);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
+        }
+        if (email !== undefined) {
+          _payload["email"] = email;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
+        }
+        if (openingHours !== undefined) {
+          _payload["opening_hours"] = resolveBodyParam(openingHours);
+        }
+        if (phone !== undefined) {
+          _payload["phone"] = phone;
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
+        }
+        if (xPublic !== undefined) {
+          _payload["public"] = xPublic;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(inventoriesLocations.commands.at(-1)!, createSpecs, { method: "post" });
+const defaultsSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 inventoriesLocations
   .command(`defaults`)
   .description(`Gives a tenant the two sets it cannot start without. First its first location, \`main\`, so the stock calls have somewhere to book into: \`receive\`, \`adjust\` and \`restock\` fall back to the \`default_location_code\` setting when a caller names no \`location_code\`, and a tenant with no location at all answers 400 on its first receipt. Then the four availability states this app ships with, reported under \`availability_states\` and kept out of the two lists above because a state is not a location. The platform already runs this on \`app.installed\`, so calling it by hand is the repair for an install that predates the event or a \`main\` somebody deleted. Idempotent by CODE, not by contents: a row already carrying that code is reported under \`existing\` and is NOT touched, so a renamed or disabled \`main\` stays renamed and disabled and a state whose \`orderable\` a merchant corrected keeps the correction. It creates nothing else and never removes anything.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          defaultsSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/locations/defaults`;
+        const _apiPath = "\/inventories\/locations\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(inventoriesLocations.commands.at(-1)!, defaultsSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The location.", type: "string", required: true, resource: { listPath: "/inventories/locations", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesLocations
   .command(`delete`)
   .description(`Deleting one takes every \`stock_levels\` row that points at it with it — the foreign key decides that, not this route. What the database does NOT clean up is everything else carrying the same id: \`stock_movements.location_id\` and \`reservations.location_id\` are plain uuid columns and not foreign keys, so those rows stay exactly where they are, pointing at a row that no longer exists, and nothing nulls the pointer. That asymmetry destroys the balances and keeps everything that refers to them, so the route REFUSES while anything still depends on the location and answers 409 with the count — taken here rather than left to whoever is about to click delete, because a client that pre-counts asks a second question whose answer disagrees the moment a receipt lands between the two calls. Two things block it. A stock row still carrying \`on_hand\`: the cascade would destroy recorded inventory and nothing in this app ever replays the ledger to rebuild a balance, so there is no undo. And a reservation still \`active\`: a promise to a customer must not outlive the row backing it — such a hold used to survive its stock row, after which /release lowered no \`reserved\` and still wrote its \`release\` booking, and /commit booked the whole quantity as a shortfall, neither of them an error. A stock row at zero does not block: it records no quantity. HISTORY never blocks, and is never deleted either — a movement is an accounting record and removing one would falsify it, so the bookings stay, naming a location that no longer resolves, BY DESIGN. A location that once had traffic and now holds nothing is exactly what a merchant closes. To get past the 409, adjust the stock to zero and release or commit the holds; where the location is merely out of service, PUT \`enabled: false\` keeps every row and can be undone.`)
   .option(`--id <id>`, `The location.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`inventories-locations delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/locations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/locations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -320,16 +422,19 @@ inventoriesLocations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/locations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/locations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -340,12 +445,17 @@ const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The location.", type: "string", required: true, resource: { listPath: "/inventories/locations", hasLimit: true } },
   { key: "address", option: "--address <address>", name: "address", description: "Where the location physically is, as the platform's one address type — the schema the customers app publishes (GET /customers/address-format), vendored here at the version `contracts/address-type.lock.json` pins. A write is checked against the type and the rules of its country and refused with 400 `invalid_address` naming the field; the old flat shape (`street`, `zip`, `city`, `country`) is still accepted and mapped. `formatted` is worked out by this app on every write from the address itself, so a value a caller sends for it is replaced. A location stored before 2.1.0 in the old shape is answered in the type and not rewritten until its next write. Every read also answers the old flat keys (`street`, `street2`, `zip`, `city`, `region`, `country`, `company`, `name`, `name2`, `phone`) beside the type, derived from it and never stored, so a client reading them keeps working; read the type's keys instead, the old ones will be retired in a major version. An edit that sends a read back is held to its `country_code` and the type's keys, and the old keys in it are ignored. One key is READ: `country_code`, which POST /inventories/reserve compares against `ship_to.country` when `allocation_strategy` is 'nearest' — that is what stops a German order pulling from the US warehouse because it happens to sort first. Null means the location has no address.", type: "object", required: false },
   { key: "code", option: "--code <code>", name: "code", description: "The location's stable identifier, and the name every stock call uses instead of an id: `location_code` on receive / adjust / restock / reserve, and the `default_location_code` setting. Unique per tenant, at least one character (CHECK `length(code) > 0`). Every tenant starts with `main` — POST /inventories/locations/defaults seeds it and the app.installed event runs the same seed — so `main` is the one code that resolves everywhere.", type: "string", required: false },
+  { key: "email", option: "--email <email>", name: "email", description: "The email address shoppers write to. Trimmed, its domain stored in lower case. Not the one in `address`: that is the carrier's, for a delivery.", type: "string", required: false },
   { key: "enabled", option: "--enabled <enabled>", name: "enabled", description: "Whether this location takes part in stock at all. POST /inventories/availability and POST /inventories/reserve look at enabled locations and nothing else, so switching this off hides a location's stock from the storefront without deleting a row or losing a single ledger booking; its stock stays readable through GET /inventories/stock. Defaults to true.", type: "boolean", required: false },
   { key: "labels", option: "--labels <labels>", name: "labels", description: "The location name per language tag, for a UI that has to render it in the reader's language. Falls back to `name` when a tag is missing. Keys are language tags, values plain strings.", type: "object", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form data the tenant keeps on the location — an ERP site number, a contact, a cut-off time. No route in this app reads it; it is stored and handed back unchanged.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the place is called for an operator, in the tenant's working language. At least one character (CHECK `length(name) > 0`). It is a label only: nothing addresses a location by name.", type: "string", required: false },
+  { key: "openingHours", option: "--opening-hours <opening-hours>", name: "opening_hours", description: "When the location is open, as two lists. `weekly` holds the usual week: `{ days, opens, closes }`, a day with a break being two entries. `exceptions` holds single dates that replace that day's usual hours: `{ date, closed: true }`, or `{ date, opens, closes }`, each with an optional `note`. Times are HH:MM on the location's own clock and closing is later than opening, so hours past midnight are two entries. Entries that overlap are refused. Each entry is one schema.org OpeningHoursSpecification: `days` is `dayOfWeek`, `date` is `validFrom` and `validThrough`, and a closed day opens and closes at 00:00. Null when nobody stated any.", type: "object", required: false },
+  { key: "phone", option: "--phone <phone>", name: "phone", description: "The phone number shoppers call to reach this location, with its country code where known. Not the one in `address`: that is the carrier's, for a delivery.", type: "string", required: false },
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Sourcing order for POST /inventories/reserve while `allocation_strategy` is 'priority': the enabled locations are walked ASCENDING and the first that can cover the item wins, so a LOWER number is preferred. Locations that tie keep the order the database returns them in — give every location a distinct priority if the order matters. Defaults to 0.", type: "integer", required: false },
+  { key: "public", option: "--public <public>", name: "public", description: "Whether this location may be shown to shoppers: in a store finder, as structured data, on a facts page. False until somebody switches it on, and it opens nothing here by itself — it says nothing about stock, and no route of this app answers differently for it. A reader shows a location only when `type` is 'store', `enabled` is true AND `public` is true. Defaults to false; null reads as false.", type: "boolean", required: false },
   { key: "type", option: "--type <type>", name: "type", description: "What kind of place holds the stock. 'warehouse' — own stock, the default. 'store' — a retail floor, the stock a click-and-collect order draws on. 'dropship' — a supplier ships it and this row tracks what they say they hold. 'virtual' — a bucket that is not a building (pre-orders, consignment, a quarantine shelf). Descriptive only: sourcing order comes from `priority`, and no route in this app treats one type differently from another. Defaults to 'warehouse'.", type: "string", required: false, enum: ["warehouse","store","dropship","virtual"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesLocations
   .command(`update`)
@@ -353,6 +463,7 @@ inventoriesLocations
   .option(`--id <id>`, `The location.`)
   .option(`--address <address>`, `Where the location physically is, as the platform's one address type — the schema the customers app publishes (GET /customers/address-format), vendored here at the version \`contracts/address-type.lock.json\` pins. A write is checked against the type and the rules of its country and refused with 400 \`invalid_address\` naming the field; the old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`) is still accepted and mapped. \`formatted\` is worked out by this app on every write from the address itself, so a value a caller sends for it is replaced. A location stored before 2.1.0 in the old shape is answered in the type and not rewritten until its next write. Every read also answers the old flat keys (\`street\`, \`street2\`, \`zip\`, \`city\`, \`region\`, \`country\`, \`company\`, \`name\`, \`name2\`, \`phone\`) beside the type, derived from it and never stored, so a client reading them keeps working; read the type's keys instead, the old ones will be retired in a major version. An edit that sends a read back is held to its \`country_code\` and the type's keys, and the old keys in it are ignored. One key is READ: \`country_code\`, which POST /inventories/reserve compares against \`ship_to.country\` when \`allocation_strategy\` is 'nearest' — that is what stops a German order pulling from the US warehouse because it happens to sort first. Null means the location has no address.`)
   .option(`--code <code>`, `The location's stable identifier, and the name every stock call uses instead of an id: \`location_code\` on receive / adjust / restock / reserve, and the \`default_location_code\` setting. Unique per tenant, at least one character (CHECK \`length(code) > 0\`). Every tenant starts with \`main\` — POST /inventories/locations/defaults seeds it and the app.installed event runs the same seed — so \`main\` is the one code that resolves everywhere.`)
+  .option(`--email <email>`, `The email address shoppers write to. Trimmed, its domain stored in lower case. Not the one in \`address\`: that is the carrier's, for a delivery.`)
   .option(
     `--enabled [value]`,
     `Whether this location takes part in stock at all. POST /inventories/availability and POST /inventories/reserve look at enabled locations and nothing else, so switching this off hides a location's stock from the storefront without deleting a row or losing a single ledger booking; its stock stays readable through GET /inventories/stock. Defaults to true.`,
@@ -362,18 +473,32 @@ inventoriesLocations
   .option(`--labels <labels>`, `The location name per language tag, for a UI that has to render it in the reader's language. Falls back to \`name\` when a tag is missing. Keys are language tags, values plain strings.`)
   .option(`--metadata <metadata>`, `Free-form data the tenant keeps on the location — an ERP site number, a contact, a cut-off time. No route in this app reads it; it is stored and handed back unchanged.`)
   .option(`--name <name>`, `What the place is called for an operator, in the tenant's working language. At least one character (CHECK \`length(name) > 0\`). It is a label only: nothing addresses a location by name.`)
+  .option(`--opening-hours <opening-hours>`, `When the location is open, as two lists. \`weekly\` holds the usual week: \`{ days, opens, closes }\`, a day with a break being two entries. \`exceptions\` holds single dates that replace that day's usual hours: \`{ date, closed: true }\`, or \`{ date, opens, closes }\`, each with an optional \`note\`. Times are HH:MM on the location's own clock and closing is later than opening, so hours past midnight are two entries. Entries that overlap are refused. Each entry is one schema.org OpeningHoursSpecification: \`days\` is \`dayOfWeek\`, \`date\` is \`validFrom\` and \`validThrough\`, and a closed day opens and closes at 00:00. Null when nobody stated any.`)
+  .option(`--phone <phone>`, `The phone number shoppers call to reach this location, with its country code where known. Not the one in \`address\`: that is the carrier's, for a delivery.`)
   .option(`--priority <priority>`, `Sourcing order for POST /inventories/reserve while \`allocation_strategy\` is 'priority': the enabled locations are walked ASCENDING and the first that can cover the item wins, so a LOWER number is preferred. Locations that tie keep the order the database returns them in — give every location a distinct priority if the order matters. Defaults to 0.`, parseInteger)
+  .option(
+    `--public [value]`,
+    `Whether this location may be shown to shoppers: in a store finder, as structured data, on a facts page. False until somebody switches it on, and it opens nothing here by itself — it says nothing about stock, and no route of this app answers differently for it. A reader shows a location only when \`type\` is 'store', \`enabled\` is true AND \`public\` is true. Defaults to false; null reads as false.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--type <type>`, `What kind of place holds the stock. 'warehouse' — own stock, the default. 'store' — a retail floor, the stock a click-and-collect order draws on. 'dropship' — a supplier ships it and this row tracks what they say they hold. 'virtual' — a bucket that is not a building (pre-orders, consignment, a quarantine shelf). Descriptive only: sourcing order comes from \`priority\`, and no route in this app treats one type differently from another. Defaults to 'warehouse'.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, address, code, enabled, labels, metadata, name, priority, type } = await promptForMissing(
+        const { id, address, code, email, enabled, labels, metadata, name, openingHours, phone, priority, public: xPublic, type, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/inventories/locations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/inventories\/locations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -383,40 +508,116 @@ inventoriesLocations
           Object.assign(_payload, body as RequestParams);
         }
         if (address !== undefined) {
-          _payload[`address`] = resolveBodyParam(address);
+          _payload["address"] = resolveBodyParam(address);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
+        }
+        if (email !== undefined) {
+          _payload["email"] = email;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
+        }
+        if (openingHours !== undefined) {
+          _payload["opening_hours"] = resolveBodyParam(openingHours);
+        }
+        if (phone !== undefined) {
+          _payload["phone"] = phone;
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
+        }
+        if (xPublic !== undefined) {
+          _payload["public"] = xPublic;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(inventoriesLocations.commands.at(-1)!, updateSpecs, { method: "put" });
+const storesListSpecs: PromptSpec[] = [
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
+  { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+inventoriesLocations
+  .command(`stores-list`)
+  .description(`The stores a storefront may show, for a store finder or a page with opening hours. A location is in it when its \`type\` is 'store', it is \`enabled\` and it is \`public\`. Each store answers its name, address, opening hours, phone and email and nothing else of the record: no id, no code, no metadata, no source data, and an address without the person or the carrier contact it may hold. Sorted by name. The market of the request decides what is seen: with \`X-Revenexx-Market\`, the stores of that market and those assigned to none; without it, only those assigned to none.`)
+  .alias("inventories-stores-list")
+  .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
+  .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { limit, offset, filter } = await promptForMissing(
+          _options,
+          storesListSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/inventories\/stores";
+        const _query: QueryPair[] = [];
+        if (limit !== undefined) {
+          appendQuery(_query, "limit", limit, "form", true, false);
+        }
+        if (offset !== undefined) {
+          appendQuery(_query, "offset", offset, "form", true, false);
+        }
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
+        }
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(inventoriesLocations.commands.at(-1)!, storesListSpecs, { method: "get" });

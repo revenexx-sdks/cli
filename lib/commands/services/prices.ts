@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const prices = new Command("prices")
+export const prices = commandGroup("prices")
   .description(
     commandDescriptions["prices"] ??
       `Commerce Studio Prices App — product prices as PRICE LISTS with the full field repertoire: quantity tiers (Staffelpreise), per-entry validity windows (promo prices), currency per list, priorities and buyer scoping (contact, organization, channel — customer segments dock on later). Every list states whether its amounts are NET or GROSS, and a list that does not falls back to the tenant's declared basis instead of to a column default nobody chose; the resolve answer names which of the two decided. Rounding (decimals, mode, merchant price endings) is tenant policy, not a hardcoded wire scale. A missing price is a first-class state: the resolve call answers on_request instead of 0 — the storefront shows 'price on request', never €0. POST /prices/resolve is THE live price call and the designated override point: ERP-priced tenants replace exactly this one capability with a custom app via the gateway capability override while the configuration CRUD stays standard.`,
@@ -40,6 +44,7 @@ const checkSpecs: PromptSpec[] = [
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "The quantity the tier is chosen for. Absent is 1.", type: "number", required: false },
   { key: "segmentCodes", option: "--segment-codes [segment-codes...]", name: "segment_codes", description: "Segments the buyer is in, as codes.", type: "array", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The SKU, matched exactly, for entries that carry no product id.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`check`)
@@ -54,19 +59,25 @@ Configuration, not a buyer route: it names lists a buyer must not learn about. T
   .option(`--market <market>`, `The market code. Absent is the active market of the request.`)
   .option(`--organization-id <organization-id>`, `The buying organization, if any.`)
   .option(`--product-id <product-id>`, `The product. \`product_id\` or \`sku\` is required.`)
-  .option(`--quantity <quantity>`, `The quantity the tier is chosen for. Absent is 1.`, parseInteger)
+  .option(`--quantity <quantity>`, `The quantity the tier is chosen for. Absent is 1.`, parseNumber)
   .option(`--segment-codes [segment-codes...]`, `Segments the buyer is in, as codes.`)
   .option(`--sku <sku>`, `The SKU, matched exactly, for entries that carry no product id.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { at, channelId, contactId, currency, lang, market, organizationId, productId, quantity, segmentCodes, sku } = await promptForMissing(
+        const { at, channelId, contactId, currency, lang, market, organizationId, productId, quantity, segmentCodes, sku, idempotencyKey } = await promptForMissing(
           _options,
           checkSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/check`;
+        const _apiPath = "\/prices\/check";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -76,46 +87,52 @@ Configuration, not a buyer route: it names lists a buyer must not learn about. T
           Object.assign(_payload, body as RequestParams);
         }
         if (at !== undefined) {
-          _payload[`at`] = at;
+          _payload["at"] = at;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (lang !== undefined) {
-          _payload[`lang`] = lang;
+          _payload["lang"] = lang;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (segmentCodes !== undefined) {
-          _payload[`segment_codes`] = segmentCodes;
+          _payload["segment_codes"] = segmentCodes;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -138,6 +155,7 @@ const entryCreateSpecs: PromptSpec[] = [
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entry-create`)
@@ -146,29 +164,35 @@ prices
 \`price_list_id\` is required and must name a list of this tenant; a list id nobody has answers 404 rather than attaching a price to nothing. The \`unit_price\` default of 0 warned about on the nested add applies here too.`)
   .option(`--price-list-id <price-list-id>`, `The price list this entry belongs to — its currency and tax basis are the ones the amount is quoted in.`)
   .option(`--description <description>`, `The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.`)
-  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
+  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseNumber)
   .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
-  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
-  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
+  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseNumber)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseNumber)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseNumber)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { priceListId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { priceListId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil, idempotencyKey } = await promptForMissing(
           _options,
           entryCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/entries`;
+        const _apiPath = "\/prices\/entries";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -178,58 +202,64 @@ prices
           Object.assign(_payload, body as RequestParams);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (discountPercent !== undefined) {
-          _payload[`discount_percent`] = discountPercent;
+          _payload["discount_percent"] = discountPercent;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (priceListId !== undefined) {
-          _payload[`price_list_id`] = priceListId;
+          _payload["price_list_id"] = priceListId;
         }
         if (priceQuantity !== undefined) {
-          _payload[`price_quantity`] = priceQuantity;
+          _payload["price_quantity"] = priceQuantity;
         }
         if (priceQuantityUnit !== undefined) {
-          _payload[`price_quantity_unit`] = priceQuantityUnit;
+          _payload["price_quantity_unit"] = priceQuantityUnit;
         }
         if (priceType !== undefined) {
-          _payload[`price_type`] = priceType;
+          _payload["price_type"] = priceType;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantityMin !== undefined) {
-          _payload[`quantity_min`] = quantityMin;
+          _payload["quantity_min"] = quantityMin;
         }
         if (referencePrice !== undefined) {
-          _payload[`reference_price`] = referencePrice;
+          _payload["reference_price"] = referencePrice;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -239,6 +269,7 @@ registerPromptSpecs(prices.commands.at(-1)!, entryCreateSpecs, { method: "post" 
 const entriesMigrateProductsSpecs: PromptSpec[] = [
   { key: "cursor", option: "--cursor <cursor>", name: "cursor", description: "Where to resume: the `cursor` the previous call answered. Omit it, or send null, to start at the first entry.", type: "string", required: false },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "True (the default) writes nothing and answers what a real run would link.", type: "boolean", required: false, default: "true" },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-migrate-products`)
@@ -256,16 +287,22 @@ A real run publishes one \`price_list.entries_changed\` (operation \`link_produc
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cursor, dryRun } = await promptForMissing(
+        const { cursor, dryRun, idempotencyKey } = await promptForMissing(
           _options,
           entriesMigrateProductsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/entries/migrate-products`;
+        const _apiPath = "\/prices\/entries\/migrate-products";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -275,19 +312,25 @@ A real run publishes one \`price_list.entries_changed\` (operation \`link_produc
           Object.assign(_payload, body as RequestParams);
         }
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          _payload["cursor"] = cursor;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -296,31 +339,43 @@ A real run publishes one \`price_list.entries_changed\` (operation \`link_produc
 registerPromptSpecs(prices.commands.at(-1)!, entriesMigrateProductsSpecs, { method: "post" });
 const entryDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The price entry, by id.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entry-delete`)
   .description(`The same delete as \`DELETE /prices/lists/{list_id}/entries/{id}\`, addressed by the entry alone — the address the Cockpit removes an entry through. What removing a tier does to the price a buyer sees is described there: below the first remaining tier the first one applies, and an item whose last tier goes falls through to the next list or comes back on request, never €0.`)
   .option(`--id <id>`, `The price entry, by id.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           entryDeleteSpecs,
           _command,
         );
         await confirmDestructive(`prices entry-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/prices/entries/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/prices\/entries\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -344,6 +399,7 @@ const entryUpdateSpecs: PromptSpec[] = [
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entry-update`)
@@ -352,30 +408,36 @@ prices
 An entry stays on its list: \`price_list_id\` may be echoed as stored and is refused with 400 \`entry_list_fixed\` when it names another list, because the amount is quoted in the list's currency and on its basis and a move would reinterpret it.`)
   .option(`--id <id>`, `The price entry, by id.`)
   .option(`--description <description>`, `The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.`)
-  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
+  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
   .option(`--price-list-id <price-list-id>`, `Echo only: the list the entry is on. Another list is refused with 400 \`entry_list_fixed\` — an entry stays on its list.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseNumber)
   .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
-  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
-  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
+  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseNumber)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseNumber)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseNumber)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, description, discountPercent, metadata, priceListId, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { id, description, discountPercent, metadata, priceListId, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil, idempotencyKey } = await promptForMissing(
           _options,
           entryUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/entries/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/prices\/entries\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -385,58 +447,64 @@ An entry stays on its list: \`price_list_id\` may be echoed as stored and is ref
           Object.assign(_payload, body as RequestParams);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (discountPercent !== undefined) {
-          _payload[`discount_percent`] = discountPercent;
+          _payload["discount_percent"] = discountPercent;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (priceListId !== undefined) {
-          _payload[`price_list_id`] = priceListId;
+          _payload["price_list_id"] = priceListId;
         }
         if (priceQuantity !== undefined) {
-          _payload[`price_quantity`] = priceQuantity;
+          _payload["price_quantity"] = priceQuantity;
         }
         if (priceQuantityUnit !== undefined) {
-          _payload[`price_quantity_unit`] = priceQuantityUnit;
+          _payload["price_quantity_unit"] = priceQuantityUnit;
         }
         if (priceType !== undefined) {
-          _payload[`price_type`] = priceType;
+          _payload["price_type"] = priceType;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantityMin !== undefined) {
-          _payload[`quantity_min`] = quantityMin;
+          _payload["quantity_min"] = quantityMin;
         }
         if (referencePrice !== undefined) {
-          _payload[`reference_price`] = referencePrice;
+          _payload["reference_price"] = referencePrice;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -535,101 +603,104 @@ Market is deliberately not among them: a list is scoped to a market by an assign
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/prices\/lists";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          appendQuery(_query, "priority", priority, "form", true, false);
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          appendQuery(_query, "is_default", isDefault, "form", true, false);
         }
         if (taxBasis !== undefined) {
-          _payload[`tax_basis`] = taxBasis;
+          appendQuery(_query, "tax_basis", taxBasis, "form", true, false);
         }
         if (taxIncluded !== undefined) {
-          _payload[`tax_included`] = taxIncluded;
+          appendQuery(_query, "tax_included", taxIncluded, "form", true, false);
         }
         if (requiresAuth !== undefined) {
-          _payload[`requires_auth`] = requiresAuth;
+          appendQuery(_query, "requires_auth", requiresAuth, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (segmentCode !== undefined) {
-          _payload[`segment_code`] = segmentCode;
+          appendQuery(_query, "segment_code", segmentCode, "form", true, false);
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          appendQuery(_query, "channel_id", channelId, "form", true, false);
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          appendQuery(_query, "valid_from", validFrom, "form", true, false);
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          appendQuery(_query, "valid_until", validUntil, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -656,6 +727,7 @@ const listsCreateSpecs: PromptSpec[] = [
   { key: "taxIncluded", option: "--tax-included <tax-included>", name: "tax_included", description: "LEGACY mirror of tax_basis. false is the column default and is NOT read as a statement of intent; true is read as gross, and only where tax_basis is null. Prefer tax_basis.", type: "boolean", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of the validity window of the WHOLE list (ISO 8601); null = open-ended. Outside it the list is not a candidate at all.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of the validity window of the whole list; null = open-ended. Lets a season expire on its own instead of being deactivated by hand.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`lists-create`)
@@ -702,16 +774,22 @@ A new list prices nothing at all until it has entries, so it is inert until you 
   )
   .option(`--valid-from <valid-from>`, `Start of the validity window of the WHOLE list (ISO 8601); null = open-ended. Outside it the list is not a candidate at all.`)
   .option(`--valid-until <valid-until>`, `End of the validity window of the whole list; null = open-ended. Lets a season expire on its own instead of being deactivated by hand.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, channelId, contactId, currency, description, isDefault, kind, labels, metadata, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil } = await promptForMissing(
+        const { code, name, channelId, contactId, currency, description, isDefault, kind, labels, metadata, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil, idempotencyKey } = await promptForMissing(
           _options,
           listsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists`;
+        const _apiPath = "\/prices\/lists";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -721,76 +799,85 @@ A new list prices nothing at all until it has entries, so it is inert until you 
           Object.assign(_payload, body as RequestParams);
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
         }
         if (requiresAuth !== undefined) {
-          _payload[`requires_auth`] = requiresAuth;
+          _payload["requires_auth"] = requiresAuth;
         }
         if (segmentCode !== undefined) {
-          _payload[`segment_code`] = segmentCode;
+          _payload["segment_code"] = segmentCode;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (taxBasis !== undefined) {
-          _payload[`tax_basis`] = taxBasis;
+          _payload["tax_basis"] = taxBasis;
         }
         if (taxIncluded !== undefined) {
-          _payload[`tax_included`] = taxIncluded;
+          _payload["tax_included"] = taxIncluded;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(prices.commands.at(-1)!, listsCreateSpecs, { method: "post" });
+const listsDefaultsSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 prices
   .command(`lists-defaults`)
   .description(`Gives a tenant the one open list every tenant needs, so nothing has to exist before the first price can be written. Almost nobody calls it: the app runs it by itself on \`app.installed\`, and the route is the manual re-run — for a tenant installed before that hook existed, or one whose standard list was deleted. Because it is idempotent it is also safe to call from a provisioning script that cannot know which of the two is the case.
@@ -798,59 +885,89 @@ prices
 What it writes comes from settings, not from constants: the code is the tenant's \`default_price_list_code\`, the currency its \`default_currency\`, and the seeded list STATES its tax basis from \`tax_inclusive_default\` instead of inheriting it, because the one list every tenant gets should not be the ambiguous one.
 
 Idempotent twice over — by that code, and by the existence of ANY default list. So calling it repeatedly is free, changing \`default_price_list_code\` later never produces a second list, and a tenant that has made some other list the default is left exactly as it is (the answer names that list under \`existing\`). It writes nothing else: it never demotes, never touches entries, and never repairs a list that is already there.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          listsDefaultsSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/defaults`;
+        const _apiPath = "\/prices\/lists\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(prices.commands.at(-1)!, listsDefaultsSpecs, { method: "post" });
 const listsEmptyTrashSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`lists-empty-trash`)
   .description(`Empties the trash: each list in it is deleted for good on its own, exactly as a second delete would, and a list something still needs stays with its reason. The answer lists both halves, so a partial success is visible. Nothing is recoverable afterwards.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { body } = await promptForMissing(
+        const { body, idempotencyKey } = await promptForMissing(
           _options,
           listsEmptyTrashSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/trash/empty`;
+        const _apiPath = "\/prices\/lists\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -859,6 +976,7 @@ prices
 registerPromptSpecs(prices.commands.at(-1)!, listsEmptyTrashSpecs, { method: "post" });
 const listsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The price list, by id.", type: "string", required: true, resource: { listPath: "/prices/lists", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`lists-delete`)
@@ -868,26 +986,37 @@ A delete of a list that is already in the trash deletes it for good. Only then d
 
 This is still not the way to take a list out of circulation for a while: \`status: "inactive"\` does that and keeps the list editable. The trash is for a list that should go; \`POST /prices/lists/{id}/restore\` is the way back while it is there.`)
   .option(`--id <id>`, `The price list, by id.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           listsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`prices lists-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -910,16 +1039,19 @@ prices
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -947,6 +1079,7 @@ const listsUpdateSpecs: PromptSpec[] = [
   { key: "taxIncluded", option: "--tax-included <tax-included>", name: "tax_included", description: "LEGACY mirror of tax_basis. false is the column default and is NOT read as a statement of intent; true is read as gross, and only where tax_basis is null. Prefer tax_basis.", type: "boolean", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of the validity window of the WHOLE list (ISO 8601); null = open-ended. Outside it the list is not a candidate at all.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of the validity window of the whole list; null = open-ended. Lets a season expire on its own instead of being deactivated by hand.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`lists-update`)
@@ -990,16 +1123,22 @@ Three edits do more than their field names suggest. \`currency\` is the currency
   )
   .option(`--valid-from <valid-from>`, `Start of the validity window of the WHOLE list (ISO 8601); null = open-ended. Outside it the list is not a candidate at all.`)
   .option(`--valid-until <valid-until>`, `End of the validity window of the whole list; null = open-ended. Lets a season expire on its own instead of being deactivated by hand.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, channelId, code, contactId, currency, description, isDefault, kind, labels, metadata, name, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil } = await promptForMissing(
+        const { id, channelId, code, contactId, currency, description, isDefault, kind, labels, metadata, name, organizationId, priority, requiresAuth, segmentCode, status, taxBasis, taxIncluded, validFrom, validUntil, idempotencyKey } = await promptForMissing(
           _options,
           listsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1009,70 +1148,76 @@ Three edits do more than their field names suggest. \`currency\` is the currency
           Object.assign(_payload, body as RequestParams);
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (isDefault !== undefined) {
-          _payload[`is_default`] = isDefault;
+          _payload["is_default"] = isDefault;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
         }
         if (requiresAuth !== undefined) {
-          _payload[`requires_auth`] = requiresAuth;
+          _payload["requires_auth"] = requiresAuth;
         }
         if (segmentCode !== undefined) {
-          _payload[`segment_code`] = segmentCode;
+          _payload["segment_code"] = segmentCode;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (taxBasis !== undefined) {
-          _payload[`tax_basis`] = taxBasis;
+          _payload["tax_basis"] = taxBasis;
         }
         if (taxIncluded !== undefined) {
-          _payload[`tax_included`] = taxIncluded;
+          _payload["tax_included"] = taxIncluded;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1083,6 +1228,7 @@ const listsCopySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The price list, by id.", type: "string", required: true, resource: { listPath: "/prices/lists", hasLimit: true } },
   { key: "code", option: "--code <code>", name: "code", description: "The code of the new list, unique per tenant like every list code.", type: "string", required: true },
   { key: "parts", option: "--parts [parts...]", name: "parts", description: "What the copy takes along: `prices` copies every entry of the source. Empty or absent copies the list header only.", type: "array", required: false, enum: ["prices"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`lists-copy`)
@@ -1090,16 +1236,22 @@ prices
   .option(`--id <id>`, `The price list, by id.`)
   .option(`--code <code>`, `The code of the new list, unique per tenant like every list code.`)
   .option(`--parts [parts...]`, `What the copy takes along: \`prices\` copies every entry of the source. Empty or absent copies the list header only.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, parts } = await promptForMissing(
+        const { id, code, parts, idempotencyKey } = await promptForMissing(
           _options,
           listsCopySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{id}/copy`.replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{id}\/copy".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1109,19 +1261,25 @@ prices
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (parts !== undefined) {
-          _payload[`parts`] = parts;
+          _payload["parts"] = parts;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1131,39 +1289,52 @@ registerPromptSpecs(prices.commands.at(-1)!, listsCopySpecs, { method: "post" })
 const listsRestoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The price list, by id.", type: "string", required: true, resource: { listPath: "/prices/lists", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`lists-restore`)
   .description(`Brings a list in the trash back as it was, entries included: from the next resolve call it prices again. Everything trashed in the same action comes back with it. Takes the same right as deleting. A list that is not in the trash answers 409 \`not_in_trash\`.`)
   .option(`--id <id>`, `The price list, by id.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           listsRestoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1205,13 +1376,13 @@ The ladder of one item is the set of entries sharing an identity, so \`?product_
   .option(`--product-id <product-id>`, `Filter to one product — the whole tier ladder that prices it, in this list.`)
   .option(`--sku <sku>`, `Filter by exact SKU. Not a prefix and not case-insensitive — the bulk adjust route is where \`sku_prefix\` lives.`)
   .option(`--price-type <price-type>`, `Filter by entry type. \`on_request\` selects the explicit no-price markers, which is how to audit what a list refuses to quote.`)
-  .option(`--quantity-min <quantity-min>`, `Filter to one exact tier threshold — \`?quantity_min=1\` is the base rung of every ladder in the list.`, parseInteger)
-  .option(`--unit-price <unit-price>`, `Filter to entries at one exact amount, in the list’s currency and on its tax basis. Equality, not a range — \`?unit_price=0\` finds the rows nobody has priced yet.`, parseInteger)
+  .option(`--quantity-min <quantity-min>`, `Filter to one exact tier threshold — \`?quantity_min=1\` is the base rung of every ladder in the list.`, parseNumber)
+  .option(`--unit-price <unit-price>`, `Filter to entries at one exact amount, in the list’s currency and on its tax basis. Equality, not a range — \`?unit_price=0\` finds the rows nobody has priced yet.`, parseNumber)
   .option(`--unit <unit>`, `Filter by exact unit of measure.`)
-  .option(`--price-quantity <price-quantity>`, `Filter to the entries whose amount is the price of exactly this many units — \`?price_quantity=100\` is every line priced per hundred. Equality, not a range.`, parseInteger)
+  .option(`--price-quantity <price-quantity>`, `Filter to the entries whose amount is the price of exactly this many units — \`?price_quantity=100\` is every line priced per hundred. Equality, not a range.`, parseNumber)
   .option(`--price-quantity-unit <price-quantity-unit>`, `Filter by the exact unit the price quantity counts in. It is not the same column as \`unit\`: a line can be priced per 100 kg for an article sold by the piece.`)
-  .option(`--reference-price <reference-price>`, `Filter to the entries stating exactly this reference price (RRP). Equality, not a range. The column is never priced with; it only feeds the compare price.`, parseInteger)
-  .option(`--discount-percent <discount-percent>`, `Filter to the entries carrying exactly this stated line discount. The column is never applied to a price, so this audits what a source sent, not what a buyer pays.`, parseInteger)
+  .option(`--reference-price <reference-price>`, `Filter to the entries stating exactly this reference price (RRP). Equality, not a range. The column is never priced with; it only feeds the compare price.`, parseNumber)
+  .option(`--discount-percent <discount-percent>`, `Filter to the entries carrying exactly this stated line discount. The column is never applied to a price, so this audits what a source sent, not what a buyer pays.`, parseNumber)
   .option(`--description <description>`, `Filter by the exact label the source gave the line. Exact match, not a search.`)
   .option(`--valid-from <valid-from>`, `Exact equality on the start of the entry’s own validity — matched to the stored microsecond, not a range. This app publishes no from/until query; narrow a period client-side, or by \`order\` plus \`limit\`.`)
   .option(`--valid-until <valid-until>`, `Exact equality on the end of the entry’s own validity — matched to the stored microsecond, not a range. This app publishes no from/until query; narrow a period client-side, or by \`order\` plus \`limit\`.`)
@@ -1237,86 +1408,89 @@ The ladder of one item is the set of entries sharing an identity, so \`?product_
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries`.replace(`{list_id}`, listId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false)));
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          appendQuery(_query, "product_id", productId, "form", true, false);
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          appendQuery(_query, "sku", sku, "form", true, false);
         }
         if (priceType !== undefined) {
-          _payload[`price_type`] = priceType;
+          appendQuery(_query, "price_type", priceType, "form", true, false);
         }
         if (quantityMin !== undefined) {
-          _payload[`quantity_min`] = quantityMin;
+          appendQuery(_query, "quantity_min", quantityMin, "form", true, false);
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          appendQuery(_query, "unit_price", unitPrice, "form", true, false);
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          appendQuery(_query, "unit", unit, "form", true, false);
         }
         if (priceQuantity !== undefined) {
-          _payload[`price_quantity`] = priceQuantity;
+          appendQuery(_query, "price_quantity", priceQuantity, "form", true, false);
         }
         if (priceQuantityUnit !== undefined) {
-          _payload[`price_quantity_unit`] = priceQuantityUnit;
+          appendQuery(_query, "price_quantity_unit", priceQuantityUnit, "form", true, false);
         }
         if (referencePrice !== undefined) {
-          _payload[`reference_price`] = referencePrice;
+          appendQuery(_query, "reference_price", referencePrice, "form", true, false);
         }
         if (discountPercent !== undefined) {
-          _payload[`discount_percent`] = discountPercent;
+          appendQuery(_query, "discount_percent", discountPercent, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          appendQuery(_query, "valid_from", validFrom, "form", true, false);
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          appendQuery(_query, "valid_until", validUntil, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (updatedAt !== undefined) {
-          _payload[`updated_at`] = updatedAt;
+          appendQuery(_query, "updated_at", updatedAt, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          appendQuery(_query, "source_synced_at", sourceSyncedAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1339,6 +1513,7 @@ const entriesCreateSpecs: PromptSpec[] = [
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-create`)
@@ -1351,29 +1526,35 @@ Nothing enforces one rung per (item, quantity) on this route: create the same \`
 This route is for a rung at a time. A whole ladder in one call is \`POST …/entries/ladder\`, an import is \`POST …/entries/bulk\`, and a complete rewrite of the book is \`PUT …/entries\`. An unknown \`list_id\` answers 404 rather than attaching a price to nothing.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
   .option(`--description <description>`, `The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.`)
-  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
+  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseNumber)
   .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
-  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
-  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
+  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseNumber)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseNumber)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseNumber)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { listId, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil, idempotencyKey } = await promptForMissing(
           _options,
           entriesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries`.replace(`{list_id}`, listId);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1383,55 +1564,61 @@ This route is for a rung at a time. A whole ladder in one call is \`POST …/ent
           Object.assign(_payload, body as RequestParams);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (discountPercent !== undefined) {
-          _payload[`discount_percent`] = discountPercent;
+          _payload["discount_percent"] = discountPercent;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (priceQuantity !== undefined) {
-          _payload[`price_quantity`] = priceQuantity;
+          _payload["price_quantity"] = priceQuantity;
         }
         if (priceQuantityUnit !== undefined) {
-          _payload[`price_quantity_unit`] = priceQuantityUnit;
+          _payload["price_quantity_unit"] = priceQuantityUnit;
         }
         if (priceType !== undefined) {
-          _payload[`price_type`] = priceType;
+          _payload["price_type"] = priceType;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantityMin !== undefined) {
-          _payload[`quantity_min`] = quantityMin;
+          _payload["quantity_min"] = quantityMin;
         }
         if (referencePrice !== undefined) {
-          _payload[`reference_price`] = referencePrice;
+          _payload["reference_price"] = referencePrice;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1440,7 +1627,8 @@ This route is for a rung at a time. A whole ladder in one call is \`POST …/ent
 registerPromptSpecs(prices.commands.at(-1)!, entriesCreateSpecs, { method: "post" });
 const entriesReplaceSpecs: PromptSpec[] = [
   { key: "listId", option: "--list-id <list-id>", name: "list_id", description: "The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.", type: "string", required: true, resource: { listPath: "/prices/lists", hasLimit: true } },
-  { key: "entries", option: "--entries [entries...]", name: "entries", description: "The complete new entry set (set semantics).", type: "array", required: true },
+  { key: "entries", option: "--entries <entries>", name: "entries", description: "The complete new entry set (set semantics).", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-replace`)
@@ -1450,17 +1638,23 @@ Two consequences of "insert, then delete". Every row is inserted fresh, so all e
 
 For a book of any size, or for adding to one you want to keep, use \`POST …/entries/bulk\`: it upserts in chunks and never wipes.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
-  .option(`--entries [entries...]`, `The complete new entry set (set semantics).`)
+  .option(`--entries <entries>`, `The complete new entry set (set semantics).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, entries } = await promptForMissing(
+        const { listId, entries, idempotencyKey } = await promptForMissing(
           _options,
           entriesReplaceSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries`.replace(`{list_id}`, listId);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1470,16 +1664,22 @@ For a book of any size, or for adding to one you want to keep, use \`POST …/en
           Object.assign(_payload, body as RequestParams);
         }
         if (entries !== undefined) {
-          _payload[`entries`] = entries;
+          _payload["entries"] = resolveBodyParam(entries);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1493,6 +1693,7 @@ const entriesAdjustSpecs: PromptSpec[] = [
   { key: "percent", option: "--percent <percent>", name: "percent", description: "Relative change in percent: 5 raises by 5 %, -10 cuts by 10 %.", type: "number", required: false },
   { key: "rounding", option: "--rounding <rounding>", name: "rounding", description: "Ending the computed prices snap to (nearest match). Omit to use the tenant's bulk_adjust_rounding setting.", type: "string", required: false, enum: ["exact","whole","ending_99","ending_95","ending_50"] },
   { key: "skuPrefix", option: "--sku-prefix <sku-prefix>", name: "sku_prefix", description: "Restrict the change to entries whose SKU starts with this (a prefix, case-sensitive, no wildcards). Entries identified only by product_id never match a prefix. Omit to change the whole list.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-adjust`)
@@ -1500,26 +1701,32 @@ prices
 
 The other half of a bulk change is what the arithmetic leaves behind: a 7 % increase turns 19.90 into 21.293, which no merchant prints. Results are therefore rounded to the tenant's price_precision/rounding_mode and then snapped to a declared merchant price ending — x.99, x.95, a whole number — either the one this call names or the tenant's \`bulk_adjust_rounding\`. dry_run answers the same preview and writes nothing, which is what the Cockpit dialog shows before it commits.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
-  .option(`--amount <amount>`, `Absolute change added to every unit price, in the list's currency.`, parseInteger)
+  .option(`--amount <amount>`, `Absolute change added to every unit price, in the list's currency.`, parseNumber)
   .option(
     `--dry-run [value]`,
     `true writes nothing and answers the same preview — what the Cockpit dialog shows before it commits.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(`--percent <percent>`, `Relative change in percent: 5 raises by 5 %, -10 cuts by 10 %.`, parseInteger)
+  .option(`--percent <percent>`, `Relative change in percent: 5 raises by 5 %, -10 cuts by 10 %.`, parseNumber)
   .option(`--rounding <rounding>`, `Ending the computed prices snap to (nearest match). Omit to use the tenant's bulk_adjust_rounding setting.`)
   .option(`--sku-prefix <sku-prefix>`, `Restrict the change to entries whose SKU starts with this (a prefix, case-sensitive, no wildcards). Entries identified only by product_id never match a prefix. Omit to change the whole list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, amount, dryRun, percent, rounding, skuPrefix } = await promptForMissing(
+        const { listId, amount, dryRun, percent, rounding, skuPrefix, idempotencyKey } = await promptForMissing(
           _options,
           entriesAdjustSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries/adjust`.replace(`{list_id}`, listId);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries\/adjust".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1529,28 +1736,34 @@ The other half of a bulk change is what the arithmetic leaves behind: a 7 % incr
           Object.assign(_payload, body as RequestParams);
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (dryRun !== undefined) {
-          _payload[`dry_run`] = dryRun;
+          _payload["dry_run"] = dryRun;
         }
         if (percent !== undefined) {
-          _payload[`percent`] = percent;
+          _payload["percent"] = percent;
         }
         if (rounding !== undefined) {
-          _payload[`rounding`] = rounding;
+          _payload["rounding"] = rounding;
         }
         if (skuPrefix !== undefined) {
-          _payload[`sku_prefix`] = skuPrefix;
+          _payload["sku_prefix"] = skuPrefix;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1559,8 +1772,9 @@ The other half of a bulk change is what the arithmetic leaves behind: a 7 % incr
 registerPromptSpecs(prices.commands.at(-1)!, entriesAdjustSpecs, { method: "post" });
 const entriesBulkSpecs: PromptSpec[] = [
   { key: "listId", option: "--list-id <list-id>", name: "list_id", description: "The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.", type: "string", required: true, resource: { listPath: "/prices/lists", hasLimit: true } },
-  { key: "entries", option: "--entries [entries...]", name: "entries", description: "At most 5000 rows per call — send a large book in chunks.", type: "array", required: true },
+  { key: "entries", option: "--entries <entries>", name: "entries", description: "At most 5000 rows per call — send a large book in chunks.", type: "object", required: true },
   { key: "mode", option: "--mode <mode>", name: "mode", description: "Default 'upsert': a row naming a rung the list already has (same product/sku AND quantity_min) updates it. 'append' always inserts — a re-run then duplicates the ladder, which is what makes an ambiguous tier table.", type: "string", required: false, enum: ["upsert","append"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-bulk`)
@@ -1568,18 +1782,24 @@ prices
 
 This is the route for a large price book, and a large book arrives in chunks: a call carries at most 5000 entries and a longer payload is refused with 400 rather than truncated, so an importer of 200 000 prices sends forty calls. Because the upsert is keyed on the rung rather than on a row id, the chunks may be re-sent and re-ordered freely — a chunk that lands twice writes the same prices twice.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
-  .option(`--entries [entries...]`, `At most 5000 rows per call — send a large book in chunks.`)
+  .option(`--entries <entries>`, `At most 5000 rows per call — send a large book in chunks.`)
   .option(`--mode <mode>`, `Default 'upsert': a row naming a rung the list already has (same product/sku AND quantity_min) updates it. 'append' always inserts — a re-run then duplicates the ladder, which is what makes an ambiguous tier table.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, entries, mode } = await promptForMissing(
+        const { listId, entries, mode, idempotencyKey } = await promptForMissing(
           _options,
           entriesBulkSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries/bulk`.replace(`{list_id}`, listId);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries\/bulk".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1589,19 +1809,25 @@ This is the route for a large price book, and a large book arrives in chunks: a 
           Object.assign(_payload, body as RequestParams);
         }
         if (entries !== undefined) {
-          _payload[`entries`] = entries;
+          _payload["entries"] = resolveBodyParam(entries);
         }
         if (mode !== undefined) {
-          _payload[`mode`] = mode;
+          _payload["mode"] = mode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1613,20 +1839,21 @@ const entriesLadderSpecs: PromptSpec[] = [
   { key: "basePrice", option: "--base-price <base-price>", name: "base_price", description: "Price for ONE unit at the FIRST tier, in the list’s currency and on the list’s tax basis — a decimal amount in major units (19.90), never minor units/cents.", type: "number", required: true },
   { key: "discountPercent", option: "--discount-percent <discount-percent>", name: "discount_percent", description: "Discount applied per tier, COMPOUNDED down the ladder rather than off the base price: 5 gives 19.90 / 18.91 / 17.96. Default 0.", type: "number", required: false },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "The item the ladder prices.", type: "string", required: false },
-  { key: "quantities", option: "--quantities [quantities...]", name: "quantities", description: "Tier thresholds, ascending — an array of numbers or a comma-separated string ('1, 10, 50'). Duplicates are collapsed and the set is sorted. Default [1, 10, 50], at most 50 tiers.", type: "array", required: false },
+  { key: "quantities", option: "--quantities <quantities>", name: "quantities", description: "Tier thresholds, ascending — an array of numbers or a comma-separated string ('1, 10, 50'). Duplicates are collapsed and the set is sorted. Default [1, 10, 50], at most 50 tiers.", type: "object", required: false },
   { key: "replace", option: "--replace <replace>", name: "replace", description: "Default true: the item's existing entries in this list are removed first, so the ladder IS the ladder. false appends.", type: "boolean", required: false },
   { key: "rounding", option: "--rounding <rounding>", name: "rounding", description: "Ending the computed prices snap to (nearest match). Omit to use the tenant's bulk_adjust_rounding setting.", type: "string", required: false, enum: ["exact","whole","ending_99","ending_95","ending_50"] },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The item the ladder prices (alternative to product_id).", type: "string", required: false },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "Unit of measure carried onto every generated tier. Free text, neither validated nor converted.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-ladder`)
   .description(`Writes a whole quantity-tier ladder (Staffelpreise) for ONE item in one call, instead of typing a rung at a time. Tiers are a flat quantity_min column on purpose — the ladder IS the set of entries sharing an identity, and resolve returns it sorted as one array. What was missing was the gesture: "19.90 from 1, 5 % off per tier at 10 and 50". Prices are rounded and snapped exactly as a bulk adjust is.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
-  .option(`--base-price <base-price>`, `Price for ONE unit at the FIRST tier, in the list’s currency and on the list’s tax basis — a decimal amount in major units (19.90), never minor units/cents.`, parseInteger)
-  .option(`--discount-percent <discount-percent>`, `Discount applied per tier, COMPOUNDED down the ladder rather than off the base price: 5 gives 19.90 / 18.91 / 17.96. Default 0.`, parseInteger)
+  .option(`--base-price <base-price>`, `Price for ONE unit at the FIRST tier, in the list’s currency and on the list’s tax basis — a decimal amount in major units (19.90), never minor units/cents.`, parseNumber)
+  .option(`--discount-percent <discount-percent>`, `Discount applied per tier, COMPOUNDED down the ladder rather than off the base price: 5 gives 19.90 / 18.91 / 17.96. Default 0.`, parseNumber)
   .option(`--product-id <product-id>`, `The item the ladder prices.`)
-  .option(`--quantities [quantities...]`, `Tier thresholds, ascending — an array of numbers or a comma-separated string ('1, 10, 50'). Duplicates are collapsed and the set is sorted. Default [1, 10, 50], at most 50 tiers.`)
+  .option(`--quantities <quantities>`, `Tier thresholds, ascending — an array of numbers or a comma-separated string ('1, 10, 50'). Duplicates are collapsed and the set is sorted. Default [1, 10, 50], at most 50 tiers.`)
   .option(
     `--replace [value]`,
     `Default true: the item's existing entries in this list are removed first, so the ladder IS the ladder. false appends.`,
@@ -1636,16 +1863,22 @@ prices
   .option(`--rounding <rounding>`, `Ending the computed prices snap to (nearest match). Omit to use the tenant's bulk_adjust_rounding setting.`)
   .option(`--sku <sku>`, `The item the ladder prices (alternative to product_id).`)
   .option(`--unit <unit>`, `Unit of measure carried onto every generated tier. Free text, neither validated nor converted.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, basePrice, discountPercent, productId, quantities, replace, rounding, sku, unit } = await promptForMissing(
+        const { listId, basePrice, discountPercent, productId, quantities, replace, rounding, sku, unit, idempotencyKey } = await promptForMissing(
           _options,
           entriesLadderSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries/ladder`.replace(`{list_id}`, listId);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries\/ladder".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1655,37 +1888,43 @@ prices
           Object.assign(_payload, body as RequestParams);
         }
         if (basePrice !== undefined) {
-          _payload[`base_price`] = basePrice;
+          _payload["base_price"] = basePrice;
         }
         if (discountPercent !== undefined) {
-          _payload[`discount_percent`] = discountPercent;
+          _payload["discount_percent"] = discountPercent;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantities !== undefined) {
-          _payload[`quantities`] = quantities;
+          _payload["quantities"] = resolveLooseParam(quantities);
         }
         if (replace !== undefined) {
-          _payload[`replace`] = replace;
+          _payload["replace"] = replace;
         }
         if (rounding !== undefined) {
-          _payload[`rounding`] = rounding;
+          _payload["rounding"] = rounding;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1695,6 +1934,7 @@ registerPromptSpecs(prices.commands.at(-1)!, entriesLadderSpecs, { method: "post
 const entriesDeleteSpecs: PromptSpec[] = [
   { key: "listId", option: "--list-id <list-id>", name: "list_id", description: "The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.", type: "string", required: true, resource: { listPath: "/prices/lists", hasLimit: true } },
   { key: "id", option: "--id <id>", name: "id", description: "The price entry, by id. An entry that belongs to a different list answers 404.", type: "string", required: true, resource: { listPath: "/prices/lists/{list_id}/entries", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-delete`)
@@ -1705,26 +1945,37 @@ Below the first threshold the FIRST rung's price applies (a minimum quantity bel
 Delete an item's LAST rung and this list stops pricing it altogether: the item falls through to the next candidate list, or comes back \`on_request\` — never €0. To retire a price without losing it, set the rung's \`price_type\` to \`on_request\` instead, or deactivate the list. An entry belonging to another list answers 404 rather than being deleted through the wrong parent.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
   .option(`--id <id>`, `The price entry, by id. An entry that belongs to a different list answers 404.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, id } = await promptForMissing(
+        const { listId, id, idempotencyKey } = await promptForMissing(
           _options,
           entriesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`prices entries-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries/{id}`.replace(`{list_id}`, listId).replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries\/{id}".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1749,16 +2000,19 @@ prices
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries/{id}`.replace(`{list_id}`, listId).replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries\/{id}".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1782,6 +2036,7 @@ const entriesUpdateSpecs: PromptSpec[] = [
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", description: "The price of `price_quantity` units of `unit` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).", type: "number", required: false },
   { key: "validFrom", option: "--valid-from <valid-from>", name: "valid_from", description: "Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`entries-update`)
@@ -1793,29 +2048,35 @@ What this route cannot change is what the amount MEANS: currency and tax basis b
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
   .option(`--id <id>`, `The price entry, by id. An entry that belongs to a different list answers 404.`)
   .option(`--description <description>`, `The source’s own label for this price line — what a price book prints next to the amount. Free text, never read into a price, and not the LIST’s description.`)
-  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseInteger)
+  .option(`--discount-percent <discount-percent>`, `The line discount the SOURCE stated, kept so a document can show it. NEVER APPLIED: unit_price is the authoritative amount and resolution never computes with this field. Import it as it arrived and subtract nothing.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form bag: whatever JSON object you write round-trips exactly, and this app never reads it. Its keys are yours.`)
-  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseInteger)
+  .option(`--price-quantity <price-quantity>`, `How many units unit_price is the price OF — 100 for a price per 100 m. Omit (null) for one, the ordinary case. A resolution divides unit_price by it to answer the price of one unit.`, parseNumber)
   .option(`--price-quantity-unit <price-quantity-unit>`, `The unit price_quantity counts in — NOT a duplicate of \`unit\`. A line can be priced per 100 kg for an article sold by the piece, and both come off the same source line. A resolution converts it into \`unit\` within one family — mass (mg, g, kg, t), length (mm, cm, dm, m, km), area (mm2, cm2, dm2, m2) and volume (ml, cl, dl, l, hl, cm3, dm3, m3), by symbol or UN/ECE code (KGM, MTR, LTR, …) — and answers an item whose two units no factor joins \`on_request\` with \`unit_not_convertible\`, never a wrong price.`)
   .option(`--price-type <price-type>`, `Default 'standard'; 'on_request' is the explicit no-price marker — it STOPS resolution for this item on this list and answers "price on request" even where a cheaper list exists.`)
   .option(`--product-id <product-id>`, `The product this rung prices. An entry needs product_id or sku — the row CHECK enforces it.`)
-  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseInteger)
-  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseInteger)
+  .option(`--quantity-min <quantity-min>`, `Tier threshold (Staffelpreis): this price applies from this quantity upwards (default 1). The rungs of one item are the entries sharing its identity; the highest threshold at or below the requested quantity wins.`, parseNumber)
+  .option(`--reference-price <reference-price>`, `The recommended retail price (RRP) the source stated for this line, on the same terms as unit_price (per price_quantity units, list currency, list tax basis). Never priced with: resolve answers it as the compare price with reason rrp when the compare_price_rrp setting is on and it is higher than the price. Below 0 is refused with 400 invalid_reference_price.`, parseNumber)
   .option(`--sku <sku>`, `The article number this rung prices (alternative to product_id). Matched exactly on resolve — never normalised or case-folded.`)
   .option(`--unit <unit>`, `Unit of measure the price is per — free text, neither validated nor converted here. A resolve call’s \`quantity\` is counted in it.`)
-  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseInteger)
+  .option(`--unit-price <unit-price>`, `The price of \`price_quantity\` units of \`unit\` (of ONE where it is null), in the LIST’s currency and on the LIST’s tax basis — a decimal amount in major units (19.90), never minor units/cents. Stored at 4 decimals and echoed back exactly as sent (default 0).`, parseNumber)
   .option(`--valid-from <valid-from>`, `Start of this entry’s own validity (ISO 8601) — how a promo price is expressed: a second rung, live only for its window. null = open-ended.`)
   .option(`--valid-until <valid-until>`, `End of this entry’s own validity; null = open-ended. Outside it the rung is skipped and the ladder resolves as if it were not there.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { listId, id, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil } = await promptForMissing(
+        const { listId, id, description, discountPercent, metadata, priceQuantity, priceQuantityUnit, priceType, productId, quantityMin, referencePrice, sku, unit, unitPrice, validFrom, validUntil, idempotencyKey } = await promptForMissing(
           _options,
           entriesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/entries/{id}`.replace(`{list_id}`, listId).replace(`{id}`, id);
+        const _apiPath = "\/prices\/lists\/{list_id}\/entries\/{id}".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1825,55 +2086,61 @@ What this route cannot change is what the amount MEANS: currency and tax basis b
           Object.assign(_payload, body as RequestParams);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (discountPercent !== undefined) {
-          _payload[`discount_percent`] = discountPercent;
+          _payload["discount_percent"] = discountPercent;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (priceQuantity !== undefined) {
-          _payload[`price_quantity`] = priceQuantity;
+          _payload["price_quantity"] = priceQuantity;
         }
         if (priceQuantityUnit !== undefined) {
-          _payload[`price_quantity_unit`] = priceQuantityUnit;
+          _payload["price_quantity_unit"] = priceQuantityUnit;
         }
         if (priceType !== undefined) {
-          _payload[`price_type`] = priceType;
+          _payload["price_type"] = priceType;
         }
         if (productId !== undefined) {
-          _payload[`product_id`] = productId;
+          _payload["product_id"] = productId;
         }
         if (quantityMin !== undefined) {
-          _payload[`quantity_min`] = quantityMin;
+          _payload["quantity_min"] = quantityMin;
         }
         if (referencePrice !== undefined) {
-          _payload[`reference_price`] = referencePrice;
+          _payload["reference_price"] = referencePrice;
         }
         if (sku !== undefined) {
-          _payload[`sku`] = sku;
+          _payload["sku"] = sku;
         }
         if (unit !== undefined) {
-          _payload[`unit`] = unit;
+          _payload["unit"] = unit;
         }
         if (unitPrice !== undefined) {
-          _payload[`unit_price`] = unitPrice;
+          _payload["unit_price"] = unitPrice;
         }
         if (validFrom !== undefined) {
-          _payload[`valid_from`] = validFrom;
+          _payload["valid_from"] = validFrom;
         }
         if (validUntil !== undefined) {
-          _payload[`valid_until`] = validUntil;
+          _payload["valid_until"] = validUntil;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1883,6 +2150,7 @@ registerPromptSpecs(prices.commands.at(-1)!, entriesUpdateSpecs, { method: "put"
 const listsMakeDefaultSpecs: PromptSpec[] = [
   { key: "listId", option: "--list-id <list-id>", name: "list_id", description: "The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.", type: "string", required: true, resource: { listPath: "/prices/lists", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`lists-make-default`)
@@ -1891,33 +2159,45 @@ prices
 The write is as small as the change: exactly one write per row whose flag was wrong, and none at all for the rows that were already right. A tenant already in this state is therefore not written to, which is what makes repeating the call free. The answer is this list as it now stands plus the codes it demoted — empty when it already held the flag.`)
   .option(`--list-id <list-id>`, `The price list the entries belong to. An id no list in this tenant has answers 404 rather than an empty page.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { listId, body } = await promptForMissing(
+        const { listId, body, idempotencyKey } = await promptForMissing(
           _options,
           listsMakeDefaultSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/lists/{list_id}/make-default`.replace(`{list_id}`, listId);
+        const _apiPath = "\/prices\/lists\/{list_id}\/make-default".replace("{list_id}", encodeURIComponent(simpleValue(listId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1925,7 +2205,7 @@ The write is as small as the change: exactly one write per row whose flag was wr
   );
 registerPromptSpecs(prices.commands.at(-1)!, listsMakeDefaultSpecs, { method: "post" });
 const resolveSpecs: PromptSpec[] = [
-  { key: "items", option: "--items [items...]", name: "items", description: "Items to price, at most 200 per call — a whole cart or a whole product listing in one round trip. The answer holds one entry per item, in this order.", type: "array", required: true },
+  { key: "items", option: "--items <items>", name: "items", description: "Items to price, at most 200 per call — a whole cart or a whole product listing in one round trip. The answer holds one entry per item, in this order.", type: "object", required: true },
   { key: "at", option: "--at <at>", name: "at", description: "The instant every validity window — list and entry — is evaluated at (ISO 8601). Default now. This is how a promo price is previewed before it starts, and it is echoed as `basis.evaluated_at`.", type: "string", required: false },
   { key: "channelId", option: "--channel-id <channel-id>", name: "channel_id", description: "Buyer context: the sales channel. Third scope — beats the open lists, loses to contact and organization.", type: "string", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "Buyer context: the contact this quote is for. The most specific scope — a list naming this contact beats every other list, whatever their priority. Sending it (or organization_id) is also what makes the buyer AUTHENTICATED for `requires_auth` lists and for the tenant’s anonymous_resolve_allowed setting. On a buyer's own call it is the acting contact, taken from the platform: the body may restate it, and naming another one is refused with 400 `buyer_mismatch`.", type: "string", required: false },
@@ -1933,6 +2213,7 @@ const resolveSpecs: PromptSpec[] = [
   { key: "marketId", option: "--market-id <market-id>", name: "market_id", description: "Buyer context: the market, as a uuid pin for older callers. Prefer the `X-Revenexx-Market` header, which carries a market CODE and is what scopes the visible price lists. The market decides the tax rates AND which per-market settings (rounding, tie-break, anonymous access) apply — with several markets and no signal at all the answer says `tax.resolved: false`, `reason: market_required` rather than quoting another market’s VAT.", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "Buyer context: the organization the buyer belongs to. Second most specific scope; also counts as authenticated. On a buyer's own call it is the acting contact's organization, taken from the platform: the body may restate it, and naming another one is refused with 400 `buyer_mismatch`.", type: "string", required: false },
   { key: "segmentCodes", option: "--segment-codes [segment-codes...]", name: "segment_codes", description: "Buyer context: the buyer segments this buyer is in, by code. A list scoped to any of them is a candidate, and ranks BETWEEN organization and channel — a segment is a group of organizations, so it is less specific than one and more specific than a channel. Refused with 400 `segments_not_accepted` on a buyer's own call (one acting for a contact), because the platform does not state membership yet. Membership is not read here: a call that states no segment never matches a segment-scoped list. At most 50 codes, matched exactly; anything that is not a list of non-empty codes is refused with 400.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 prices
   .command(`resolve`)
@@ -1957,7 +2238,7 @@ Tax is never guessed. The market comes from the \`X-Revenexx-Market\` header (a 
 An item that cannot be priced never fails the call: it comes back on_request with its reason, so one bad line in a cart does not cost the other lines their prices.
 
 One last thing worth knowing before you build on it. This is the most customised surface this app has in the field: pricing is where a tenant's ERP usually has the last word, and a tenant whose prices are computed there does not want this app's resolution order at all. So the route is deliberately shaped to be REPLACED — one required field, no rejection of an item the caller got wrong, an answer that stands on its own — and it is designed to be swapped 1:1 for a custom app through the gateway's capability override. An ERP-priced tenant overrides \`prices.resolve\` alone: the same path, the same request and the same response, answered by their own service, while every configuration route here (lists, entries, ladders, bulk changes, vocabularies) stays standard and keeps working. That is why the contract below is smaller than the machinery behind it, and why it changes reluctantly. A SALES USER (subject \`sales_user\`) needs \`revenexx.prices.read\` (403 \`permission_missing\` without it) and prices for one of the organizations in the scope the gateway states for that key, named in \`organization_id\`, or with none for the prices anyone may see. An organization outside the scope is answered 404 \`organization_not_found\` and never priced; a sales user names no \`contact_id\` and no \`segment_codes\` (400). A buyer is not asked for the key.`)
-  .option(`--items [items...]`, `Items to price, at most 200 per call — a whole cart or a whole product listing in one round trip. The answer holds one entry per item, in this order.`)
+  .option(`--items <items>`, `Items to price, at most 200 per call — a whole cart or a whole product listing in one round trip. The answer holds one entry per item, in this order.`)
   .option(`--at <at>`, `The instant every validity window — list and entry — is evaluated at (ISO 8601). Default now. This is how a promo price is previewed before it starts, and it is echoed as \`basis.evaluated_at\`.`)
   .option(`--channel-id <channel-id>`, `Buyer context: the sales channel. Third scope — beats the open lists, loses to contact and organization.`)
   .option(`--contact-id <contact-id>`, `Buyer context: the contact this quote is for. The most specific scope — a list naming this contact beats every other list, whatever their priority. Sending it (or organization_id) is also what makes the buyer AUTHENTICATED for \`requires_auth\` lists and for the tenant’s anonymous_resolve_allowed setting. On a buyer's own call it is the acting contact, taken from the platform: the body may restate it, and naming another one is refused with 400 \`buyer_mismatch\`.`)
@@ -1965,16 +2246,22 @@ One last thing worth knowing before you build on it. This is the most customised
   .option(`--market-id <market-id>`, `Buyer context: the market, as a uuid pin for older callers. Prefer the \`X-Revenexx-Market\` header, which carries a market CODE and is what scopes the visible price lists. The market decides the tax rates AND which per-market settings (rounding, tie-break, anonymous access) apply — with several markets and no signal at all the answer says \`tax.resolved: false\`, \`reason: market_required\` rather than quoting another market’s VAT.`)
   .option(`--organization-id <organization-id>`, `Buyer context: the organization the buyer belongs to. Second most specific scope; also counts as authenticated. On a buyer's own call it is the acting contact's organization, taken from the platform: the body may restate it, and naming another one is refused with 400 \`buyer_mismatch\`.`)
   .option(`--segment-codes [segment-codes...]`, `Buyer context: the buyer segments this buyer is in, by code. A list scoped to any of them is a candidate, and ranks BETWEEN organization and channel — a segment is a group of organizations, so it is less specific than one and more specific than a channel. Refused with 400 \`segments_not_accepted\` on a buyer's own call (one acting for a contact), because the platform does not state membership yet. Membership is not read here: a call that states no segment never matches a segment-scoped list. At most 50 codes, matched exactly; anything that is not a list of non-empty codes is refused with 400.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { items, at, channelId, contactId, currency, marketId, organizationId, segmentCodes } = await promptForMissing(
+        const { items, at, channelId, contactId, currency, marketId, organizationId, segmentCodes, idempotencyKey } = await promptForMissing(
           _options,
           resolveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/resolve`;
+        const _apiPath = "\/prices\/resolve";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1984,37 +2271,43 @@ One last thing worth knowing before you build on it. This is the most customised
           Object.assign(_payload, body as RequestParams);
         }
         if (at !== undefined) {
-          _payload[`at`] = at;
+          _payload["at"] = at;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (items !== undefined) {
-          _payload[`items`] = items;
+          _payload["items"] = resolveBodyParam(items);
         }
         if (marketId !== undefined) {
-          _payload[`market_id`] = marketId;
+          _payload["market_id"] = marketId;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (segmentCodes !== undefined) {
-          _payload[`segment_codes`] = segmentCodes;
+          _payload["segment_codes"] = segmentCodes;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2042,23 +2335,26 @@ prices
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/vocabularies`;
+        const _apiPath = "\/prices\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2081,16 +2377,19 @@ prices
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/prices/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/prices\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const shippingMethods = new Command("shipping-methods")
+export const shippingMethods = commandGroup("shipping-methods")
   .description(
     commandDescriptions["shippingMethods"] ??
       `WHAT is offered, what it costs, and the answer a checkout gets. A shipping method is the line a buyer picks: a pricing model ('fixed', 'free' or 'matrix'), the countries it may be offered into, a free-above threshold, and the carrier it ships with. A matrix method prices off its own rate tiers — a lookup table of \`from_value\` → price, nested under the method, deleted with it — which is why they are one group and not two: a method with pricing_type 'matrix' and no tiers quotes nothing at all. POST /shipping/rates is the read side of everything in here: it takes the buyer context and answers with the methods that apply and their computed prices, plus an \`excluded\` list naming the ones that did not and why. The delivery promise on that answer is inherited from the carrier and is described under that group.`,
@@ -74,53 +78,56 @@ shippingMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/shipping\/methods";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          appendQuery(_query, "enabled", enabled, "form", true, false);
         }
         if (pricingType !== undefined) {
-          _payload[`pricing_type`] = pricingType;
+          appendQuery(_query, "pricing_type", pricingType, "form", true, false);
         }
         if (carrierId !== undefined) {
-          _payload[`carrier_id`] = carrierId;
+          appendQuery(_query, "carrier_id", carrierId, "form", true, false);
         }
         if (carrier !== undefined) {
-          _payload[`carrier`] = carrier;
+          appendQuery(_query, "carrier", carrier, "form", true, false);
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          appendQuery(_query, "external_id", externalId, "form", true, false);
         }
         if (taxClass !== undefined) {
-          _payload[`tax_class`] = taxClass;
+          appendQuery(_query, "tax_class", taxClass, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -153,6 +160,7 @@ const createSpecs: PromptSpec[] = [
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model, so an edit here does not silently throw them away.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last confirmed against its source. A delta run asks the source for what changed since it, and an operator reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh `updated_at` means somebody is maintaining by hand what a feed has stopped delivering.", type: "string", required: false },
   { key: "taxClass", option: "--tax-class <tax-class>", name: "tax_class", description: "This method's own tax class, as a CODE into the buyer market's tax classes (markets.tax_classes) — never a rate. First step of the tax chain: unset falls back to the tenant's shipping_tax_class setting, then the market default. Not a foreign key and it could not be (ADR-0055); GET /shipping/tax-classes/{code}/usage is the integrity question markets asks in its place.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`create`)
@@ -175,28 +183,34 @@ shippingMethods
   .option(`--eta-days-min <eta-days-min>`, `Transit time lower bound in calendar days, for the checkout. Falls back to the carrier's when null.`, parseInteger)
   .option(`--external-id <external-id>`, `The key this method has in the system that OWNS it — the shipment method as an ERP numbers it, which is rarely the \`code\` a checkout stores. Unique per tenant where it is set, so a repeated import upserts on it instead of matching on a name; a method a merchant maintains here carries none.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this method, keyed by system name — a second ERP, a marketplace's own carrier code, the shop this catalogue was migrated from. \`external_id\` names the leading system; this is the rest. Answered on read and carrying no query parameter: a jsonb column is compared as a WHOLE document, so a filter over part of one is refused. Look the row up by \`external_id\` and read this off the answer.`)
-  .option(`--free-above <free-above>`, `Free shipping at or above this order value — wins over every pricing model, including a matrix. Compared net or gross as the market's free_above_compares setting declares. Null falls back to the tenant's shop-wide free_shipping_threshold; a negative amount is refused with 400 \`invalid_free_above\`.`, parseInteger)
+  .option(`--free-above <free-above>`, `Free shipping at or above this order value — wins over every pricing model, including a matrix. Compared net or gross as the market's free_above_compares setting declares. Null falls back to the tenant's shop-wide free_shipping_threshold; a negative amount is refused with 400 \`invalid_free_above\`.`, parseNumber)
   .option(`--labels <labels>`, `Localized display names. A flat map keyed by locale — the Cockpit falls back to \`en\`. Null means the row has no translations and every client shows the untranslated column instead.`)
   .option(`--matrix-attribute <matrix-attribute>`, `Attribute name for matrix_basis 'attribute' — the key the rate request's \`attributes\` map is read at, and required with that basis (400 \`matrix_attribute_required\`). Free text: the set of attributes is the catalogue's, not this app's.`)
   .option(`--matrix-basis <matrix-basis>`, `The measure a matrix method prices its tiers over: total basket weight (in the market's weight unit), total item count, order value (the net or gross figure the market's free_above_compares names, else the bare order_value), or 'attribute' — any number the rate request carries under matrix_attribute. Null falls back to the tenant's matrix_basis_default. Ignored unless pricing_type is 'matrix'.`)
   .option(`--metadata <metadata>`, `Free-form jsonb the platform never reads or validates — whatever the merchant or their integration needs to keep beside the row (a customer number with the carrier, an ERP key, a label-printer id). The shape varies BY INTEGRATION, not by anything this app knows, so no key is declared and none is reserved; the example is one plausible instance rather than a schema. A flat map of scalars is the convention, and nothing enforces it.`)
   .option(`--position <position>`, `Sort order in the checkout (default 0) — a rate answer is returned in this order.`, parseInteger)
-  .option(`--price <price>`, `The fixed price (default 0), in \`currency\` — ignored for 'free' and 'matrix'.`, parseInteger)
+  .option(`--price <price>`, `The fixed price (default 0), in \`currency\` — ignored for 'free' and 'matrix'.`, parseNumber)
   .option(`--pricing-type <pricing-type>`, `Pricing model (default 'fixed'): 'fixed' is one price for every basket, 'free' is no price at all, 'matrix' is a tiered price read off this method's rate tiers. Only 'matrix' looks at matrix_basis, quote_above and the tier table.`)
-  .option(`--quote-above <quote-above>`, `Above this MATRIX MEASURE the method carries no automatic price: it is still offered, flagged \`quote_required\` with a reason, and the storefront shows 'shipping on request'. For bulky or overweight freight priced by hand. Null = every measure is priced automatically. A 'matrix' method only: set on any other, or left in place while the method moves off 'matrix', it is refused with 400 \`quote_above_not_matrix\`.`, parseInteger)
+  .option(`--quote-above <quote-above>`, `Above this MATRIX MEASURE the method carries no automatic price: it is still offered, flagged \`quote_required\` with a reason, and the storefront shows 'shipping on request'. For bulky or overweight freight priced by hand. Null = every measure is priced automatically. A 'matrix' method only: set on any other, or left in place while the method moves off 'matrix', it is refused with 400 \`quote_above_not_matrix\`.`, parseNumber)
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model, so an edit here does not silently throw them away.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks the source for what changed since it, and an operator reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh \`updated_at\` means somebody is maintaining by hand what a feed has stopped delivering.`)
   .option(`--tax-class <tax-class>`, `This method's own tax class, as a CODE into the buyer market's tax classes (markets.tax_classes) — never a rate. First step of the tax chain: unset falls back to the tenant's shipping_tax_class setting, then the market default. Not a foreign key and it could not be (ADR-0055); GET /shipping/tax-classes/{code}/usage is the integrity question markets asks in its place.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, carrier, carrierId, checkoutNotes, countries, currency, description, enabled, etaDaysMax, etaDaysMin, externalId, externalRefs, freeAbove, labels, matrixAttribute, matrixBasis, metadata, position, price, pricingType, quoteAbove, sourceData, sourceSyncedAt, taxClass } = await promptForMissing(
+        const { code, name, carrier, carrierId, checkoutNotes, countries, currency, description, enabled, etaDaysMax, etaDaysMin, externalId, externalRefs, freeAbove, labels, matrixAttribute, matrixBasis, metadata, position, price, pricingType, quoteAbove, sourceData, sourceSyncedAt, taxClass, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods`;
+        const _apiPath = "\/shipping\/methods";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -206,143 +220,181 @@ shippingMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (carrier !== undefined) {
-          _payload[`carrier`] = carrier;
+          _payload["carrier"] = carrier;
         }
         if (carrierId !== undefined) {
-          _payload[`carrier_id`] = carrierId;
+          _payload["carrier_id"] = carrierId;
         }
         if (checkoutNotes !== undefined) {
-          _payload[`checkout_notes`] = resolveBodyParam(checkoutNotes);
+          _payload["checkout_notes"] = resolveBodyParam(checkoutNotes);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (countries !== undefined) {
-          _payload[`countries`] = countries;
+          _payload["countries"] = countries;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (etaDaysMax !== undefined) {
-          _payload[`eta_days_max`] = etaDaysMax;
+          _payload["eta_days_max"] = etaDaysMax;
         }
         if (etaDaysMin !== undefined) {
-          _payload[`eta_days_min`] = etaDaysMin;
+          _payload["eta_days_min"] = etaDaysMin;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (freeAbove !== undefined) {
-          _payload[`free_above`] = freeAbove;
+          _payload["free_above"] = freeAbove;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (matrixAttribute !== undefined) {
-          _payload[`matrix_attribute`] = matrixAttribute;
+          _payload["matrix_attribute"] = matrixAttribute;
         }
         if (matrixBasis !== undefined) {
-          _payload[`matrix_basis`] = matrixBasis;
+          _payload["matrix_basis"] = matrixBasis;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (price !== undefined) {
-          _payload[`price`] = price;
+          _payload["price"] = price;
         }
         if (pricingType !== undefined) {
-          _payload[`pricing_type`] = pricingType;
+          _payload["pricing_type"] = pricingType;
         }
         if (quoteAbove !== undefined) {
-          _payload[`quote_above`] = quoteAbove;
+          _payload["quote_above"] = quoteAbove;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (taxClass !== undefined) {
-          _payload[`tax_class`] = taxClass;
+          _payload["tax_class"] = taxClass;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(shippingMethods.commands.at(-1)!, createSpecs, { method: "post" });
+const defaultsSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 shippingMethods
   .command(`defaults`)
   .description(`Runs the carrier seed first, then creates any missing method: the three lines a shop is expected to offer — standard, express and pickup. The app runs this itself on \`app.installed\`, so a fresh install already has them; calling it by hand afterwards is how a tenant that deleted one gets it back, and calling it twice costs nothing, because it reconciles rather than seeds. The seeded methods deliberately name no carrier: which carrier carries the standard method is a contract, not a default, and a method that says 'dhl' resolves to the seeded DHL row anyway.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          defaultsSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/defaults`;
+        const _apiPath = "\/shipping\/methods\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(shippingMethods.commands.at(-1)!, defaultsSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id.", type: "string", required: true, resource: { listPath: "/shipping/methods", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`delete`)
   .description(`Deleting one takes every \`shipping_rate_tiers\` row that points at it with it — the foreign keys decide that, not this route. So the whole rate matrix goes with the method, which is also why this never answers a conflict and why there is no way to recover the table afterwards — for a method a checkout may still be holding in a session, \`enabled: false\` is the safer edit.`)
   .option(`--id <id>`, `The row id.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`shipping-methods delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/shipping\/methods\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -365,16 +417,19 @@ shippingMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/shipping\/methods\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -408,6 +463,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this row, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`, and there is nowhere else to keep it between two runs. `raw` holds the source fields this app does not model, so an edit here does not silently throw them away.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this row was last confirmed against its source. A delta run asks the source for what changed since it, and an operator reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh `updated_at` means somebody is maintaining by hand what a feed has stopped delivering.", type: "string", required: false },
   { key: "taxClass", option: "--tax-class <tax-class>", name: "tax_class", description: "This method's own tax class, as a CODE into the buyer market's tax classes (markets.tax_classes) — never a rate. First step of the tax chain: unset falls back to the tenant's shipping_tax_class setting, then the market default. Not a foreign key and it could not be (ADR-0055); GET /shipping/tax-classes/{code}/usage is the integrity question markets asks in its place.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`update`)
@@ -430,29 +486,35 @@ shippingMethods
   .option(`--eta-days-min <eta-days-min>`, `Transit time lower bound in calendar days, for the checkout. Falls back to the carrier's when null.`, parseInteger)
   .option(`--external-id <external-id>`, `The key this method has in the system that OWNS it — the shipment method as an ERP numbers it, which is rarely the \`code\` a checkout stores. Unique per tenant where it is set, so a repeated import upserts on it instead of matching on a name; a method a merchant maintains here carries none.`)
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this method, keyed by system name — a second ERP, a marketplace's own carrier code, the shop this catalogue was migrated from. \`external_id\` names the leading system; this is the rest. Answered on read and carrying no query parameter: a jsonb column is compared as a WHOLE document, so a filter over part of one is refused. Look the row up by \`external_id\` and read this off the answer.`)
-  .option(`--free-above <free-above>`, `Free shipping at or above this order value — wins over every pricing model, including a matrix. Compared net or gross as the market's free_above_compares setting declares. Null falls back to the tenant's shop-wide free_shipping_threshold; a negative amount is refused with 400 \`invalid_free_above\`.`, parseInteger)
+  .option(`--free-above <free-above>`, `Free shipping at or above this order value — wins over every pricing model, including a matrix. Compared net or gross as the market's free_above_compares setting declares. Null falls back to the tenant's shop-wide free_shipping_threshold; a negative amount is refused with 400 \`invalid_free_above\`.`, parseNumber)
   .option(`--labels <labels>`, `Localized display names. A flat map keyed by locale — the Cockpit falls back to \`en\`. Null means the row has no translations and every client shows the untranslated column instead.`)
   .option(`--matrix-attribute <matrix-attribute>`, `Attribute name for matrix_basis 'attribute' — the key the rate request's \`attributes\` map is read at, and required with that basis (400 \`matrix_attribute_required\`). Free text: the set of attributes is the catalogue's, not this app's.`)
   .option(`--matrix-basis <matrix-basis>`, `The measure a matrix method prices its tiers over: total basket weight (in the market's weight unit), total item count, order value (the net or gross figure the market's free_above_compares names, else the bare order_value), or 'attribute' — any number the rate request carries under matrix_attribute. Null falls back to the tenant's matrix_basis_default. Ignored unless pricing_type is 'matrix'.`)
   .option(`--metadata <metadata>`, `Free-form jsonb the platform never reads or validates — whatever the merchant or their integration needs to keep beside the row (a customer number with the carrier, an ERP key, a label-printer id). The shape varies BY INTEGRATION, not by anything this app knows, so no key is declared and none is reserved; the example is one plausible instance rather than a schema. A flat map of scalars is the convention, and nothing enforces it.`)
   .option(`--name <name>`, `Display name shown in the checkout.`)
   .option(`--position <position>`, `Sort order in the checkout (default 0) — a rate answer is returned in this order.`, parseInteger)
-  .option(`--price <price>`, `The fixed price (default 0), in \`currency\` — ignored for 'free' and 'matrix'.`, parseInteger)
+  .option(`--price <price>`, `The fixed price (default 0), in \`currency\` — ignored for 'free' and 'matrix'.`, parseNumber)
   .option(`--pricing-type <pricing-type>`, `Pricing model (default 'fixed'): 'fixed' is one price for every basket, 'free' is no price at all, 'matrix' is a tiered price read off this method's rate tiers. Only 'matrix' looks at matrix_basis, quote_above and the tier table.`)
-  .option(`--quote-above <quote-above>`, `Above this MATRIX MEASURE the method carries no automatic price: it is still offered, flagged \`quote_required\` with a reason, and the storefront shows 'shipping on request'. For bulky or overweight freight priced by hand. Null = every measure is priced automatically. A 'matrix' method only: set on any other, or left in place while the method moves off 'matrix', it is refused with 400 \`quote_above_not_matrix\`.`, parseInteger)
+  .option(`--quote-above <quote-above>`, `Above this MATRIX MEASURE the method carries no automatic price: it is still offered, flagged \`quote_required\` with a reason, and the storefront shows 'shipping on request'. For bulky or overweight freight priced by hand. Null = every measure is priced automatically. A 'matrix' method only: set on any other, or left in place while the method moves off 'matrix', it is refused with 400 \`quote_above_not_matrix\`.`, parseNumber)
   .option(`--source-data <source-data>`, `What the source said about this row, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`, and there is nowhere else to keep it between two runs. \`raw\` holds the source fields this app does not model, so an edit here does not silently throw them away.`)
   .option(`--source-synced-at <source-synced-at>`, `When this row was last confirmed against its source. A delta run asks the source for what changed since it, and an operator reads it to see that a feed has gone quiet. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed — so a stale value beside a fresh \`updated_at\` means somebody is maintaining by hand what a feed has stopped delivering.`)
   .option(`--tax-class <tax-class>`, `This method's own tax class, as a CODE into the buyer market's tax classes (markets.tax_classes) — never a rate. First step of the tax chain: unset falls back to the tenant's shipping_tax_class setting, then the market default. Not a foreign key and it could not be (ADR-0055); GET /shipping/tax-classes/{code}/usage is the integrity question markets asks in its place.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, carrier, carrierId, checkoutNotes, code, countries, currency, description, enabled, etaDaysMax, etaDaysMin, externalId, externalRefs, freeAbove, labels, matrixAttribute, matrixBasis, metadata, name, position, price, pricingType, quoteAbove, sourceData, sourceSyncedAt, taxClass } = await promptForMissing(
+        const { id, carrier, carrierId, checkoutNotes, code, countries, currency, description, enabled, etaDaysMax, etaDaysMin, externalId, externalRefs, freeAbove, labels, matrixAttribute, matrixBasis, metadata, name, position, price, pricingType, quoteAbove, sourceData, sourceSyncedAt, taxClass, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/shipping\/methods\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -462,88 +524,94 @@ shippingMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (carrier !== undefined) {
-          _payload[`carrier`] = carrier;
+          _payload["carrier"] = carrier;
         }
         if (carrierId !== undefined) {
-          _payload[`carrier_id`] = carrierId;
+          _payload["carrier_id"] = carrierId;
         }
         if (checkoutNotes !== undefined) {
-          _payload[`checkout_notes`] = resolveBodyParam(checkoutNotes);
+          _payload["checkout_notes"] = resolveBodyParam(checkoutNotes);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (countries !== undefined) {
-          _payload[`countries`] = countries;
+          _payload["countries"] = countries;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (etaDaysMax !== undefined) {
-          _payload[`eta_days_max`] = etaDaysMax;
+          _payload["eta_days_max"] = etaDaysMax;
         }
         if (etaDaysMin !== undefined) {
-          _payload[`eta_days_min`] = etaDaysMin;
+          _payload["eta_days_min"] = etaDaysMin;
         }
         if (externalId !== undefined) {
-          _payload[`external_id`] = externalId;
+          _payload["external_id"] = externalId;
         }
         if (externalRefs !== undefined) {
-          _payload[`external_refs`] = resolveBodyParam(externalRefs);
+          _payload["external_refs"] = resolveBodyParam(externalRefs);
         }
         if (freeAbove !== undefined) {
-          _payload[`free_above`] = freeAbove;
+          _payload["free_above"] = freeAbove;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (matrixAttribute !== undefined) {
-          _payload[`matrix_attribute`] = matrixAttribute;
+          _payload["matrix_attribute"] = matrixAttribute;
         }
         if (matrixBasis !== undefined) {
-          _payload[`matrix_basis`] = matrixBasis;
+          _payload["matrix_basis"] = matrixBasis;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (price !== undefined) {
-          _payload[`price`] = price;
+          _payload["price"] = price;
         }
         if (pricingType !== undefined) {
-          _payload[`pricing_type`] = pricingType;
+          _payload["pricing_type"] = pricingType;
         }
         if (quoteAbove !== undefined) {
-          _payload[`quote_above`] = quoteAbove;
+          _payload["quote_above"] = quoteAbove;
         }
         if (sourceData !== undefined) {
-          _payload[`source_data`] = resolveBodyParam(sourceData);
+          _payload["source_data"] = resolveBodyParam(sourceData);
         }
         if (sourceSyncedAt !== undefined) {
-          _payload[`source_synced_at`] = sourceSyncedAt;
+          _payload["source_synced_at"] = sourceSyncedAt;
         }
         if (taxClass !== undefined) {
-          _payload[`tax_class`] = taxClass;
+          _payload["tax_class"] = taxClass;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -566,7 +634,7 @@ shippingMethods
   .option(`--limit <limit>`, `Page size (default 50, max 200). A value outside the range is clamped rather than refused, and \`page.limit\` echoes what was applied.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). The next page is \`page.offset + page.returned\`.`, parseInteger)
   .option(`--order <order>`, `Sort as 'column.asc' | 'column.desc' — a bare 'column' sorts ascending. The column must be one this entity has; anything else is a 400 from the data plane.`)
-  .option(`--from-value <from-value>`, `Exact-match filter on \`from_value\`. The tier at exactly this threshold. (tenant_id, method_id, from_value) is unique, so this addresses one row of the matrix by what it MEANS rather than by an id a bulk replace has already thrown away.`, parseInteger)
+  .option(`--from-value <from-value>`, `Exact-match filter on \`from_value\`. The tier at exactly this threshold. (tenant_id, method_id, from_value) is unique, so this addresses one row of the matrix by what it MEANS rather than by an id a bulk replace has already thrown away.`, parseNumber)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -582,35 +650,38 @@ shippingMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{method_id}/tiers`.replace(`{method_id}`, methodId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/shipping\/methods\/{method_id}\/tiers".replace("{method_id}", encodeURIComponent(simpleValue(methodId, false, false)));
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (fromValue !== undefined) {
-          _payload[`from_value`] = fromValue;
+          appendQuery(_query, "from_value", fromValue, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -622,25 +693,32 @@ const tiersCreateSpecs: PromptSpec[] = [
   { key: "fromValue", option: "--from-value <from-value>", name: "from_value", description: "Lower bound of this tier, in the method's matrix measure — kilograms (or whatever the market's `weight_unit` names, converted through its factor) for a weight matrix, items for quantity, money in the method's currency for order_value, and the raw attribute value for 'attribute'. INCLUSIVE: the tier applies from this value upward, and the tier that wins is the one with the highest from_value at or below the measured value, so a measure of exactly 10 is priced by the tier at 10 rather than the one below it. The last tier has no upper bound. Unique per method — a second tier at the same threshold is a 409, because which of the two won would be whatever the database returned first. Defaults to 0.", type: "number", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Display order in the matrix editor (default 0; a bulk replace derives it from the array index). Pricing reads from_value, never this.", type: "integer", required: false },
   { key: "price", option: "--price <price>", name: "price", description: "What this tier costs, in the method's currency. Charged in full for the whole consignment — a matrix is a lookup table, not a rate per unit. Defaults to 0.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`tiers-create`)
   .description(`A rate tier is one row of a matrix method's price table: a \`from_value\` threshold and the price charged at or above it. The bound is INCLUSIVE and the winning tier is the one with the highest \`from_value\` at or below the measured value, so a measure of exactly 10 is priced by the tier at 10. What the number measures is the method's \`matrix_basis\` — kilograms in the market's own weight unit, items, money in the method's currency, or a named attribute — and the last tier has no upper bound. This adds ONE row to the table of the method in the path, leaving the rest alone — the edit for a merchant who has added a heavier bracket. To lay a whole table down at once use PUT …/tiers (set semantics) or POST …/tiers/ladder (evenly stepped), and note that both of those DISCARD the ids of the rows they replace. Two rows of this tenant may not share the combination of \`method_id\` + \`from_value\` — that is the 409. \`method_id\` is taken from the path on every write, so a body naming a different method is ignored rather than obeyed.`)
   .alias("shipping-tiers-create")
   .option(`--method-id <method-id>`, `The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.`)
-  .option(`--from-value <from-value>`, `Lower bound of this tier, in the method's matrix measure — kilograms (or whatever the market's \`weight_unit\` names, converted through its factor) for a weight matrix, items for quantity, money in the method's currency for order_value, and the raw attribute value for 'attribute'. INCLUSIVE: the tier applies from this value upward, and the tier that wins is the one with the highest from_value at or below the measured value, so a measure of exactly 10 is priced by the tier at 10 rather than the one below it. The last tier has no upper bound. Unique per method — a second tier at the same threshold is a 409, because which of the two won would be whatever the database returned first. Defaults to 0.`, parseInteger)
+  .option(`--from-value <from-value>`, `Lower bound of this tier, in the method's matrix measure — kilograms (or whatever the market's \`weight_unit\` names, converted through its factor) for a weight matrix, items for quantity, money in the method's currency for order_value, and the raw attribute value for 'attribute'. INCLUSIVE: the tier applies from this value upward, and the tier that wins is the one with the highest from_value at or below the measured value, so a measure of exactly 10 is priced by the tier at 10 rather than the one below it. The last tier has no upper bound. Unique per method — a second tier at the same threshold is a 409, because which of the two won would be whatever the database returned first. Defaults to 0.`, parseNumber)
   .option(`--position <position>`, `Display order in the matrix editor (default 0; a bulk replace derives it from the array index). Pricing reads from_value, never this.`, parseInteger)
-  .option(`--price <price>`, `What this tier costs, in the method's currency. Charged in full for the whole consignment — a matrix is a lookup table, not a rate per unit. Defaults to 0.`, parseInteger)
+  .option(`--price <price>`, `What this tier costs, in the method's currency. Charged in full for the whole consignment — a matrix is a lookup table, not a rate per unit. Defaults to 0.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { methodId, fromValue, position, price } = await promptForMissing(
+        const { methodId, fromValue, position, price, idempotencyKey } = await promptForMissing(
           _options,
           tiersCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{method_id}/tiers`.replace(`{method_id}`, methodId);
+        const _apiPath = "\/shipping\/methods\/{method_id}\/tiers".replace("{method_id}", encodeURIComponent(simpleValue(methodId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -650,22 +728,28 @@ shippingMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (fromValue !== undefined) {
-          _payload[`from_value`] = fromValue;
+          _payload["from_value"] = fromValue;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (price !== undefined) {
-          _payload[`price`] = price;
+          _payload["price"] = price;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -674,24 +758,31 @@ shippingMethods
 registerPromptSpecs(shippingMethods.commands.at(-1)!, tiersCreateSpecs, { method: "post" });
 const tiersReplaceSpecs: PromptSpec[] = [
   { key: "methodId", option: "--method-id <method-id>", name: "method_id", description: "The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.", type: "string", required: true, resource: { listPath: "/shipping/methods", hasLimit: true } },
-  { key: "tiers", option: "--tiers [tiers...]", name: "tiers", description: "The complete new tier set (set semantics) — positions are derived from the array order. An empty array clears the matrix, and a matrix method with no tiers quotes nothing.", type: "array", required: true },
+  { key: "tiers", option: "--tiers <tiers>", name: "tiers", description: "The complete new tier set (set semantics) — positions are derived from the array order. An empty array clears the matrix, and a matrix method with no tiers quotes nothing.", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`tiers-replace`)
   .description(`The write behind a table editor: a merchant edits the whole matrix on screen and saves it in one call, rather than diffing it into a row added here and a row deleted there. Set semantics, and it replaces EVERY tier the method had: the tiers this method has afterwards are exactly the ones handed in, positions derived from the array order. An empty \`tiers\` array clears the table — and a matrix method with no tiers quotes nothing, with a reason.`)
   .alias("shipping-tiers-replace")
   .option(`--method-id <method-id>`, `The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.`)
-  .option(`--tiers [tiers...]`, `The complete new tier set (set semantics) — positions are derived from the array order. An empty array clears the matrix, and a matrix method with no tiers quotes nothing.`)
+  .option(`--tiers <tiers>`, `The complete new tier set (set semantics) — positions are derived from the array order. An empty array clears the matrix, and a matrix method with no tiers quotes nothing.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { methodId, tiers } = await promptForMissing(
+        const { methodId, tiers, idempotencyKey } = await promptForMissing(
           _options,
           tiersReplaceSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{method_id}/tiers`.replace(`{method_id}`, methodId);
+        const _apiPath = "\/shipping\/methods\/{method_id}\/tiers".replace("{method_id}", encodeURIComponent(simpleValue(methodId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -701,16 +792,22 @@ shippingMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (tiers !== undefined) {
-          _payload[`tiers`] = tiers;
+          _payload["tiers"] = resolveBodyParam(tiers);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -725,33 +822,40 @@ const tiersLadderSpecs: PromptSpec[] = [
   { key: "fromValue", option: "--from-value <from-value>", name: "from_value", description: "First tier threshold (default 0), in the method's matrix measure.", type: "number", required: false },
   { key: "replace", option: "--replace <replace>", name: "replace", description: "Replace the whole table (default true) or append to it.", type: "boolean", required: false },
   { key: "stepPrice", option: "--step-price <step-price>", name: "step_price", description: "Added to each subsequent tier (default 0). A negative value is allowed as long as no tier ends up below 0.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`tiers-ladder`)
   .description(`The tier table a merchant describes in words — "0 to 30 kg, every 5 kg, €4.90 plus €2 a step" — without typing every row. Replaces the method's tiers by default (set replace=false to append).`)
   .alias("shipping-tiers-ladder")
   .option(`--method-id <method-id>`, `The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.`)
-  .option(`--base-price <base-price>`, `Price of the first tier.`, parseInteger)
-  .option(`--step <step>`, `Distance between two tiers. Must be > 0.`, parseInteger)
-  .option(`--to-value <to-value>`, `Last tier threshold. The final tier keeps applying above it — a matrix has no upper bound. Must be >= from_value.`, parseInteger)
-  .option(`--from-value <from-value>`, `First tier threshold (default 0), in the method's matrix measure.`, parseInteger)
+  .option(`--base-price <base-price>`, `Price of the first tier.`, parseNumber)
+  .option(`--step <step>`, `Distance between two tiers. Must be > 0.`, parseNumber)
+  .option(`--to-value <to-value>`, `Last tier threshold. The final tier keeps applying above it — a matrix has no upper bound. Must be >= from_value.`, parseNumber)
+  .option(`--from-value <from-value>`, `First tier threshold (default 0), in the method's matrix measure.`, parseNumber)
   .option(
     `--replace [value]`,
     `Replace the whole table (default true) or append to it.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(`--step-price <step-price>`, `Added to each subsequent tier (default 0). A negative value is allowed as long as no tier ends up below 0.`, parseInteger)
+  .option(`--step-price <step-price>`, `Added to each subsequent tier (default 0). A negative value is allowed as long as no tier ends up below 0.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { methodId, basePrice, step, toValue, fromValue, replace, stepPrice } = await promptForMissing(
+        const { methodId, basePrice, step, toValue, fromValue, replace, stepPrice, idempotencyKey } = await promptForMissing(
           _options,
           tiersLadderSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{method_id}/tiers/ladder`.replace(`{method_id}`, methodId);
+        const _apiPath = "\/shipping\/methods\/{method_id}\/tiers\/ladder".replace("{method_id}", encodeURIComponent(simpleValue(methodId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -761,31 +865,37 @@ shippingMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (basePrice !== undefined) {
-          _payload[`base_price`] = basePrice;
+          _payload["base_price"] = basePrice;
         }
         if (fromValue !== undefined) {
-          _payload[`from_value`] = fromValue;
+          _payload["from_value"] = fromValue;
         }
         if (replace !== undefined) {
-          _payload[`replace`] = replace;
+          _payload["replace"] = replace;
         }
         if (step !== undefined) {
-          _payload[`step`] = step;
+          _payload["step"] = step;
         }
         if (stepPrice !== undefined) {
-          _payload[`step_price`] = stepPrice;
+          _payload["step_price"] = stepPrice;
         }
         if (toValue !== undefined) {
-          _payload[`to_value`] = toValue;
+          _payload["to_value"] = toValue;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -795,6 +905,7 @@ registerPromptSpecs(shippingMethods.commands.at(-1)!, tiersLadderSpecs, { method
 const tiersDeleteSpecs: PromptSpec[] = [
   { key: "methodId", option: "--method-id <method-id>", name: "method_id", description: "The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.", type: "string", required: true, resource: { listPath: "/shipping/methods", hasLimit: true } },
   { key: "id", option: "--id <id>", name: "id", description: "The row id.", type: "string", required: true, resource: { listPath: "/shipping/methods/{method_id}/tiers", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`tiers-delete`)
@@ -802,26 +913,37 @@ shippingMethods
   .alias("shipping-tiers-delete")
   .option(`--method-id <method-id>`, `The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.`)
   .option(`--id <id>`, `The row id.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { methodId, id } = await promptForMissing(
+        const { methodId, id, idempotencyKey } = await promptForMissing(
           _options,
           tiersDeleteSpecs,
           _command,
         );
         await confirmDestructive(`shipping-methods tiers-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{method_id}/tiers/{id}`.replace(`{method_id}`, methodId).replace(`{id}`, id);
+        const _apiPath = "\/shipping\/methods\/{method_id}\/tiers\/{id}".replace("{method_id}", encodeURIComponent(simpleValue(methodId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -847,16 +969,19 @@ shippingMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{method_id}/tiers/{id}`.replace(`{method_id}`, methodId).replace(`{id}`, id);
+        const _apiPath = "\/shipping\/methods\/{method_id}\/tiers\/{id}".replace("{method_id}", encodeURIComponent(simpleValue(methodId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -869,6 +994,7 @@ const tiersUpdateSpecs: PromptSpec[] = [
   { key: "fromValue", option: "--from-value <from-value>", name: "from_value", description: "Lower bound of this tier, in the method's matrix measure — kilograms (or whatever the market's `weight_unit` names, converted through its factor) for a weight matrix, items for quantity, money in the method's currency for order_value, and the raw attribute value for 'attribute'. INCLUSIVE: the tier applies from this value upward, and the tier that wins is the one with the highest from_value at or below the measured value, so a measure of exactly 10 is priced by the tier at 10 rather than the one below it. The last tier has no upper bound. Unique per method — a second tier at the same threshold is a 409, because which of the two won would be whatever the database returned first. Defaults to 0.", type: "number", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Display order in the matrix editor (default 0; a bulk replace derives it from the array index). Pricing reads from_value, never this.", type: "integer", required: false },
   { key: "price", option: "--price <price>", name: "price", description: "What this tier costs, in the method's currency. Charged in full for the whole consignment — a matrix is a lookup table, not a rate per unit. Defaults to 0.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`tiers-update`)
@@ -876,19 +1002,25 @@ shippingMethods
   .alias("shipping-tiers-update")
   .option(`--method-id <method-id>`, `The shipping method these tiers belong to. A method this tenant does not have is a 404, never an empty page.`)
   .option(`--id <id>`, `The row id.`)
-  .option(`--from-value <from-value>`, `Lower bound of this tier, in the method's matrix measure — kilograms (or whatever the market's \`weight_unit\` names, converted through its factor) for a weight matrix, items for quantity, money in the method's currency for order_value, and the raw attribute value for 'attribute'. INCLUSIVE: the tier applies from this value upward, and the tier that wins is the one with the highest from_value at or below the measured value, so a measure of exactly 10 is priced by the tier at 10 rather than the one below it. The last tier has no upper bound. Unique per method — a second tier at the same threshold is a 409, because which of the two won would be whatever the database returned first. Defaults to 0.`, parseInteger)
+  .option(`--from-value <from-value>`, `Lower bound of this tier, in the method's matrix measure — kilograms (or whatever the market's \`weight_unit\` names, converted through its factor) for a weight matrix, items for quantity, money in the method's currency for order_value, and the raw attribute value for 'attribute'. INCLUSIVE: the tier applies from this value upward, and the tier that wins is the one with the highest from_value at or below the measured value, so a measure of exactly 10 is priced by the tier at 10 rather than the one below it. The last tier has no upper bound. Unique per method — a second tier at the same threshold is a 409, because which of the two won would be whatever the database returned first. Defaults to 0.`, parseNumber)
   .option(`--position <position>`, `Display order in the matrix editor (default 0; a bulk replace derives it from the array index). Pricing reads from_value, never this.`, parseInteger)
-  .option(`--price <price>`, `What this tier costs, in the method's currency. Charged in full for the whole consignment — a matrix is a lookup table, not a rate per unit. Defaults to 0.`, parseInteger)
+  .option(`--price <price>`, `What this tier costs, in the method's currency. Charged in full for the whole consignment — a matrix is a lookup table, not a rate per unit. Defaults to 0.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { methodId, id, fromValue, position, price } = await promptForMissing(
+        const { methodId, id, fromValue, position, price, idempotencyKey } = await promptForMissing(
           _options,
           tiersUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/methods/{method_id}/tiers/{id}`.replace(`{method_id}`, methodId).replace(`{id}`, id);
+        const _apiPath = "\/shipping\/methods\/{method_id}\/tiers\/{id}".replace("{method_id}", encodeURIComponent(simpleValue(methodId, false, false))).replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -898,22 +1030,28 @@ shippingMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (fromValue !== undefined) {
-          _payload[`from_value`] = fromValue;
+          _payload["from_value"] = fromValue;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (price !== undefined) {
-          _payload[`price`] = price;
+          _payload["price"] = price;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -932,6 +1070,7 @@ const ratesSpecs: PromptSpec[] = [
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "Total quantity — measure for quantity matrices. Below 0 is refused with 400 `negative_measure`.", type: "number", required: false },
   { key: "weight", option: "--weight <weight>", name: "weight", description: "Total weight — measure for weight matrices. Read in weight_unit and converted to the unit the tiers are keyed in. Below 0 is refused with 400 `negative_measure`.", type: "number", required: false },
   { key: "weightUnit", option: "--weight-unit <weight-unit>", name: "weight_unit", description: "The unit `weight` is expressed in, as a CODE into the tenant's own weight units (GET /shipping/weight-units). Omitted, it is the unit this market quotes in. A unit the tenant does not keep is a 400; one the merchant retired is a 409 (`weight_unit_inactive`) unless it is the unit this market still quotes in — a mis-read weight prices the wrong bracket silently, and guessing is worse than refusing.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 shippingMethods
   .command(`rates`)
@@ -942,22 +1081,28 @@ shippingMethods
   .option(`--country <country>`, `Destination ISO 3166-1 alpha-2 code — compared upper-cased against method and carrier country restrictions. Omitted or null: every method that restricts by country is excluded, with a reason.`)
   .option(`--currency <currency>`, `ISO 4217 code the checkout prices in, compared without regard to case. A method priced in another currency is excluded with a reason — this app converts nothing. Omitted or null: every method is offered, and each rate carries its method's own currency.`)
   .option(`--market-id <market-id>`, `Buyer market for tax resolution. Omitted: the market matching \`country\`, else the tenant's sole market — never an arbitrary one. An id naming no market of this tenant quotes no tax, with the reason \`unknown_market\`.`)
-  .option(`--order-value <order-value>`, `Order value (default 0) — the fallback figure for order_value matrices and free-above thresholds when the sided value the market's free_above_compares names is not sent. Taken to be on that basis. Below 0 is refused with 400 \`negative_measure\`.`, parseInteger)
-  .option(`--order-value-gross <order-value-gross>`, `Order value including tax. Compared against free-above thresholds, and measured by order_value matrices, when free_above_compares is 'gross'.`, parseInteger)
-  .option(`--order-value-net <order-value-net>`, `Order value excluding tax. Compared against free-above thresholds, and measured by order_value matrices, when free_above_compares is 'net'.`, parseInteger)
-  .option(`--quantity <quantity>`, `Total quantity — measure for quantity matrices. Below 0 is refused with 400 \`negative_measure\`.`, parseInteger)
-  .option(`--weight <weight>`, `Total weight — measure for weight matrices. Read in weight_unit and converted to the unit the tiers are keyed in. Below 0 is refused with 400 \`negative_measure\`.`, parseInteger)
+  .option(`--order-value <order-value>`, `Order value (default 0) — the fallback figure for order_value matrices and free-above thresholds when the sided value the market's free_above_compares names is not sent. Taken to be on that basis. Below 0 is refused with 400 \`negative_measure\`.`, parseNumber)
+  .option(`--order-value-gross <order-value-gross>`, `Order value including tax. Compared against free-above thresholds, and measured by order_value matrices, when free_above_compares is 'gross'.`, parseNumber)
+  .option(`--order-value-net <order-value-net>`, `Order value excluding tax. Compared against free-above thresholds, and measured by order_value matrices, when free_above_compares is 'net'.`, parseNumber)
+  .option(`--quantity <quantity>`, `Total quantity — measure for quantity matrices. Below 0 is refused with 400 \`negative_measure\`.`, parseNumber)
+  .option(`--weight <weight>`, `Total weight — measure for weight matrices. Read in weight_unit and converted to the unit the tiers are keyed in. Below 0 is refused with 400 \`negative_measure\`.`, parseNumber)
   .option(`--weight-unit <weight-unit>`, `The unit \`weight\` is expressed in, as a CODE into the tenant's own weight units (GET /shipping/weight-units). Omitted, it is the unit this market quotes in. A unit the tenant does not keep is a 400; one the merchant retired is a 409 (\`weight_unit_inactive\`) unless it is the unit this market still quotes in — a mis-read weight prices the wrong bracket silently, and guessing is worse than refusing.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { at, attributes, country, currency, marketId, orderValue, orderValueGross, orderValueNet, quantity, weight, weightUnit } = await promptForMissing(
+        const { at, attributes, country, currency, marketId, orderValue, orderValueGross, orderValueNet, quantity, weight, weightUnit, idempotencyKey } = await promptForMissing(
           _options,
           ratesSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/rates`;
+        const _apiPath = "\/shipping\/rates";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -967,46 +1112,52 @@ shippingMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (at !== undefined) {
-          _payload[`at`] = at;
+          _payload["at"] = at;
         }
         if (attributes !== undefined) {
-          _payload[`attributes`] = resolveBodyParam(attributes);
+          _payload["attributes"] = resolveBodyParam(attributes);
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (marketId !== undefined) {
-          _payload[`market_id`] = marketId;
+          _payload["market_id"] = marketId;
         }
         if (orderValue !== undefined) {
-          _payload[`order_value`] = orderValue;
+          _payload["order_value"] = orderValue;
         }
         if (orderValueGross !== undefined) {
-          _payload[`order_value_gross`] = orderValueGross;
+          _payload["order_value_gross"] = orderValueGross;
         }
         if (orderValueNet !== undefined) {
-          _payload[`order_value_net`] = orderValueNet;
+          _payload["order_value_net"] = orderValueNet;
         }
         if (quantity !== undefined) {
-          _payload[`quantity`] = quantity;
+          _payload["quantity"] = quantity;
         }
         if (weight !== undefined) {
-          _payload[`weight`] = weight;
+          _payload["weight"] = weight;
         }
         if (weightUnit !== undefined) {
-          _payload[`weight_unit`] = weightUnit;
+          _payload["weight_unit"] = weightUnit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1030,16 +1181,19 @@ shippingMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/shipping/tax-classes/{code}/usage`.replace(`{code}`, code);
+        const _apiPath = "\/shipping\/tax-classes\/{code}\/usage".replace("{code}", encodeURIComponent(simpleValue(code, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,8 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
 import { resolveFileParam } from "../utils/deployment.js";
-import { resolveBodyParam } from "../../utils.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -11,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -19,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const sites = new Command("sites")
+export const sites = commandGroup("sites")
   .description(
     commandDescriptions["sites"] ??
       `Static sites and their deployments.`,
@@ -61,32 +64,35 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sites";
+        const _query: QueryPair[] = [];
         if (queries !== undefined) {
-          _payload[`queries`] = queries;
+          appendQuery(_query, "queries", queries, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (total !== undefined) {
-          _payload[`total`] = total;
+          appendQuery(_query, "total", total, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -167,7 +173,8 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites`;
+        const _apiPath = "\/sites";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -177,73 +184,76 @@ sites
           Object.assign(_payload, body as RequestParams);
         }
         if (adapter !== undefined) {
-          _payload[`adapter`] = adapter;
+          _payload["adapter"] = adapter;
         }
         if (buildCommand !== undefined) {
-          _payload[`buildCommand`] = buildCommand;
+          _payload["buildCommand"] = buildCommand;
         }
         if (buildRuntime !== undefined) {
-          _payload[`buildRuntime`] = buildRuntime;
+          _payload["buildRuntime"] = buildRuntime;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (fallbackFile !== undefined) {
-          _payload[`fallbackFile`] = fallbackFile;
+          _payload["fallbackFile"] = fallbackFile;
         }
         if (framework !== undefined) {
-          _payload[`framework`] = framework;
+          _payload["framework"] = framework;
         }
         if (installCommand !== undefined) {
-          _payload[`installCommand`] = installCommand;
+          _payload["installCommand"] = installCommand;
         }
         if (installationId !== undefined) {
-          _payload[`installationId`] = installationId;
+          _payload["installationId"] = installationId;
         }
         if (logging !== undefined) {
-          _payload[`logging`] = logging;
+          _payload["logging"] = logging;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (outputDirectory !== undefined) {
-          _payload[`outputDirectory`] = outputDirectory;
+          _payload["outputDirectory"] = outputDirectory;
         }
         if (providerBranch !== undefined) {
-          _payload[`providerBranch`] = providerBranch;
+          _payload["providerBranch"] = providerBranch;
         }
         if (providerRepositoryId !== undefined) {
-          _payload[`providerRepositoryId`] = providerRepositoryId;
+          _payload["providerRepositoryId"] = providerRepositoryId;
         }
         if (providerRootDirectory !== undefined) {
-          _payload[`providerRootDirectory`] = providerRootDirectory;
+          _payload["providerRootDirectory"] = providerRootDirectory;
         }
         if (providerSilentMode !== undefined) {
-          _payload[`providerSilentMode`] = providerSilentMode;
+          _payload["providerSilentMode"] = providerSilentMode;
         }
         if (siteId !== undefined) {
-          _payload[`siteId`] = siteId;
+          _payload["siteId"] = siteId;
         }
         if (specification !== undefined) {
-          _payload[`specification`] = specification;
+          _payload["specification"] = specification;
         }
         if (timeout !== undefined) {
-          _payload[`timeout`] = timeout;
+          _payload["timeout"] = timeout;
         }
         if (vcsPreviewsEnabled !== undefined) {
-          _payload[`vcsPreviewsEnabled`] = vcsPreviewsEnabled;
+          _payload["vcsPreviewsEnabled"] = vcsPreviewsEnabled;
         }
         if (vcsTriggerMode !== undefined) {
-          _payload[`vcsTriggerMode`] = vcsTriggerMode;
+          _payload["vcsTriggerMode"] = vcsTriggerMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -271,23 +281,26 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/frameworks`;
+        const _apiPath = "\/sites\/frameworks";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -315,23 +328,26 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/specifications`;
+        const _apiPath = "\/sites\/specifications";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -355,16 +371,18 @@ sites
         );
         await confirmDestructive(`sites delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -387,16 +405,19 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -477,7 +498,8 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -487,70 +509,73 @@ sites
           Object.assign(_payload, body as RequestParams);
         }
         if (adapter !== undefined) {
-          _payload[`adapter`] = adapter;
+          _payload["adapter"] = adapter;
         }
         if (buildCommand !== undefined) {
-          _payload[`buildCommand`] = buildCommand;
+          _payload["buildCommand"] = buildCommand;
         }
         if (buildRuntime !== undefined) {
-          _payload[`buildRuntime`] = buildRuntime;
+          _payload["buildRuntime"] = buildRuntime;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (fallbackFile !== undefined) {
-          _payload[`fallbackFile`] = fallbackFile;
+          _payload["fallbackFile"] = fallbackFile;
         }
         if (framework !== undefined) {
-          _payload[`framework`] = framework;
+          _payload["framework"] = framework;
         }
         if (installCommand !== undefined) {
-          _payload[`installCommand`] = installCommand;
+          _payload["installCommand"] = installCommand;
         }
         if (installationId !== undefined) {
-          _payload[`installationId`] = installationId;
+          _payload["installationId"] = installationId;
         }
         if (logging !== undefined) {
-          _payload[`logging`] = logging;
+          _payload["logging"] = logging;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (outputDirectory !== undefined) {
-          _payload[`outputDirectory`] = outputDirectory;
+          _payload["outputDirectory"] = outputDirectory;
         }
         if (providerBranch !== undefined) {
-          _payload[`providerBranch`] = providerBranch;
+          _payload["providerBranch"] = providerBranch;
         }
         if (providerRepositoryId !== undefined) {
-          _payload[`providerRepositoryId`] = providerRepositoryId;
+          _payload["providerRepositoryId"] = providerRepositoryId;
         }
         if (providerRootDirectory !== undefined) {
-          _payload[`providerRootDirectory`] = providerRootDirectory;
+          _payload["providerRootDirectory"] = providerRootDirectory;
         }
         if (providerSilentMode !== undefined) {
-          _payload[`providerSilentMode`] = providerSilentMode;
+          _payload["providerSilentMode"] = providerSilentMode;
         }
         if (specification !== undefined) {
-          _payload[`specification`] = specification;
+          _payload["specification"] = specification;
         }
         if (timeout !== undefined) {
-          _payload[`timeout`] = timeout;
+          _payload["timeout"] = timeout;
         }
         if (vcsPreviewsEnabled !== undefined) {
-          _payload[`vcsPreviewsEnabled`] = vcsPreviewsEnabled;
+          _payload["vcsPreviewsEnabled"] = vcsPreviewsEnabled;
         }
         if (vcsTriggerMode !== undefined) {
-          _payload[`vcsTriggerMode`] = vcsTriggerMode;
+          _payload["vcsTriggerMode"] = vcsTriggerMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -575,7 +600,8 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployment`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}\/deployment".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -585,16 +611,19 @@ sites
           Object.assign(_payload, body as RequestParams);
         }
         if (deploymentId !== undefined) {
-          _payload[`deploymentId`] = deploymentId;
+          _payload["deploymentId"] = deploymentId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -635,32 +664,35 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments`.replace(`{siteId}`, siteId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sites\/{siteId}\/deployments".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         if (queries !== undefined) {
-          _payload[`queries`] = queries;
+          appendQuery(_query, "queries", queries, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (total !== undefined) {
-          _payload[`total`] = total;
+          appendQuery(_query, "total", total, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -695,7 +727,8 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}\/deployments".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -705,31 +738,34 @@ sites
           Object.assign(_payload, body as RequestParams);
         }
         if (activate !== undefined) {
-          _payload[`activate`] = activate;
+          _payload["activate"] = activate;
         }
         if (buildCommand !== undefined) {
-          _payload[`buildCommand`] = buildCommand;
+          _payload["buildCommand"] = buildCommand;
         }
         if (code !== undefined) {
-          _payload[`code`] = code !== undefined ? await resolveFileParam(code) : undefined;
+          _payload["code"] = code !== undefined ? await resolveFileParam(code) : undefined;
         }
         if (installCommand !== undefined) {
-          _payload[`installCommand`] = installCommand;
+          _payload["installCommand"] = installCommand;
         }
         if (outputDirectory !== undefined) {
-          _payload[`outputDirectory`] = outputDirectory;
+          _payload["outputDirectory"] = outputDirectory;
         }
         if (releaseMode !== undefined) {
-          _payload[`releaseMode`] = releaseMode;
+          _payload["releaseMode"] = releaseMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "multipart/form-data",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -754,7 +790,8 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments/duplicate`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}\/deployments\/duplicate".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -764,16 +801,19 @@ sites
           Object.assign(_payload, body as RequestParams);
         }
         if (deploymentId !== undefined) {
-          _payload[`deploymentId`] = deploymentId;
+          _payload["deploymentId"] = deploymentId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -815,7 +855,8 @@ Unlike app templates, site templates have no listing on this API — that catalo
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments/template`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}\/deployments\/template".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -825,31 +866,34 @@ Unlike app templates, site templates have no listing on this API — that catalo
           Object.assign(_payload, body as RequestParams);
         }
         if (activate !== undefined) {
-          _payload[`activate`] = activate;
+          _payload["activate"] = activate;
         }
         if (owner !== undefined) {
-          _payload[`owner`] = owner;
+          _payload["owner"] = owner;
         }
         if (reference !== undefined) {
-          _payload[`reference`] = reference;
+          _payload["reference"] = reference;
         }
         if (repository !== undefined) {
-          _payload[`repository`] = repository;
+          _payload["repository"] = repository;
         }
         if (rootDirectory !== undefined) {
-          _payload[`rootDirectory`] = rootDirectory;
+          _payload["rootDirectory"] = rootDirectory;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -885,7 +929,8 @@ This endpoint lets you create deployment from a branch, commit, or a tag.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments/vcs`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}\/deployments\/vcs".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -895,22 +940,25 @@ This endpoint lets you create deployment from a branch, commit, or a tag.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (activate !== undefined) {
-          _payload[`activate`] = activate;
+          _payload["activate"] = activate;
         }
         if (reference !== undefined) {
-          _payload[`reference`] = reference;
+          _payload["reference"] = reference;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -936,16 +984,18 @@ sites
         );
         await confirmDestructive(`sites delete-deployment`);
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments/{deploymentId}`.replace(`{siteId}`, siteId).replace(`{deploymentId}`, deploymentId);
+        const _apiPath = "\/sites\/{siteId}\/deployments\/{deploymentId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{deploymentId}", encodeURIComponent(simpleValue(deploymentId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -970,16 +1020,19 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments/{deploymentId}`.replace(`{siteId}`, siteId).replace(`{deploymentId}`, deploymentId);
+        const _apiPath = "\/sites\/{siteId}\/deployments\/{deploymentId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{deploymentId}", encodeURIComponent(simpleValue(deploymentId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1006,21 +1059,25 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments/{deploymentId}/download`.replace(`{siteId}`, siteId).replace(`{deploymentId}`, deploymentId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sites\/{siteId}\/deployments\/{deploymentId}\/download".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{deploymentId}", encodeURIComponent(simpleValue(deploymentId, false, false)));
+        const _query: QueryPair[] = [];
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "*/*",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "arraybuffer",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -1043,16 +1100,19 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/deployments/{deploymentId}/status`.replace(`{siteId}`, siteId).replace(`{deploymentId}`, deploymentId);
+        const _apiPath = "\/sites\/{siteId}\/deployments\/{deploymentId}\/status".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{deploymentId}", encodeURIComponent(simpleValue(deploymentId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1091,29 +1151,32 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/logs`.replace(`{siteId}`, siteId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sites\/{siteId}\/logs".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         if (queries !== undefined) {
-          _payload[`queries`] = queries;
+          appendQuery(_query, "queries", queries, "form", true, false);
         }
         if (total !== undefined) {
-          _payload[`total`] = total;
+          appendQuery(_query, "total", total, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1139,16 +1202,18 @@ sites
         );
         await confirmDestructive(`sites delete-log`);
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/logs/{logId}`.replace(`{siteId}`, siteId).replace(`{logId}`, logId);
+        const _apiPath = "\/sites\/{siteId}\/logs\/{logId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{logId}", encodeURIComponent(simpleValue(logId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1173,16 +1238,19 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/logs/{logId}`.replace(`{siteId}`, siteId).replace(`{logId}`, logId);
+        const _apiPath = "\/sites\/{siteId}\/logs\/{logId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{logId}", encodeURIComponent(simpleValue(logId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1212,23 +1280,26 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/variables`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}\/variables".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1262,7 +1333,8 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/variables`.replace(`{siteId}`, siteId);
+        const _apiPath = "\/sites\/{siteId}\/variables".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1272,22 +1344,25 @@ sites
           Object.assign(_payload, body as RequestParams);
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (secret !== undefined) {
-          _payload[`secret`] = secret;
+          _payload["secret"] = secret;
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = value;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1313,16 +1388,18 @@ sites
         );
         await confirmDestructive(`sites delete-variable`);
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/variables/{variableId}`.replace(`{siteId}`, siteId).replace(`{variableId}`, variableId);
+        const _apiPath = "\/sites\/{siteId}\/variables\/{variableId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{variableId}", encodeURIComponent(simpleValue(variableId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1347,16 +1424,19 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/variables/{variableId}`.replace(`{siteId}`, siteId).replace(`{variableId}`, variableId);
+        const _apiPath = "\/sites\/{siteId}\/variables\/{variableId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{variableId}", encodeURIComponent(simpleValue(variableId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1392,7 +1472,8 @@ sites
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sites/{siteId}/variables/{variableId}`.replace(`{siteId}`, siteId).replace(`{variableId}`, variableId);
+        const _apiPath = "\/sites\/{siteId}\/variables\/{variableId}".replace("{siteId}", encodeURIComponent(simpleValue(siteId, false, false))).replace("{variableId}", encodeURIComponent(simpleValue(variableId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1402,22 +1483,25 @@ sites
           Object.assign(_payload, body as RequestParams);
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (secret !== undefined) {
-          _payload[`secret`] = secret;
+          _payload["secret"] = secret;
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = value;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

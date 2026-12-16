@@ -931,6 +931,14 @@ export const parseInteger = (value: string): number => {
   return parsedValue;
 };
 
+export const parseNumber = (value: string): number => {
+  const parsedValue = Number(value);
+  if (value.trim() === "" || isNaN(parsedValue)) {
+    throw new InvalidArgumentError("Not a number.");
+  }
+  return parsedValue;
+};
+
 export const parseBool = (value: string): boolean => {
   if (value === "true") return true;
   if (value === "false") return false;

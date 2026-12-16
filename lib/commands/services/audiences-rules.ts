@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const audiencesRules = new Command("audiences-rules")
+export const audiencesRules = commandGroup("audiences-rules")
   .description(
     commandDescriptions["audiencesRules"] ??
       `The rule tree of an active audience: groups of all or any holding questions about one person — contact fields and role, lifecycle stage, the organisation's segments and figures, market and locale, subscription state, engagement, membership of another audience, form submissions, loyalty tier, reviews — with negation. Every question names the app that answers it, and an unanswered one excludes the person.`,
@@ -79,68 +83,71 @@ audiencesRules
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/audiences/rules`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/audiences\/rules";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          appendQuery(_query, "audience_id", audienceId, "form", true, false);
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          appendQuery(_query, "parent_id", parentId, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (matchMode !== undefined) {
-          _payload[`match_mode`] = matchMode;
+          appendQuery(_query, "match_mode", matchMode, "form", true, false);
         }
         if (negate !== undefined) {
-          _payload[`negate`] = negate;
+          appendQuery(_query, "negate", negate, "form", true, false);
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          appendQuery(_query, "subject", subject, "form", true, false);
         }
         if (field !== undefined) {
-          _payload[`field`] = field;
+          appendQuery(_query, "field", field, "form", true, false);
         }
         if (operator !== undefined) {
-          _payload[`operator`] = operator;
+          appendQuery(_query, "operator", operator, "form", true, false);
         }
         if (windowDays !== undefined) {
-          _payload[`window_days`] = windowDays;
+          appendQuery(_query, "window_days", windowDays, "form", true, false);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          appendQuery(_query, "channel", channel, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -158,9 +165,10 @@ const createSpecs: PromptSpec[] = [
   { key: "parentId", option: "--parent-id <parent-id>", name: "parent_id", description: "The group this rule sits inside. Empty at the top level.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among siblings, ascending; ties are ordered by id.", type: "integer", required: false },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "What the question asks about — one of the subjects in GET /audiences/vocabularies/subjects.", type: "string", required: false },
-  { key: "value", option: "--value <value>", name: "value", description: "What it compares against: a list of codes, a text or a number.", type: "any", required: false },
-  { key: "valueTo", option: "--value-to <value-to>", name: "value_to", description: "The upper bound of a `between`.", type: "any", required: false },
+  { key: "value", option: "--value <value>", name: "value", description: "What it compares against: a list of codes, a text or a number.", type: "object", required: false },
+  { key: "valueTo", option: "--value-to <value-to>", name: "value_to", description: "The upper bound of a `between`.", type: "object", required: false },
   { key: "windowDays", option: "--window-days <window-days>", name: "window_days", description: "How many days back a time-bound question looks.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 audiencesRules
   .command(`create`)
@@ -183,16 +191,22 @@ audiencesRules
   .option(`--value <value>`, `What it compares against: a list of codes, a text or a number.`)
   .option(`--value-to <value-to>`, `The upper bound of a \`between\`.`)
   .option(`--window-days <window-days>`, `How many days back a time-bound question looks.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { audienceId, channel, field, kind, matchMode, negate, operator, parentId, position, subject, value, valueTo, windowDays } = await promptForMissing(
+        const { audienceId, channel, field, kind, matchMode, negate, operator, parentId, position, subject, value, valueTo, windowDays, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/audiences/rules`;
+        const _apiPath = "\/audiences\/rules";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -202,52 +216,58 @@ audiencesRules
           Object.assign(_payload, body as RequestParams);
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          _payload["audience_id"] = audienceId;
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (field !== undefined) {
-          _payload[`field`] = field;
+          _payload["field"] = field;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (matchMode !== undefined) {
-          _payload[`match_mode`] = matchMode;
+          _payload["match_mode"] = matchMode;
         }
         if (negate !== undefined) {
-          _payload[`negate`] = negate;
+          _payload["negate"] = negate;
         }
         if (operator !== undefined) {
-          _payload[`operator`] = operator;
+          _payload["operator"] = operator;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = resolveLooseParam(value);
         }
         if (valueTo !== undefined) {
-          _payload[`value_to`] = valueTo;
+          _payload["value_to"] = resolveLooseParam(valueTo);
         }
         if (windowDays !== undefined) {
-          _payload[`window_days`] = windowDays;
+          _payload["window_days"] = windowDays;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -256,31 +276,43 @@ audiencesRules
 registerPromptSpecs(audiencesRules.commands.at(-1)!, createSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/audiences/rules", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 audiencesRules
   .command(`delete`)
   .description(`Remove a rule (and, for a group, what it holds)`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`audiences-rules delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/audiences/rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/audiences\/rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -303,16 +335,19 @@ audiencesRules
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/audiences/rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/audiences\/rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -331,9 +366,10 @@ const updateSpecs: PromptSpec[] = [
   { key: "parentId", option: "--parent-id <parent-id>", name: "parent_id", description: "The group this rule sits inside. Empty at the top level.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among siblings, ascending; ties are ordered by id.", type: "integer", required: false },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "What the question asks about — one of the subjects in GET /audiences/vocabularies/subjects.", type: "string", required: false },
-  { key: "value", option: "--value <value>", name: "value", description: "What it compares against: a list of codes, a text or a number.", type: "any", required: false },
-  { key: "valueTo", option: "--value-to <value-to>", name: "value_to", description: "The upper bound of a `between`.", type: "any", required: false },
+  { key: "value", option: "--value <value>", name: "value", description: "What it compares against: a list of codes, a text or a number.", type: "object", required: false },
+  { key: "valueTo", option: "--value-to <value-to>", name: "value_to", description: "The upper bound of a `between`.", type: "object", required: false },
   { key: "windowDays", option: "--window-days <window-days>", name: "window_days", description: "How many days back a time-bound question looks.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 audiencesRules
   .command(`update`)
@@ -357,16 +393,22 @@ audiencesRules
   .option(`--value <value>`, `What it compares against: a list of codes, a text or a number.`)
   .option(`--value-to <value-to>`, `The upper bound of a \`between\`.`)
   .option(`--window-days <window-days>`, `How many days back a time-bound question looks.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, audienceId, channel, field, kind, matchMode, negate, operator, parentId, position, subject, value, valueTo, windowDays } = await promptForMissing(
+        const { id, audienceId, channel, field, kind, matchMode, negate, operator, parentId, position, subject, value, valueTo, windowDays, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/audiences/rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/audiences\/rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -376,52 +418,58 @@ audiencesRules
           Object.assign(_payload, body as RequestParams);
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          _payload["audience_id"] = audienceId;
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (field !== undefined) {
-          _payload[`field`] = field;
+          _payload["field"] = field;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (matchMode !== undefined) {
-          _payload[`match_mode`] = matchMode;
+          _payload["match_mode"] = matchMode;
         }
         if (negate !== undefined) {
-          _payload[`negate`] = negate;
+          _payload["negate"] = negate;
         }
         if (operator !== undefined) {
-          _payload[`operator`] = operator;
+          _payload["operator"] = operator;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = resolveLooseParam(value);
         }
         if (valueTo !== undefined) {
-          _payload[`value_to`] = valueTo;
+          _payload["value_to"] = resolveLooseParam(valueTo);
         }
         if (windowDays !== undefined) {
-          _payload[`window_days`] = windowDays;
+          _payload["window_days"] = windowDays;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const promotionsEvaluation = new Command("promotions-evaluation")
+export const promotionsEvaluation = commandGroup("promotions-evaluation")
   .description(
     commandDescriptions["promotionsEvaluation"] ??
       `What a cart is owed. The evaluation takes a priced cart — lines that already carry a resolved unit price, a currency and a tax rate — plus the buyer, the market, the channel and any codes entered, and answers with the effects it is owed, each naming the promotion behind it and the amount it takes off. It writes nothing, so a storefront may call it on every keystroke, and it prices nothing, so a line arriving without a price is refused rather than guessed at. This is the designated override point: a tenant running their own promotion engine replaces exactly this group.`,
@@ -32,7 +36,7 @@ const availableSpecs: PromptSpec[] = [
   { key: "channel", option: "--channel <channel>", name: "channel", description: "The sales channel.", type: "string", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person buying.", type: "string", required: false },
   { key: "itemCount", option: "--item-count <item-count>", name: "item_count", description: "Units in the cart, for a quantity condition. Derived from the lines when absent.", type: "integer", required: false },
-  { key: "lines", option: "--lines [lines...]", name: "lines", description: "The priced cart lines. At most 500.", type: "array", required: false },
+  { key: "lines", option: "--lines <lines>", name: "lines", description: "The priced cart lines. At most 500.", type: "object", required: false },
   { key: "market", option: "--market <market>", name: "market", description: "The market the call is for. Also taken from the x-revenexx-market header.", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company they buy for.", type: "string", required: false },
   { key: "paymentFee", option: "--payment-fee <payment-fee>", name: "payment_fee", description: "The payment fee, so an effect can reduce it.", type: "number", required: false },
@@ -41,6 +45,7 @@ const availableSpecs: PromptSpec[] = [
   { key: "shipping", option: "--shipping <shipping>", name: "shipping", description: "The freight cost, so an effect can reduce it.", type: "number", required: false },
   { key: "subtotal", option: "--subtotal <subtotal>", name: "subtotal", description: "The goods value before any promotion. Derived from the lines when absent.", type: "number", required: false },
   { key: "taxIncluded", option: "--tax-included <tax-included>", name: "tax_included", description: "Whether the prices are gross. A net discount subtracted from a gross line is wrong by exactly the tax rate.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsEvaluation
   .command(`available`)
@@ -49,30 +54,36 @@ promotionsEvaluation
   .option(`--channel <channel>`, `The sales channel.`)
   .option(`--contact-id <contact-id>`, `The person buying.`)
   .option(`--item-count <item-count>`, `Units in the cart, for a quantity condition. Derived from the lines when absent.`, parseInteger)
-  .option(`--lines [lines...]`, `The priced cart lines. At most 500.`)
+  .option(`--lines <lines>`, `The priced cart lines. At most 500.`)
   .option(`--market <market>`, `The market the call is for. Also taken from the x-revenexx-market header.`)
   .option(`--organization-id <organization-id>`, `The company they buy for.`)
-  .option(`--payment-fee <payment-fee>`, `The payment fee, so an effect can reduce it.`, parseInteger)
+  .option(`--payment-fee <payment-fee>`, `The payment fee, so an effect can reduce it.`, parseNumber)
   .option(`--precision <precision>`, `Decimals every derived amount is rounded to. Follows the tenant price policy.`, parseInteger)
   .option(`--rounding <rounding>`, `How a fraction of a cent is rounded: half_up, half_even, up or down.`)
-  .option(`--shipping <shipping>`, `The freight cost, so an effect can reduce it.`, parseInteger)
-  .option(`--subtotal <subtotal>`, `The goods value before any promotion. Derived from the lines when absent.`, parseInteger)
+  .option(`--shipping <shipping>`, `The freight cost, so an effect can reduce it.`, parseNumber)
+  .option(`--subtotal <subtotal>`, `The goods value before any promotion. Derived from the lines when absent.`, parseNumber)
   .option(
     `--tax-included [value]`,
     `Whether the prices are gross. A net discount subtracted from a gross line is wrong by exactly the tax rate.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { currency, channel, contactId, itemCount, lines, market, organizationId, paymentFee, precision, rounding, shipping, subtotal, taxIncluded } = await promptForMissing(
+        const { currency, channel, contactId, itemCount, lines, market, organizationId, paymentFee, precision, rounding, shipping, subtotal, taxIncluded, idempotencyKey } = await promptForMissing(
           _options,
           availableSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/available`;
+        const _apiPath = "\/promotions\/available";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -82,52 +93,58 @@ promotionsEvaluation
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (itemCount !== undefined) {
-          _payload[`item_count`] = itemCount;
+          _payload["item_count"] = itemCount;
         }
         if (lines !== undefined) {
-          _payload[`lines`] = lines;
+          _payload["lines"] = resolveBodyParam(lines);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (paymentFee !== undefined) {
-          _payload[`payment_fee`] = paymentFee;
+          _payload["payment_fee"] = paymentFee;
         }
         if (precision !== undefined) {
-          _payload[`precision`] = precision;
+          _payload["precision"] = precision;
         }
         if (rounding !== undefined) {
-          _payload[`rounding`] = rounding;
+          _payload["rounding"] = rounding;
         }
         if (shipping !== undefined) {
-          _payload[`shipping`] = shipping;
+          _payload["shipping"] = shipping;
         }
         if (subtotal !== undefined) {
-          _payload[`subtotal`] = subtotal;
+          _payload["subtotal"] = subtotal;
         }
         if (taxIncluded !== undefined) {
-          _payload[`tax_included`] = taxIncluded;
+          _payload["tax_included"] = taxIncluded;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -137,22 +154,29 @@ registerPromptSpecs(promotionsEvaluation.commands.at(-1)!, availableSpecs, { met
 const checkCodeSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The code to check.", type: "string", required: true },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "Who is asking, so a code held for them is reported as usable.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsEvaluation
   .command(`check-code`)
   .description(`A landing page shows an offer before a buyer has added anything, and should not have to invent a cart to find out whether it is still live. The answer never says WHO a code belongs to — the address is reachable by anyone who can guess a code, and one that answered with a customer name would be a data leak with a search box.`)
   .option(`--code <code>`, `The code to check.`)
   .option(`--contact-id <contact-id>`, `Who is asking, so a code held for them is reported as usable.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, contactId } = await promptForMissing(
+        const { code, contactId, idempotencyKey } = await promptForMissing(
           _options,
           checkCodeSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/codes/check`;
+        const _apiPath = "\/promotions\/codes\/check";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -162,19 +186,25 @@ promotionsEvaluation
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -187,7 +217,7 @@ const evaluateSpecs: PromptSpec[] = [
   { key: "codes", option: "--codes [codes...]", name: "codes", description: "Codes the buyer entered. Matched trimmed and case-insensitively unless the tenant made codes case-sensitive.", type: "array", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person buying.", type: "string", required: false },
   { key: "itemCount", option: "--item-count <item-count>", name: "item_count", description: "Units in the cart, for a quantity condition. Derived from the lines when absent.", type: "integer", required: false },
-  { key: "lines", option: "--lines [lines...]", name: "lines", description: "The priced cart lines. At most 500.", type: "array", required: false },
+  { key: "lines", option: "--lines <lines>", name: "lines", description: "The priced cart lines. At most 500.", type: "object", required: false },
   { key: "market", option: "--market <market>", name: "market", description: "The market the call is for. Also taken from the x-revenexx-market header.", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company they buy for.", type: "string", required: false },
   { key: "paymentFee", option: "--payment-fee <payment-fee>", name: "payment_fee", description: "The payment fee, so an effect can reduce it.", type: "number", required: false },
@@ -197,6 +227,7 @@ const evaluateSpecs: PromptSpec[] = [
   { key: "shipping", option: "--shipping <shipping>", name: "shipping", description: "The freight cost, so an effect can reduce it.", type: "number", required: false },
   { key: "subtotal", option: "--subtotal <subtotal>", name: "subtotal", description: "The goods value before any promotion. Derived from the lines when absent.", type: "number", required: false },
   { key: "taxIncluded", option: "--tax-included <tax-included>", name: "tax_included", description: "Whether the prices are gross. A net discount subtracted from a gross line is wrong by exactly the tax rate.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsEvaluation
   .command(`evaluate`)
@@ -206,31 +237,37 @@ promotionsEvaluation
   .option(`--codes [codes...]`, `Codes the buyer entered. Matched trimmed and case-insensitively unless the tenant made codes case-sensitive.`)
   .option(`--contact-id <contact-id>`, `The person buying.`)
   .option(`--item-count <item-count>`, `Units in the cart, for a quantity condition. Derived from the lines when absent.`, parseInteger)
-  .option(`--lines [lines...]`, `The priced cart lines. At most 500.`)
+  .option(`--lines <lines>`, `The priced cart lines. At most 500.`)
   .option(`--market <market>`, `The market the call is for. Also taken from the x-revenexx-market header.`)
   .option(`--organization-id <organization-id>`, `The company they buy for.`)
-  .option(`--payment-fee <payment-fee>`, `The payment fee, so an effect can reduce it.`, parseInteger)
+  .option(`--payment-fee <payment-fee>`, `The payment fee, so an effect can reduce it.`, parseNumber)
   .option(`--precision <precision>`, `Decimals every derived amount is rounded to. Follows the tenant price policy.`, parseInteger)
   .option(`--preview-promotion-ids [preview-promotion-ids...]`, `Promotions to evaluate although they are not live — a merchant testing a drafted offer against a real cart. Nothing about them is changed.`)
   .option(`--rounding <rounding>`, `How a fraction of a cent is rounded: half_up, half_even, up or down.`)
-  .option(`--shipping <shipping>`, `The freight cost, so an effect can reduce it.`, parseInteger)
-  .option(`--subtotal <subtotal>`, `The goods value before any promotion. Derived from the lines when absent.`, parseInteger)
+  .option(`--shipping <shipping>`, `The freight cost, so an effect can reduce it.`, parseNumber)
+  .option(`--subtotal <subtotal>`, `The goods value before any promotion. Derived from the lines when absent.`, parseNumber)
   .option(
     `--tax-included [value]`,
     `Whether the prices are gross. A net discount subtracted from a gross line is wrong by exactly the tax rate.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { currency, channel, codes, contactId, itemCount, lines, market, organizationId, paymentFee, precision, previewPromotionIds, rounding, shipping, subtotal, taxIncluded } = await promptForMissing(
+        const { currency, channel, codes, contactId, itemCount, lines, market, organizationId, paymentFee, precision, previewPromotionIds, rounding, shipping, subtotal, taxIncluded, idempotencyKey } = await promptForMissing(
           _options,
           evaluateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/evaluate`;
+        const _apiPath = "\/promotions\/evaluate";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -240,58 +277,64 @@ promotionsEvaluation
           Object.assign(_payload, body as RequestParams);
         }
         if (channel !== undefined) {
-          _payload[`channel`] = channel;
+          _payload["channel"] = channel;
         }
         if (codes !== undefined) {
-          _payload[`codes`] = codes;
+          _payload["codes"] = codes;
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (itemCount !== undefined) {
-          _payload[`item_count`] = itemCount;
+          _payload["item_count"] = itemCount;
         }
         if (lines !== undefined) {
-          _payload[`lines`] = lines;
+          _payload["lines"] = resolveBodyParam(lines);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (paymentFee !== undefined) {
-          _payload[`payment_fee`] = paymentFee;
+          _payload["payment_fee"] = paymentFee;
         }
         if (precision !== undefined) {
-          _payload[`precision`] = precision;
+          _payload["precision"] = precision;
         }
         if (previewPromotionIds !== undefined) {
-          _payload[`preview_promotion_ids`] = previewPromotionIds;
+          _payload["preview_promotion_ids"] = previewPromotionIds;
         }
         if (rounding !== undefined) {
-          _payload[`rounding`] = rounding;
+          _payload["rounding"] = rounding;
         }
         if (shipping !== undefined) {
-          _payload[`shipping`] = shipping;
+          _payload["shipping"] = shipping;
         }
         if (subtotal !== undefined) {
-          _payload[`subtotal`] = subtotal;
+          _payload["subtotal"] = subtotal;
         }
         if (taxIncluded !== undefined) {
-          _payload[`tax_included`] = taxIncluded;
+          _payload["tax_included"] = taxIncluded;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -316,22 +359,25 @@ promotionsEvaluation
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/products`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/products";
+        const _query: QueryPair[] = [];
         if (skus !== undefined) {
-          _payload[`skus`] = skus;
+          appendQuery(_query, "skus", skus, "form", true, false);
         }
         if (productIds !== undefined) {
-          _payload[`product_ids`] = productIds;
+          appendQuery(_query, "product_ids", productIds, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -345,16 +391,19 @@ promotionsEvaluation
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/vocabularies`;
+        const _apiPath = "\/promotions\/vocabularies";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -376,16 +425,19 @@ promotionsEvaluation
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/vocabularies/{name}`.replace(`{name}`, name);
+        const _apiPath = "\/promotions\/vocabularies\/{name}".replace("{name}", encodeURIComponent(simpleValue(name, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const adsSyncs = new Command("ads-syncs")
+export const adsSyncs = commandGroup("ads-syncs")
   .description(
     commandDescriptions["adsSyncs"] ??
       `Audiences kept in step with a custom audience on a platform: hashed e-mail addresses of members with a confirmed consent, uploaded by the connector workflow.`,
@@ -83,74 +87,77 @@ adsSyncs
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/audience-syncs";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          appendQuery(_query, "ad_account_id", adAccountId, "form", true, false);
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          appendQuery(_query, "audience_id", audienceId, "form", true, false);
         }
         if (audienceCode !== undefined) {
-          _payload[`audience_code`] = audienceCode;
+          appendQuery(_query, "audience_code", audienceCode, "form", true, false);
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          appendQuery(_query, "subscription_type", subscriptionType, "form", true, false);
         }
         if (externalAudienceId !== undefined) {
-          _payload[`external_audience_id`] = externalAudienceId;
+          appendQuery(_query, "external_audience_id", externalAudienceId, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (stale !== undefined) {
-          _payload[`stale`] = stale;
+          appendQuery(_query, "stale", stale, "form", true, false);
         }
         if (memberCount !== undefined) {
-          _payload[`member_count`] = memberCount;
+          appendQuery(_query, "member_count", memberCount, "form", true, false);
         }
         if (matchedCount !== undefined) {
-          _payload[`matched_count`] = matchedCount;
+          appendQuery(_query, "matched_count", matchedCount, "form", true, false);
         }
         if (uploadedCount !== undefined) {
-          _payload[`uploaded_count`] = uploadedCount;
+          appendQuery(_query, "uploaded_count", uploadedCount, "form", true, false);
         }
         if (skippedCount !== undefined) {
-          _payload[`skipped_count`] = skippedCount;
+          appendQuery(_query, "skipped_count", skippedCount, "form", true, false);
         }
         if (lastError !== undefined) {
-          _payload[`last_error`] = lastError;
+          appendQuery(_query, "last_error", lastError, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -164,7 +171,8 @@ const createSpecs: PromptSpec[] = [
   { key: "active", option: "--active <active>", name: "active", description: "Switched on. A switched-off row stays for its history and does nothing.", type: "boolean", required: false },
   { key: "audienceCode", option: "--audience-code <audience-code>", name: "audience_code", description: "Its code, copied for display.", type: "string", required: false },
   { key: "externalAudienceId", option: "--external-audience-id <external-audience-id>", name: "external_audience_id", description: "The custom audience id on the platform, once the workflow created it.", type: "string", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsSyncs
   .command(`create`)
@@ -181,16 +189,22 @@ adsSyncs
   .option(`--audience-code <audience-code>`, `Its code, copied for display.`)
   .option(`--external-audience-id <external-audience-id>`, `The custom audience id on the platform, once the workflow created it.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { adAccountId, audienceId, subscriptionType, active, audienceCode, externalAudienceId, metadata } = await promptForMissing(
+        const { adAccountId, audienceId, subscriptionType, active, audienceCode, externalAudienceId, metadata, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs`;
+        const _apiPath = "\/ads\/audience-syncs";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -200,34 +214,40 @@ adsSyncs
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          _payload["ad_account_id"] = adAccountId;
         }
         if (audienceCode !== undefined) {
-          _payload[`audience_code`] = audienceCode;
+          _payload["audience_code"] = audienceCode;
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          _payload["audience_id"] = audienceId;
         }
         if (externalAudienceId !== undefined) {
-          _payload[`external_audience_id`] = externalAudienceId;
+          _payload["external_audience_id"] = externalAudienceId;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          _payload["subscription_type"] = subscriptionType;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -236,31 +256,43 @@ adsSyncs
 registerPromptSpecs(adsSyncs.commands.at(-1)!, createSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/audience-syncs", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsSyncs
   .command(`delete`)
   .description(`Stop syncing an audience`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`ads-syncs delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/audience-syncs\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -283,16 +315,19 @@ adsSyncs
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/audience-syncs\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -306,8 +341,9 @@ const updateSpecs: PromptSpec[] = [
   { key: "audienceCode", option: "--audience-code <audience-code>", name: "audience_code", description: "Its code, copied for display.", type: "string", required: false },
   { key: "audienceId", option: "--audience-id <audience-id>", name: "audience_id", description: "The audience in the audiences app.", type: "string", required: false },
   { key: "externalAudienceId", option: "--external-audience-id <external-audience-id>", name: "external_audience_id", description: "The custom audience id on the platform, once the workflow created it.", type: "string", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The marketing-consents subscription type whose confirmed consent covers uploading a member.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsSyncs
   .command(`update`)
@@ -325,16 +361,22 @@ adsSyncs
   .option(`--external-audience-id <external-audience-id>`, `The custom audience id on the platform, once the workflow created it.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--subscription-type <subscription-type>`, `The marketing-consents subscription type whose confirmed consent covers uploading a member.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, adAccountId, audienceCode, audienceId, externalAudienceId, metadata, subscriptionType } = await promptForMissing(
+        const { id, active, adAccountId, audienceCode, audienceId, externalAudienceId, metadata, subscriptionType, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/audience-syncs\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -344,34 +386,40 @@ adsSyncs
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          _payload["ad_account_id"] = adAccountId;
         }
         if (audienceCode !== undefined) {
-          _payload[`audience_code`] = audienceCode;
+          _payload["audience_code"] = audienceCode;
         }
         if (audienceId !== undefined) {
-          _payload[`audience_id`] = audienceId;
+          _payload["audience_id"] = audienceId;
         }
         if (externalAudienceId !== undefined) {
-          _payload[`external_audience_id`] = externalAudienceId;
+          _payload["external_audience_id"] = externalAudienceId;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (subscriptionType !== undefined) {
-          _payload[`subscription_type`] = subscriptionType;
+          _payload["subscription_type"] = subscriptionType;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -398,22 +446,25 @@ adsSyncs
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs/{id}/members`.replace(`{id}`, id);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/audience-syncs\/{id}\/members".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         if (cursor !== undefined) {
-          _payload[`cursor`] = cursor;
+          appendQuery(_query, "cursor", cursor, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -423,39 +474,52 @@ registerPromptSpecs(adsSyncs.commands.at(-1)!, membersSpecs, { method: "get" });
 const requestSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/audience-syncs", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsSyncs
   .command(`request`)
   .description(`Announces \`audience_sync.requested\` for the workflow of the platform.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           requestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs/{id}/request`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/audience-syncs\/{id}\/request".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -471,6 +535,7 @@ const resultSpecs: PromptSpec[] = [
   { key: "ok", option: "--ok <ok>", name: "ok", type: "boolean", required: false },
   { key: "skippedCount", option: "--skipped-count <skipped-count>", name: "skipped_count", type: "integer", required: false },
   { key: "uploadedCount", option: "--uploaded-count <uploaded-count>", name: "uploaded_count", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsSyncs
   .command(`result`)
@@ -488,16 +553,22 @@ adsSyncs
   )
   .option(`--skipped-count <skipped-count>`, ``, parseInteger)
   .option(`--uploaded-count <uploaded-count>`, ``, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, error, externalAudienceId, matchedCount, memberCount, ok, skippedCount, uploadedCount } = await promptForMissing(
+        const { id, error, externalAudienceId, matchedCount, memberCount, ok, skippedCount, uploadedCount, idempotencyKey } = await promptForMissing(
           _options,
           resultSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/audience-syncs/{id}/result`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/audience-syncs\/{id}\/result".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -507,34 +578,40 @@ adsSyncs
           Object.assign(_payload, body as RequestParams);
         }
         if (error !== undefined) {
-          _payload[`error`] = error;
+          _payload["error"] = error;
         }
         if (externalAudienceId !== undefined) {
-          _payload[`external_audience_id`] = externalAudienceId;
+          _payload["external_audience_id"] = externalAudienceId;
         }
         if (matchedCount !== undefined) {
-          _payload[`matched_count`] = matchedCount;
+          _payload["matched_count"] = matchedCount;
         }
         if (memberCount !== undefined) {
-          _payload[`member_count`] = memberCount;
+          _payload["member_count"] = memberCount;
         }
         if (ok !== undefined) {
-          _payload[`ok`] = ok;
+          _payload["ok"] = ok;
         }
         if (skippedCount !== undefined) {
-          _payload[`skipped_count`] = skippedCount;
+          _payload["skipped_count"] = skippedCount;
         }
         if (uploadedCount !== undefined) {
-          _payload[`uploaded_count`] = uploadedCount;
+          _payload["uploaded_count"] = uploadedCount;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

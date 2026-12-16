@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const salesRepsPortal = new Command("sales-reps-portal")
+export const salesRepsPortal = commandGroup("sales-reps-portal")
   .description(
     commandDescriptions["salesRepsPortal"] ??
       `The rep portal's own addresses, and the two a shop calls about reps. The rep portal's server asserts the signed-in rep to the gateway as \`X-Revenexx-Principal: rep:<code>\`; the gateway resolves it through this app (it is the role provider for sales users, subject \`sales_user\`) and forwards the rep as \`X-Revenexx-Caller: rep\` with \`X-Revenexx-Rep\`. Only the \`my/…\` addresses accept such a caller, and each is narrowed to the rep's data scope — the customers they carry, their team's or all, as their roles give it: the worklist, the people of one customer, opening the shop as one of them, leaving again, and what a buyer may see of the rep. A customer out of reach is absent from the list and a 404 at its own address. A buyer, asserted by the shop as \`contact:<id>\`, reads the reps who carry their company — the name always, the address and phone number only where the rep chose to show them — and the shop ends a handed-over session here when the buyer signs out.`,
@@ -29,60 +33,92 @@ export const salesRepsPortal = new Command("sales-reps-portal")
 
 const actingEndSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The entry, as the sign-in link carried it in `acting`.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsPortal
   .command(`acting-end`)
   .description(`Called by the shop's server when a handed-over buyer session ends — the buyer signed out, or the session ran out. The id is the \`acting\` value the shop received on the sign-in link. Only the buyer the entry names may end it; ending one already closed answers it unchanged.`)
   .alias("sales-reps-acting-end")
   .option(`--id <id>`, `The entry, as the sign-in link carried it in \`acting\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           actingEndSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/acting/{id}/end`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/acting\/{id}\/end".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(salesRepsPortal.commands.at(-1)!, actingEndSpecs, { method: "post" });
+const myActingLeaveSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 salesRepsPortal
   .command(`my-acting-leave`)
   .description(`Leave the buyer's shop: every open entry of the signed-in rep is closed with this moment as its end. An entry already closed is left as it is, so a second call answers an empty list.`)
   .alias("sales-reps-my-acting-leave")
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          myActingLeaveSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/my/acting/leave`;
+        const _apiPath = "\/sales-reps\/my\/acting\/leave";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(salesRepsPortal.commands.at(-1)!, myActingLeaveSpecs, { method: "post" });
 const myCustomersListSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default and maximum 50). A larger value is clamped.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset (default 0).", type: "integer", required: false },
@@ -109,29 +145,32 @@ salesRepsPortal
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/my/customers`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sales-reps\/my\/customers";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -166,29 +205,32 @@ salesRepsPortal
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/my/customers/{organization_id}/contacts`.replace(`{organization_id}`, organizationId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sales-reps\/my\/customers\/{organization_id}\/contacts".replace("{organization_id}", encodeURIComponent(simpleValue(organizationId, false, false)));
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -199,6 +241,7 @@ const myCustomersContactsActSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The customer, as the customers app knows the organization. It has to be one the signed-in rep carries.", type: "string", required: true, resource: { listPath: "/sales-reps/my/customers", hasLimit: true } },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person to act as. It has to belong to the customer in the path.", type: "string", required: true, resource: { listPath: "/sales-reps/my/customers/{organization_id}/contacts", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the rep acts for this buyer, recorded in the log.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsPortal
   .command(`my-customers-contacts-act`)
@@ -207,16 +250,22 @@ salesRepsPortal
   .option(`--organization-id <organization-id>`, `The customer, as the customers app knows the organization. It has to be one the signed-in rep carries.`)
   .option(`--contact-id <contact-id>`, `The person to act as. It has to belong to the customer in the path.`)
   .option(`--reason <reason>`, `Why the rep acts for this buyer, recorded in the log.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { organizationId, contactId, reason } = await promptForMissing(
+        const { organizationId, contactId, reason, idempotencyKey } = await promptForMissing(
           _options,
           myCustomersContactsActSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act`.replace(`{organization_id}`, organizationId).replace(`{contact_id}`, contactId);
+        const _apiPath = "\/sales-reps\/my\/customers\/{organization_id}\/contacts\/{contact_id}\/act".replace("{organization_id}", encodeURIComponent(simpleValue(organizationId, false, false))).replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -226,16 +275,22 @@ salesRepsPortal
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -245,6 +300,7 @@ registerPromptSpecs(salesRepsPortal.commands.at(-1)!, myCustomersContactsActSpec
 const myProfileUpdateSpecs: PromptSpec[] = [
   { key: "showsEmail", option: "--shows-email <shows-email>", name: "shows_email", description: "Whether a buyer of a customer this rep carries is shown the rep's `email` (GET /sales-reps/my/reps). False by default: the address is the rep's own to publish, so a rep or an operator switches it on. The name is always shown.", type: "boolean", required: false },
   { key: "showsPhone", option: "--shows-phone <shows-phone>", name: "shows_phone", description: "Whether a buyer of a customer this rep carries is shown the rep's `phone` (GET /sales-reps/my/reps). False by default, for the same reason as `shows_email`.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsPortal
   .command(`my-profile-update`)
@@ -262,16 +318,22 @@ salesRepsPortal
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { showsEmail, showsPhone } = await promptForMissing(
+        const { showsEmail, showsPhone, idempotencyKey } = await promptForMissing(
           _options,
           myProfileUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/my/profile`;
+        const _apiPath = "\/sales-reps\/my\/profile";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -281,19 +343,25 @@ salesRepsPortal
           Object.assign(_payload, body as RequestParams);
         }
         if (showsEmail !== undefined) {
-          _payload[`shows_email`] = showsEmail;
+          _payload["shows_email"] = showsEmail;
         }
         if (showsPhone !== undefined) {
-          _payload[`shows_phone`] = showsPhone;
+          _payload["shows_phone"] = showsPhone;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -305,7 +373,7 @@ const myRepsListSpecs: PromptSpec[] = [
 ];
 salesRepsPortal
   .command(`my-reps-list`)
-  .description(`Who looks after the buyer's company: every active rep carrying it, the responsible one first, each with their name and only the contact details the rep chose to show. A buyer with no company, or a company nobody carries, gets an empty list.`)
+  .description(`Who looks after the buyer's company: every active rep carrying it, the responsible one first, each with their name, their photo as a path on the merchant's own domain (\`photo_path\`, null without one), and only the contact details the rep chose to show. A buyer with no company, or a company nobody carries, gets an empty list.`)
   .alias("sales-reps-my-reps-list")
   .option(
     `--filter <column=value>`,
@@ -322,23 +390,26 @@ salesRepsPortal
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/my/reps`;
+        const _apiPath = "\/sales-reps\/my\/reps";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -347,22 +418,29 @@ salesRepsPortal
 registerPromptSpecs(salesRepsPortal.commands.at(-1)!, myRepsListSpecs, { method: "get" });
 const principalResolveSpecs: PromptSpec[] = [
   { key: "repCode", option: "--rep-code <rep-code>", name: "rep_code", description: "The code the rep portal asserted.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsPortal
   .command(`principal-resolve`)
   .description(`The capability the API gateway calls to turn \`X-Revenexx-Principal: rep:<code>\` into the caller it forwards (this app is the role provider for subject \`sales_user\`). Sent \`{rep_code}\`, it answers the person in the shape every role provider answers (ADR-0148 §22): \`active\` is true only for a sales user the merchant has not deactivated, and the gateway refuses an inactive one before any app runs. \`permissions\` is the union of the keys of the person's active roles; \`roles\` names those roles; \`scope\` maps each key to how far it reaches (\`own\`, \`team\`, \`all\` — the widest among the roles granting it), with \`default\` the narrowest of the person's roles and \`team\` their team code; \`limits\` holds each limit at the highest value a role states. The gateway asks on every call (30 seconds cached), so a change takes effect within half a minute. An inactive sales user holds nothing. The code is composed (Unicode NFC) before it is compared, as the stored code is.`)
   .alias("sales-reps-principal-resolve")
   .option(`--rep-code <rep-code>`, `The code the rep portal asserted.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { repCode } = await promptForMissing(
+        const { repCode, idempotencyKey } = await promptForMissing(
           _options,
           principalResolveSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/principal/resolve`;
+        const _apiPath = "\/sales-reps\/principal\/resolve";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -372,16 +450,22 @@ salesRepsPortal
           Object.assign(_payload, body as RequestParams);
         }
         if (repCode !== undefined) {
-          _payload[`rep_code`] = repCode;
+          _payload["rep_code"] = repCode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

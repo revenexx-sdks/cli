@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const loyaltyPoints = new Command("loyalty-points")
+export const loyaltyPoints = commandGroup("loyalty-points")
   .description(
     commandDescriptions["loyaltyPoints"] ??
       `The point ledger: every credit, redemption, expiry, correction and reversal as one keyed entry. Points are spent oldest first and expire per the tenant setting.`,
@@ -73,62 +78,65 @@ loyaltyPoints
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/point-ledger`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/loyalty\/point-ledger";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (membershipId !== undefined) {
-          _payload[`membership_id`] = membershipId;
+          appendQuery(_query, "membership_id", membershipId, "form", true, false);
         }
         if (entryKey !== undefined) {
-          _payload[`entry_key`] = entryKey;
+          appendQuery(_query, "entry_key", entryKey, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (points !== undefined) {
-          _payload[`points`] = points;
+          appendQuery(_query, "points", points, "form", true, false);
         }
         if (remaining !== undefined) {
-          _payload[`remaining`] = remaining;
+          appendQuery(_query, "remaining", remaining, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
         if (rewardId !== undefined) {
-          _payload[`reward_id`] = rewardId;
+          appendQuery(_query, "reward_id", rewardId, "form", true, false);
         }
         if (redemptionId !== undefined) {
-          _payload[`redemption_id`] = redemptionId;
+          appendQuery(_query, "redemption_id", redemptionId, "form", true, false);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          appendQuery(_query, "reason", reason, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -151,16 +159,19 @@ loyaltyPoints
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/point-ledger/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/loyalty\/point-ledger\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -175,6 +186,7 @@ const awardSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", type: "string", required: false },
   { key: "programCode", option: "--program-code <program-code>", name: "program_code", type: "string", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 loyaltyPoints
   .command(`award`)
@@ -186,16 +198,22 @@ loyaltyPoints
   .option(`--organization-id <organization-id>`, ``)
   .option(`--program-code <program-code>`, ``)
   .option(`--reason <reason>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { points, contactId, key, membershipId, organizationId, programCode, reason } = await promptForMissing(
+        const { points, contactId, key, membershipId, organizationId, programCode, reason, idempotencyKey } = await promptForMissing(
           _options,
           awardSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/loyalty/points/award`;
+        const _apiPath = "\/loyalty\/points\/award";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -205,34 +223,40 @@ loyaltyPoints
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (membershipId !== undefined) {
-          _payload[`membership_id`] = membershipId;
+          _payload["membership_id"] = membershipId;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (points !== undefined) {
-          _payload[`points`] = points;
+          _payload["points"] = points;
         }
         if (programCode !== undefined) {
-          _payload[`program_code`] = programCode;
+          _payload["program_code"] = programCode;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

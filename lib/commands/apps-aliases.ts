@@ -10,7 +10,9 @@ import {
   log,
   error,
 } from "../parser.js";
-import { apps } from "./services/apps.js";
+import { commandGroup } from "./groups.js";
+
+const apps = commandGroup("apps");
 
 /**
  * Surface the DX-22 command shapes (`revenexx apps list` and

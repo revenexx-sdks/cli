@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const adsRules = new Command("ads-rules")
+export const adsRules = commandGroup("ads-rules")
   .description(
     commandDescriptions["adsRules"] ??
       `Which event is reported to which ad account, with which value and under which consent purpose.`,
@@ -71,56 +75,59 @@ adsRules
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversion-rules`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/conversion-rules";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          appendQuery(_query, "ad_account_id", adAccountId, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (event !== undefined) {
-          _payload[`event`] = event;
+          appendQuery(_query, "event", event, "form", true, false);
         }
         if (valueSource !== undefined) {
-          _payload[`value_source`] = valueSource;
+          appendQuery(_query, "value_source", valueSource, "form", true, false);
         }
         if (externalConversionRef !== undefined) {
-          _payload[`external_conversion_ref`] = externalConversionRef;
+          appendQuery(_query, "external_conversion_ref", externalConversionRef, "form", true, false);
         }
         if (consentPurpose !== undefined) {
-          _payload[`consent_purpose`] = consentPurpose;
+          appendQuery(_query, "consent_purpose", consentPurpose, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -135,8 +142,9 @@ const createSpecs: PromptSpec[] = [
   { key: "consentPurpose", option: "--consent-purpose <consent-purpose>", name: "consent_purpose", description: "The consent manager purpose the visitor must have allowed.", type: "string", required: false },
   { key: "externalConversionRef", option: "--external-conversion-ref <external-conversion-ref>", name: "external_conversion_ref", description: "The conversion action or event name on the platform.", type: "string", required: false },
   { key: "fixedValue", option: "--fixed-value <fixed-value>", name: "fixed_value", description: "The value when value_source is fixed.", type: "number", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "valueSource", option: "--value-source <value-source>", name: "value_source", description: "`order_net` (goods after discount, no tax or freight), `order_gross`, `fixed` or `none`. A sign-up or a form has no order, so it reports a value only when it is `fixed`.", type: "string", required: false, enum: ["order_net","order_gross","fixed","none"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsRules
   .command(`create`)
@@ -152,19 +160,25 @@ adsRules
   )
   .option(`--consent-purpose <consent-purpose>`, `The consent manager purpose the visitor must have allowed.`)
   .option(`--external-conversion-ref <external-conversion-ref>`, `The conversion action or event name on the platform.`)
-  .option(`--fixed-value <fixed-value>`, `The value when value_source is fixed.`, parseInteger)
+  .option(`--fixed-value <fixed-value>`, `The value when value_source is fixed.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--value-source <value-source>`, `\`order_net\` (goods after discount, no tax or freight), \`order_gross\`, \`fixed\` or \`none\`. A sign-up or a form has no order, so it reports a value only when it is \`fixed\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { adAccountId, event, name, active, consentPurpose, externalConversionRef, fixedValue, metadata, valueSource } = await promptForMissing(
+        const { adAccountId, event, name, active, consentPurpose, externalConversionRef, fixedValue, metadata, valueSource, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversion-rules`;
+        const _apiPath = "\/ads\/conversion-rules";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -174,40 +188,46 @@ adsRules
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          _payload["ad_account_id"] = adAccountId;
         }
         if (consentPurpose !== undefined) {
-          _payload[`consent_purpose`] = consentPurpose;
+          _payload["consent_purpose"] = consentPurpose;
         }
         if (event !== undefined) {
-          _payload[`event`] = event;
+          _payload["event"] = event;
         }
         if (externalConversionRef !== undefined) {
-          _payload[`external_conversion_ref`] = externalConversionRef;
+          _payload["external_conversion_ref"] = externalConversionRef;
         }
         if (fixedValue !== undefined) {
-          _payload[`fixed_value`] = fixedValue;
+          _payload["fixed_value"] = fixedValue;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (valueSource !== undefined) {
-          _payload[`value_source`] = valueSource;
+          _payload["value_source"] = valueSource;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -216,31 +236,43 @@ adsRules
 registerPromptSpecs(adsRules.commands.at(-1)!, createSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/conversion-rules", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsRules
   .command(`delete`)
   .description(`Delete a rule that recorded nothing`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`ads-rules delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversion-rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/conversion-rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -263,16 +295,19 @@ adsRules
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversion-rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/conversion-rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -287,9 +322,10 @@ const updateSpecs: PromptSpec[] = [
   { key: "event", option: "--event <event>", name: "event", description: "`order.placed`, `subscription.confirmed` or `form.submitted`.", type: "string", required: false, enum: ["order.placed","subscription.confirmed","form.submitted"] },
   { key: "externalConversionRef", option: "--external-conversion-ref <external-conversion-ref>", name: "external_conversion_ref", description: "The conversion action or event name on the platform.", type: "string", required: false },
   { key: "fixedValue", option: "--fixed-value <fixed-value>", name: "fixed_value", description: "The value when value_source is fixed.", type: "number", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the merchant calls the rule.", type: "string", required: false },
   { key: "valueSource", option: "--value-source <value-source>", name: "value_source", description: "`order_net` (goods after discount, no tax or freight), `order_gross`, `fixed` or `none`. A sign-up or a form has no order, so it reports a value only when it is `fixed`.", type: "string", required: false, enum: ["order_net","order_gross","fixed","none"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsRules
   .command(`update`)
@@ -305,20 +341,26 @@ adsRules
   .option(`--consent-purpose <consent-purpose>`, `The consent manager purpose the visitor must have allowed.`)
   .option(`--event <event>`, `\`order.placed\`, \`subscription.confirmed\` or \`form.submitted\`.`)
   .option(`--external-conversion-ref <external-conversion-ref>`, `The conversion action or event name on the platform.`)
-  .option(`--fixed-value <fixed-value>`, `The value when value_source is fixed.`, parseInteger)
+  .option(`--fixed-value <fixed-value>`, `The value when value_source is fixed.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--name <name>`, `What the merchant calls the rule.`)
   .option(`--value-source <value-source>`, `\`order_net\` (goods after discount, no tax or freight), \`order_gross\`, \`fixed\` or \`none\`. A sign-up or a form has no order, so it reports a value only when it is \`fixed\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, adAccountId, consentPurpose, event, externalConversionRef, fixedValue, metadata, name, valueSource } = await promptForMissing(
+        const { id, active, adAccountId, consentPurpose, event, externalConversionRef, fixedValue, metadata, name, valueSource, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversion-rules/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/conversion-rules\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -328,40 +370,46 @@ adsRules
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          _payload["ad_account_id"] = adAccountId;
         }
         if (consentPurpose !== undefined) {
-          _payload[`consent_purpose`] = consentPurpose;
+          _payload["consent_purpose"] = consentPurpose;
         }
         if (event !== undefined) {
-          _payload[`event`] = event;
+          _payload["event"] = event;
         }
         if (externalConversionRef !== undefined) {
-          _payload[`external_conversion_ref`] = externalConversionRef;
+          _payload["external_conversion_ref"] = externalConversionRef;
         }
         if (fixedValue !== undefined) {
-          _payload[`fixed_value`] = fixedValue;
+          _payload["fixed_value"] = fixedValue;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (valueSource !== undefined) {
-          _payload[`value_source`] = valueSource;
+          _payload["value_source"] = valueSource;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

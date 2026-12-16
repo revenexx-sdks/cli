@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const campaignsBudgets = new Command("campaigns-budgets")
+export const campaignsBudgets = commandGroup("campaigns-budgets")
   .description(
     commandDescriptions["campaignsBudgets"] ??
       `Budget lines of a campaign: planned money and what was spent. Lines entered by hand are edited here; lines fed by ad spend are booked by the ads app and read-only.`,
@@ -68,53 +73,56 @@ campaignsBudgets
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/budgets`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/campaigns\/budgets";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          appendQuery(_query, "campaign_id", campaignId, "form", true, false);
         }
         if (line !== undefined) {
-          _payload[`line`] = line;
+          appendQuery(_query, "line", line, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (source !== undefined) {
-          _payload[`source`] = source;
+          appendQuery(_query, "source", source, "form", true, false);
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          appendQuery(_query, "platform", platform, "form", true, false);
         }
         if (notes !== undefined) {
-          _payload[`notes`] = notes;
+          appendQuery(_query, "notes", notes, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -128,6 +136,7 @@ const createSpecs: PromptSpec[] = [
   { key: "notes", option: "--notes <notes>", name: "notes", description: "Anything worth saying about the line.", type: "string", required: false },
   { key: "planned", option: "--planned <planned>", name: "planned", description: "Money planned for this line.", type: "number", required: false },
   { key: "spent", option: "--spent <spent>", name: "spent", description: "Money spent. For a line fed by ad spend, the sum of the booked days.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 campaignsBudgets
   .command(`create`)
@@ -136,18 +145,24 @@ campaignsBudgets
   .option(`--line <line>`, `The name of the line, unique within the campaign, e.g. Print or ads:meta.`)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
   .option(`--notes <notes>`, `Anything worth saying about the line.`)
-  .option(`--planned <planned>`, `Money planned for this line.`, parseInteger)
-  .option(`--spent <spent>`, `Money spent. For a line fed by ad spend, the sum of the booked days.`, parseInteger)
+  .option(`--planned <planned>`, `Money planned for this line.`, parseNumber)
+  .option(`--spent <spent>`, `Money spent. For a line fed by ad spend, the sum of the booked days.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { campaignId, line, currency, notes, planned, spent } = await promptForMissing(
+        const { campaignId, line, currency, notes, planned, spent, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/budgets`;
+        const _apiPath = "\/campaigns\/budgets";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -157,31 +172,37 @@ campaignsBudgets
           Object.assign(_payload, body as RequestParams);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          _payload["campaign_id"] = campaignId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (line !== undefined) {
-          _payload[`line`] = line;
+          _payload["line"] = line;
         }
         if (notes !== undefined) {
-          _payload[`notes`] = notes;
+          _payload["notes"] = notes;
         }
         if (planned !== undefined) {
-          _payload[`planned`] = planned;
+          _payload["planned"] = planned;
         }
         if (spent !== undefined) {
-          _payload[`spent`] = spent;
+          _payload["spent"] = spent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -190,31 +211,43 @@ campaignsBudgets
 registerPromptSpecs(campaignsBudgets.commands.at(-1)!, createSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/campaigns/budgets", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 campaignsBudgets
   .command(`delete`)
   .description(`Delete a budget line`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`campaigns-budgets delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/budgets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/campaigns\/budgets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -237,16 +270,19 @@ campaignsBudgets
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/budgets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/campaigns\/budgets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -261,6 +297,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "notes", option: "--notes <notes>", name: "notes", description: "Anything worth saying about the line.", type: "string", required: false },
   { key: "planned", option: "--planned <planned>", name: "planned", description: "Money planned for this line.", type: "number", required: false },
   { key: "spent", option: "--spent <spent>", name: "spent", description: "Money spent. For a line fed by ad spend, the sum of the booked days.", type: "number", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 campaignsBudgets
   .command(`update`)
@@ -270,18 +307,24 @@ campaignsBudgets
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
   .option(`--line <line>`, `The name of the line, unique within the campaign, e.g. Print or ads:meta.`)
   .option(`--notes <notes>`, `Anything worth saying about the line.`)
-  .option(`--planned <planned>`, `Money planned for this line.`, parseInteger)
-  .option(`--spent <spent>`, `Money spent. For a line fed by ad spend, the sum of the booked days.`, parseInteger)
+  .option(`--planned <planned>`, `Money planned for this line.`, parseNumber)
+  .option(`--spent <spent>`, `Money spent. For a line fed by ad spend, the sum of the booked days.`, parseNumber)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, campaignId, currency, line, notes, planned, spent } = await promptForMissing(
+        const { id, campaignId, currency, line, notes, planned, spent, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/budgets/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/campaigns\/budgets\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -291,31 +334,37 @@ campaignsBudgets
           Object.assign(_payload, body as RequestParams);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          _payload["campaign_id"] = campaignId;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (line !== undefined) {
-          _payload[`line`] = line;
+          _payload["line"] = line;
         }
         if (notes !== undefined) {
-          _payload[`notes`] = notes;
+          _payload["notes"] = notes;
         }
         if (planned !== undefined) {
-          _payload[`planned`] = planned;
+          _payload["planned"] = planned;
         }
         if (spent !== undefined) {
-          _payload[`spent`] = spent;
+          _payload["spent"] = spent;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

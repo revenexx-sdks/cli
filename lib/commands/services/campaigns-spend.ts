@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const campaignsSpend = new Command("campaigns-spend")
+export const campaignsSpend = commandGroup("campaigns-spend")
   .description(
     commandDescriptions["campaignsSpend"] ??
       `Daily ad spend per campaign and platform, as the ads app books it. Booking a day again replaces it.`,
@@ -69,56 +74,59 @@ campaignsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/spend`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/campaigns\/spend";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (campaignId !== undefined) {
-          _payload[`campaign_id`] = campaignId;
+          appendQuery(_query, "campaign_id", campaignId, "form", true, false);
         }
         if (budgetId !== undefined) {
-          _payload[`budget_id`] = budgetId;
+          appendQuery(_query, "budget_id", budgetId, "form", true, false);
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          appendQuery(_query, "platform", platform, "form", true, false);
         }
         if (spendDate !== undefined) {
-          _payload[`spend_date`] = spendDate;
+          appendQuery(_query, "spend_date", spendDate, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (impressions !== undefined) {
-          _payload[`impressions`] = impressions;
+          appendQuery(_query, "impressions", impressions, "form", true, false);
         }
         if (clicks !== undefined) {
-          _payload[`clicks`] = clicks;
+          appendQuery(_query, "clicks", clicks, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -126,22 +134,29 @@ campaignsSpend
   );
 registerPromptSpecs(campaignsSpend.commands.at(-1)!, listSpecs, { method: "get" });
 const importSpecs: PromptSpec[] = [
-  { key: "rows", option: "--rows [rows...]", name: "rows", type: "array", required: true },
+  { key: "rows", option: "--rows <rows>", name: "rows", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 campaignsSpend
   .command(`import`)
   .description(`At most 500 rows. Each books one day of one platform into the campaign ads budget line, created on first use; booking a day again replaces it.`)
-  .option(`--rows [rows...]`, ``)
+  .option(`--rows <rows>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { rows } = await promptForMissing(
+        const { rows, idempotencyKey } = await promptForMissing(
           _options,
           importSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/spend`;
+        const _apiPath = "\/campaigns\/spend";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -151,16 +166,22 @@ campaignsSpend
           Object.assign(_payload, body as RequestParams);
         }
         if (rows !== undefined) {
-          _payload[`rows`] = rows;
+          _payload["rows"] = resolveBodyParam(rows);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -183,16 +204,19 @@ campaignsSpend
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/campaigns/spend/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/campaigns\/spend\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

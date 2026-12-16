@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -17,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const salesRepsActingFor = new Command("sales-reps-acting-for")
+export const salesRepsActingFor = commandGroup("sales-reps-acting-for")
   .description(
     commandDescriptions["salesRepsActingFor"] ??
       `Every occasion on which a rep acted for a buyer — which rep, in which organization, as which contact, from when until when, and why. This is the only record ANYWHERE that somebody else was behind a buyer's actions: the session such a handover mints is a BUYER session, so on every other app the resulting order looks exactly as though the contact placed it themselves, and without these rows the question "who actually raised this order" has no answer at all. The log is APPEND-ONLY — there is no route that edits an entry, because what happened cannot be corrected afterwards without the log becoming an opinion, and a null \`ended_at\` is therefore a fact (a session nobody closed) rather than a gap to fill in. One route does remove an entry, and for one reason: the contact is a person, so an erasure request has to be able to reach these rows. It is written by the handover itself: when a rep opens the shop as a buyer (POST /sales-reps/my/customers/{organization_id}/contacts/{contact_id}/act) the entry is recorded BEFORE the buyer session is minted, and closed when the rep leaves, starts the next one, or the shop ends that session. Closing is the one change an entry takes, and only once.`,
@@ -71,56 +76,59 @@ salesRepsActingFor
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/impersonations`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/sales-reps\/impersonations";
+        const _query: QueryPair[] = [];
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (repCode !== undefined) {
-          _payload[`rep_code`] = repCode;
+          appendQuery(_query, "rep_code", repCode, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (startedAt !== undefined) {
-          _payload[`started_at`] = startedAt;
+          appendQuery(_query, "started_at", startedAt, "form", true, false);
         }
         if (endedAt !== undefined) {
-          _payload[`ended_at`] = endedAt;
+          appendQuery(_query, "ended_at", endedAt, "form", true, false);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          appendQuery(_query, "reason", reason, "form", true, false);
         }
         if (createdAt !== undefined) {
-          _payload[`created_at`] = createdAt;
+          appendQuery(_query, "created_at", createdAt, "form", true, false);
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -134,6 +142,7 @@ const impersonationsCreateSpecs: PromptSpec[] = [
   { key: "endedAt", option: "--ended-at <ended-at>", name: "ended_at", description: "When the rep stopped. Nullable, and a null is a FACT rather than a gap: a handover still open, or a session nobody closed — the tab was shut, the tablet went flat. It is the one value the log fills in after the write, and only once: when the rep leaves (POST /sales-reps/my/acting/leave), starts the next handover, or the shop ends the handed-over session (POST /sales-reps/acting/{id}/end). Nothing else edits an entry.", type: "string", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the rep acted for this buyer, in the words of whoever recorded it — \"placed a telephone order\", \"checked a price the customer disputed\". Optional and never validated: a log that refused an unfamiliar reason would be a log with a gap in it.", type: "string", required: false },
   { key: "startedAt", option: "--started-at <started-at>", name: "started_at", description: "When the rep began acting for the buyer. Written when the entry is recorded, and it may be sent explicitly by whatever recorded it — a system that noticed afterwards must be able to say WHEN rather than when it got round to writing it down. Defaults to the moment of the write.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsActingFor
   .command(`impersonations-create`)
@@ -145,16 +154,22 @@ salesRepsActingFor
   .option(`--ended-at <ended-at>`, `When the rep stopped. Nullable, and a null is a FACT rather than a gap: a handover still open, or a session nobody closed — the tab was shut, the tablet went flat. It is the one value the log fills in after the write, and only once: when the rep leaves (POST /sales-reps/my/acting/leave), starts the next handover, or the shop ends the handed-over session (POST /sales-reps/acting/{id}/end). Nothing else edits an entry.`)
   .option(`--reason <reason>`, `Why the rep acted for this buyer, in the words of whoever recorded it — "placed a telephone order", "checked a price the customer disputed". Optional and never validated: a log that refused an unfamiliar reason would be a log with a gap in it.`)
   .option(`--started-at <started-at>`, `When the rep began acting for the buyer. Written when the entry is recorded, and it may be sent explicitly by whatever recorded it — a system that noticed afterwards must be able to say WHEN rather than when it got round to writing it down. Defaults to the moment of the write.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, organizationId, repCode, endedAt, reason, startedAt } = await promptForMissing(
+        const { contactId, organizationId, repCode, endedAt, reason, startedAt, idempotencyKey } = await promptForMissing(
           _options,
           impersonationsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/impersonations`;
+        const _apiPath = "\/sales-reps\/impersonations";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -164,31 +179,37 @@ salesRepsActingFor
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (endedAt !== undefined) {
-          _payload[`ended_at`] = endedAt;
+          _payload["ended_at"] = endedAt;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         if (repCode !== undefined) {
-          _payload[`rep_code`] = repCode;
+          _payload["rep_code"] = repCode;
         }
         if (startedAt !== undefined) {
-          _payload[`started_at`] = startedAt;
+          _payload["started_at"] = startedAt;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -197,32 +218,44 @@ salesRepsActingFor
 registerPromptSpecs(salesRepsActingFor.commands.at(-1)!, impersonationsCreateSpecs, { method: "post" });
 const impersonationsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The entry to erase.", type: "string", required: true, resource: { listPath: "/sales-reps/impersonations", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsActingFor
   .command(`impersonations-delete`)
   .description(`An impersonation entry records that a rep acted for a buyer — which rep, in which organization, as which contact, from when until when, and why. It is the only record anywhere that somebody else was behind a buyer's actions, and it is append-only. This route exists for ONE reason and it is not editing: \`contact_id\` names a person, so an erasure request has to be able to reach these rows. Everything else about the log is append-only — there is no update route, and this is a removal rather than a correction. Deleting an entry destroys the only record that the session happened at all, so an operator reaching for it to tidy a list is reaching for the wrong thing.`)
   .alias("sales-reps-impersonations-delete")
   .option(`--id <id>`, `The entry to erase.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           impersonationsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`sales-reps-acting-for impersonations-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/impersonations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/impersonations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -246,16 +279,19 @@ salesRepsActingFor
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/sales-reps/impersonations/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/sales-reps\/impersonations\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

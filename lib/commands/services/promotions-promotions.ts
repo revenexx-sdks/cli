@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const promotionsPromotions = new Command("promotions-promotions")
+export const promotionsPromotions = commandGroup("promotions-promotions")
   .description(
     commandDescriptions["promotionsPromotions"] ??
       `What a merchant writes down: the conditions a purchase has to meet and the effects it then gets. A promotion is reached automatically or only by a voucher code, runs inside a window with an optional weekday or day-of-month recurrence read in its own timezone, and is bounded by a discount budget, a redemption ceiling and per-contact or per-organisation limits. Conditions are a tree — groups of all or any holding questions and further groups, with negation — so an offer a merchant states as one sentence stays one promotion. Stacking groups decide how several promotions are weighed together, and bundles express the offers that count units rather than money.`,
@@ -68,50 +72,53 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/bundles`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/bundles";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          appendQuery(_query, "promotion_id", promotionId, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (unitsRequired !== undefined) {
-          _payload[`units_required`] = unitsRequired;
+          appendQuery(_query, "units_required", unitsRequired, "form", true, false);
         }
         if (maxPerCart !== undefined) {
-          _payload[`max_per_cart`] = maxPerCart;
+          appendQuery(_query, "max_per_cart", maxPerCart, "form", true, false);
         }
         if (allocation !== undefined) {
-          _payload[`allocation`] = allocation;
+          appendQuery(_query, "allocation", allocation, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -123,8 +130,9 @@ const bundlesCreateSpecs: PromptSpec[] = [
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion this row belongs to. Deleting the promotion deletes it.", type: "string", required: true },
   { key: "allocation", option: "--allocation <allocation>", name: "allocation", description: "How the units that form a bundle are picked: `best_for_buyer` ranks them by price so whichever unit the effect discounts is worth as much as the cart permits, `cart_order` takes the first it finds. Empty follows the tenant default.", type: "string", required: false, enum: ["best_for_buyer","cart_order"] },
   { key: "maxPerCart", option: "--max-per-cart <max-per-cart>", name: "max_per_cart", description: "How often the bundle may repeat in one cart. Empty repeats as often as the cart allows.", type: "integer", required: false },
-  { key: "selectors", option: "--selectors <selectors>", name: "selectors", description: "What counts towards the bundle, as a list of `{match, quantity}` — which is what expresses \"one machine and one packet of coffee\" rather than two units of anything.", type: "any", required: false },
+  { key: "selectors", option: "--selectors <selectors>", name: "selectors", description: "What counts towards the bundle, as a list of `{match, quantity}` — which is what expresses \"one machine and one packet of coffee\" rather than two units of anything.", type: "object", required: false },
   { key: "unitsRequired", option: "--units-required <units-required>", name: "units_required", description: "How many units make one bundle, when no selectors are stated.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`bundles-create`)
@@ -136,16 +144,22 @@ promotionsPromotions
   .option(`--max-per-cart <max-per-cart>`, `How often the bundle may repeat in one cart. Empty repeats as often as the cart allows.`, parseInteger)
   .option(`--selectors <selectors>`, `What counts towards the bundle, as a list of \`{match, quantity}\` — which is what expresses "one machine and one packet of coffee" rather than two units of anything.`)
   .option(`--units-required <units-required>`, `How many units make one bundle, when no selectors are stated.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, promotionId, allocation, maxPerCart, selectors, unitsRequired } = await promptForMissing(
+        const { name, promotionId, allocation, maxPerCart, selectors, unitsRequired, idempotencyKey } = await promptForMissing(
           _options,
           bundlesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/bundles`;
+        const _apiPath = "\/promotions\/bundles";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -155,31 +169,37 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (allocation !== undefined) {
-          _payload[`allocation`] = allocation;
+          _payload["allocation"] = allocation;
         }
         if (maxPerCart !== undefined) {
-          _payload[`max_per_cart`] = maxPerCart;
+          _payload["max_per_cart"] = maxPerCart;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          _payload["promotion_id"] = promotionId;
         }
         if (selectors !== undefined) {
-          _payload[`selectors`] = selectors;
+          _payload["selectors"] = resolveLooseParam(selectors);
         }
         if (unitsRequired !== undefined) {
-          _payload[`units_required`] = unitsRequired;
+          _payload["units_required"] = unitsRequired;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -188,32 +208,44 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, bundlesCreateSpecs, { method: "post" });
 const bundlesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/bundles", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`bundles-delete`)
   .description(`Remove a bundle`)
   .alias("promotions-bundles-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           bundlesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`promotions-promotions bundles-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/bundles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/bundles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -237,16 +269,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/bundles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/bundles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -259,8 +294,9 @@ const bundlesUpdateSpecs: PromptSpec[] = [
   { key: "maxPerCart", option: "--max-per-cart <max-per-cart>", name: "max_per_cart", description: "How often the bundle may repeat in one cart. Empty repeats as often as the cart allows.", type: "integer", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the bundle is called, and what every discount it produces is attributed to.", type: "string", required: false },
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion this row belongs to. Deleting the promotion deletes it.", type: "string", required: false },
-  { key: "selectors", option: "--selectors <selectors>", name: "selectors", description: "What counts towards the bundle, as a list of `{match, quantity}` — which is what expresses \"one machine and one packet of coffee\" rather than two units of anything.", type: "any", required: false },
+  { key: "selectors", option: "--selectors <selectors>", name: "selectors", description: "What counts towards the bundle, as a list of `{match, quantity}` — which is what expresses \"one machine and one packet of coffee\" rather than two units of anything.", type: "object", required: false },
   { key: "unitsRequired", option: "--units-required <units-required>", name: "units_required", description: "How many units make one bundle, when no selectors are stated.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`bundles-update`)
@@ -273,16 +309,22 @@ promotionsPromotions
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
   .option(`--selectors <selectors>`, `What counts towards the bundle, as a list of \`{match, quantity}\` — which is what expresses "one machine and one packet of coffee" rather than two units of anything.`)
   .option(`--units-required <units-required>`, `How many units make one bundle, when no selectors are stated.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, allocation, maxPerCart, name, promotionId, selectors, unitsRequired } = await promptForMissing(
+        const { id, allocation, maxPerCart, name, promotionId, selectors, unitsRequired, idempotencyKey } = await promptForMissing(
           _options,
           bundlesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/bundles/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/bundles\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -292,31 +334,37 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (allocation !== undefined) {
-          _payload[`allocation`] = allocation;
+          _payload["allocation"] = allocation;
         }
         if (maxPerCart !== undefined) {
-          _payload[`max_per_cart`] = maxPerCart;
+          _payload["max_per_cart"] = maxPerCart;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          _payload["promotion_id"] = promotionId;
         }
         if (selectors !== undefined) {
-          _payload[`selectors`] = selectors;
+          _payload["selectors"] = resolveLooseParam(selectors);
         }
         if (unitsRequired !== undefined) {
-          _payload[`units_required`] = unitsRequired;
+          _payload["units_required"] = unitsRequired;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -373,65 +421,68 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/conditions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/conditions";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          appendQuery(_query, "promotion_id", promotionId, "form", true, false);
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          appendQuery(_query, "parent_id", parentId, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (matchMode !== undefined) {
-          _payload[`match_mode`] = matchMode;
+          appendQuery(_query, "match_mode", matchMode, "form", true, false);
         }
         if (negate !== undefined) {
-          _payload[`negate`] = negate;
+          appendQuery(_query, "negate", negate, "form", true, false);
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          appendQuery(_query, "subject", subject, "form", true, false);
         }
         if (comparison !== undefined) {
-          _payload[`comparison`] = comparison;
+          appendQuery(_query, "comparison", comparison, "form", true, false);
         }
         if (rightSubject !== undefined) {
-          _payload[`right_subject`] = rightSubject;
+          appendQuery(_query, "right_subject", rightSubject, "form", true, false);
         }
         if (summary !== undefined) {
-          _payload[`summary`] = summary;
+          appendQuery(_query, "summary", summary, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -441,8 +492,8 @@ registerPromptSpecs(promotionsPromotions.commands.at(-1)!, conditionsListSpecs, 
 const conditionsCreateSpecs: PromptSpec[] = [
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion this row belongs to. Deleting the promotion deletes it.", type: "string", required: true },
   { key: "addend", option: "--addend <addend>", name: "addend", description: "Added to the right-hand subject after the factor.", type: "number", required: false },
-  { key: "compareValue", option: "--compare-value <compare-value>", name: "compare_value", description: "What the subject is compared against.", type: "any", required: false },
-  { key: "compareValueTo", option: "--compare-value-to <compare-value-to>", name: "compare_value_to", description: "The upper end of a `between` comparison.", type: "any", required: false },
+  { key: "compareValue", option: "--compare-value <compare-value>", name: "compare_value", description: "What the subject is compared against.", type: "object", required: false },
+  { key: "compareValueTo", option: "--compare-value-to <compare-value-to>", name: "compare_value_to", description: "The upper end of a `between` comparison.", type: "object", required: false },
   { key: "comparison", option: "--comparison <comparison>", name: "comparison", description: "How the subject is compared: eq, neq, gt, gte, lt, lte, between, in, not_in, is_true, is_false.", type: "string", required: false },
   { key: "factor", option: "--factor <factor>", name: "factor", description: "Multiplies the right-hand subject before the comparison.", type: "number", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Whether this row is a `group` (which holds others) or a `question` (which asks one thing).", type: "string", required: false, enum: ["group","question"] },
@@ -452,17 +503,18 @@ const conditionsCreateSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.", type: "integer", required: false },
   { key: "rightSubject", option: "--right-subject <right-subject>", name: "right_subject", description: "Compare against another subject instead of a literal — \"a fifth more than they usually spend\", which no fixed threshold can express for a thousand buyers.", type: "string", required: false },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "What a question asks about — one of a closed vocabulary. A subject accepted at write time and unrecognised at checkout is a promotion that silently never fires, so an unknown one is refused here.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`conditions-create`)
   .description(`Add a condition`)
   .alias("promotions-conditions-create")
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
-  .option(`--addend <addend>`, `Added to the right-hand subject after the factor.`, parseInteger)
+  .option(`--addend <addend>`, `Added to the right-hand subject after the factor.`, parseNumber)
   .option(`--compare-value <compare-value>`, `What the subject is compared against.`)
   .option(`--compare-value-to <compare-value-to>`, `The upper end of a \`between\` comparison.`)
   .option(`--comparison <comparison>`, `How the subject is compared: eq, neq, gt, gte, lt, lte, between, in, not_in, is_true, is_false.`)
-  .option(`--factor <factor>`, `Multiplies the right-hand subject before the comparison.`, parseInteger)
+  .option(`--factor <factor>`, `Multiplies the right-hand subject before the comparison.`, parseNumber)
   .option(`--kind <kind>`, `Whether this row is a \`group\` (which holds others) or a \`question\` (which asks one thing).`)
   .option(`--match-mode <match-mode>`, `For a group: whether \`all\` of it must hold, or \`any\` of it.`)
   .option(
@@ -475,16 +527,22 @@ promotionsPromotions
   .option(`--position <position>`, `Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.`, parseInteger)
   .option(`--right-subject <right-subject>`, `Compare against another subject instead of a literal — "a fifth more than they usually spend", which no fixed threshold can express for a thousand buyers.`)
   .option(`--subject <subject>`, `What a question asks about — one of a closed vocabulary. A subject accepted at write time and unrecognised at checkout is a promotion that silently never fires, so an unknown one is refused here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { promotionId, addend, compareValue, compareValueTo, comparison, factor, kind, matchMode, negate, parentId, position, rightSubject, subject } = await promptForMissing(
+        const { promotionId, addend, compareValue, compareValueTo, comparison, factor, kind, matchMode, negate, parentId, position, rightSubject, subject, idempotencyKey } = await promptForMissing(
           _options,
           conditionsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/conditions`;
+        const _apiPath = "\/promotions\/conditions";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -494,109 +552,195 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (addend !== undefined) {
-          _payload[`addend`] = addend;
+          _payload["addend"] = addend;
         }
         if (compareValue !== undefined) {
-          _payload[`compare_value`] = compareValue;
+          _payload["compare_value"] = resolveLooseParam(compareValue);
         }
         if (compareValueTo !== undefined) {
-          _payload[`compare_value_to`] = compareValueTo;
+          _payload["compare_value_to"] = resolveLooseParam(compareValueTo);
         }
         if (comparison !== undefined) {
-          _payload[`comparison`] = comparison;
+          _payload["comparison"] = comparison;
         }
         if (factor !== undefined) {
-          _payload[`factor`] = factor;
+          _payload["factor"] = factor;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (matchMode !== undefined) {
-          _payload[`match_mode`] = matchMode;
+          _payload["match_mode"] = matchMode;
         }
         if (negate !== undefined) {
-          _payload[`negate`] = negate;
+          _payload["negate"] = negate;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          _payload["promotion_id"] = promotionId;
         }
         if (rightSubject !== undefined) {
-          _payload[`right_subject`] = rightSubject;
+          _payload["right_subject"] = rightSubject;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, conditionsCreateSpecs, { method: "post" });
+const conditionsValidateSpecs: PromptSpec[] = [
+  { key: "compareValue", option: "--compare-value <compare-value>", name: "compare_value", description: "What the subject is compared against.", type: "object", required: false },
+  { key: "compareValueTo", option: "--compare-value-to <compare-value-to>", name: "compare_value_to", description: "The upper end of a `between` comparison.", type: "object", required: false },
+  { key: "comparison", option: "--comparison <comparison>", name: "comparison", description: "How the subject is compared: eq, neq, gt, gte, lt, lte, between, in, not_in, is_true, is_false.", type: "string", required: false },
+  { key: "depth", option: "--depth <depth>", name: "depth", description: "The level the condition would sit at, 1 for the outermost. Deeper than the tenant allows is refused. Default 1.", type: "integer", required: false },
+  { key: "kind", option: "--kind <kind>", name: "kind", description: "Whether this row is a `group` (which holds others) or a `question` (which asks one thing).", type: "string", required: false, enum: ["group","question"] },
+  { key: "matchMode", option: "--match-mode <match-mode>", name: "match_mode", description: "For a group: whether `all` of it must hold, or `any` of it.", type: "string", required: false, enum: ["all","any"] },
+  { key: "rightSubject", option: "--right-subject <right-subject>", name: "right_subject", description: "Compare against another subject instead of a literal — \"a fifth more than they usually spend\", which no fixed threshold can express for a thousand buyers.", type: "string", required: false },
+  { key: "subject", option: "--subject <subject>", name: "subject", description: "What a question asks about — one of a closed vocabulary. A subject accepted at write time and unrecognised at checkout is a promotion that silently never fires, so an unknown one is refused here.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 promotionsPromotions
   .command(`conditions-validate`)
   .description(`What an editor calls while a merchant is still typing, so an unknown subject or a comparison that needs a second value is caught in the form rather than on save.`)
   .alias("promotions-conditions-validate")
+  .option(`--compare-value <compare-value>`, `What the subject is compared against.`)
+  .option(`--compare-value-to <compare-value-to>`, `The upper end of a \`between\` comparison.`)
+  .option(`--comparison <comparison>`, `How the subject is compared: eq, neq, gt, gte, lt, lte, between, in, not_in, is_true, is_false.`)
+  .option(`--depth <depth>`, `The level the condition would sit at, 1 for the outermost. Deeper than the tenant allows is refused. Default 1.`, parseInteger)
+  .option(`--kind <kind>`, `Whether this row is a \`group\` (which holds others) or a \`question\` (which asks one thing).`)
+  .option(`--match-mode <match-mode>`, `For a group: whether \`all\` of it must hold, or \`any\` of it.`)
+  .option(`--right-subject <right-subject>`, `Compare against another subject instead of a literal — "a fifth more than they usually spend", which no fixed threshold can express for a thousand buyers.`)
+  .option(`--subject <subject>`, `What a question asks about — one of a closed vocabulary. A subject accepted at write time and unrecognised at checkout is a promotion that silently never fires, so an unknown one is refused here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { compareValue, compareValueTo, comparison, depth, kind, matchMode, rightSubject, subject, idempotencyKey } = await promptForMissing(
+          _options,
+          conditionsValidateSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/conditions/validate`;
+        const _apiPath = "\/promotions\/conditions\/validate";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (compareValue !== undefined) {
+          _payload["compare_value"] = resolveLooseParam(compareValue);
+        }
+        if (compareValueTo !== undefined) {
+          _payload["compare_value_to"] = resolveLooseParam(compareValueTo);
+        }
+        if (comparison !== undefined) {
+          _payload["comparison"] = comparison;
+        }
+        if (depth !== undefined) {
+          _payload["depth"] = depth;
+        }
+        if (kind !== undefined) {
+          _payload["kind"] = kind;
+        }
+        if (matchMode !== undefined) {
+          _payload["match_mode"] = matchMode;
+        }
+        if (rightSubject !== undefined) {
+          _payload["right_subject"] = rightSubject;
+        }
+        if (subject !== undefined) {
+          _payload["subject"] = subject;
+        }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(promotionsPromotions.commands.at(-1)!, conditionsValidateSpecs, { method: "post" });
 const conditionsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/conditions", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`conditions-delete`)
   .description(`Remove a condition`)
   .alias("promotions-conditions-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           conditionsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`promotions-promotions conditions-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/conditions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/conditions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -620,16 +764,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/conditions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/conditions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -639,8 +786,8 @@ registerPromptSpecs(promotionsPromotions.commands.at(-1)!, conditionsGetSpecs, {
 const conditionsUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/conditions", hasLimit: true } },
   { key: "addend", option: "--addend <addend>", name: "addend", description: "Added to the right-hand subject after the factor.", type: "number", required: false },
-  { key: "compareValue", option: "--compare-value <compare-value>", name: "compare_value", description: "What the subject is compared against.", type: "any", required: false },
-  { key: "compareValueTo", option: "--compare-value-to <compare-value-to>", name: "compare_value_to", description: "The upper end of a `between` comparison.", type: "any", required: false },
+  { key: "compareValue", option: "--compare-value <compare-value>", name: "compare_value", description: "What the subject is compared against.", type: "object", required: false },
+  { key: "compareValueTo", option: "--compare-value-to <compare-value-to>", name: "compare_value_to", description: "The upper end of a `between` comparison.", type: "object", required: false },
   { key: "comparison", option: "--comparison <comparison>", name: "comparison", description: "How the subject is compared: eq, neq, gt, gte, lt, lte, between, in, not_in, is_true, is_false.", type: "string", required: false },
   { key: "factor", option: "--factor <factor>", name: "factor", description: "Multiplies the right-hand subject before the comparison.", type: "number", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Whether this row is a `group` (which holds others) or a `question` (which asks one thing).", type: "string", required: false, enum: ["group","question"] },
@@ -651,17 +798,18 @@ const conditionsUpdateSpecs: PromptSpec[] = [
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion this row belongs to. Deleting the promotion deletes it.", type: "string", required: false },
   { key: "rightSubject", option: "--right-subject <right-subject>", name: "right_subject", description: "Compare against another subject instead of a literal — \"a fifth more than they usually spend\", which no fixed threshold can express for a thousand buyers.", type: "string", required: false },
   { key: "subject", option: "--subject <subject>", name: "subject", description: "What a question asks about — one of a closed vocabulary. A subject accepted at write time and unrecognised at checkout is a promotion that silently never fires, so an unknown one is refused here.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`conditions-update`)
   .description(`Correct a condition`)
   .alias("promotions-conditions-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
-  .option(`--addend <addend>`, `Added to the right-hand subject after the factor.`, parseInteger)
+  .option(`--addend <addend>`, `Added to the right-hand subject after the factor.`, parseNumber)
   .option(`--compare-value <compare-value>`, `What the subject is compared against.`)
   .option(`--compare-value-to <compare-value-to>`, `The upper end of a \`between\` comparison.`)
   .option(`--comparison <comparison>`, `How the subject is compared: eq, neq, gt, gte, lt, lte, between, in, not_in, is_true, is_false.`)
-  .option(`--factor <factor>`, `Multiplies the right-hand subject before the comparison.`, parseInteger)
+  .option(`--factor <factor>`, `Multiplies the right-hand subject before the comparison.`, parseNumber)
   .option(`--kind <kind>`, `Whether this row is a \`group\` (which holds others) or a \`question\` (which asks one thing).`)
   .option(`--match-mode <match-mode>`, `For a group: whether \`all\` of it must hold, or \`any\` of it.`)
   .option(
@@ -675,16 +823,22 @@ promotionsPromotions
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
   .option(`--right-subject <right-subject>`, `Compare against another subject instead of a literal — "a fifth more than they usually spend", which no fixed threshold can express for a thousand buyers.`)
   .option(`--subject <subject>`, `What a question asks about — one of a closed vocabulary. A subject accepted at write time and unrecognised at checkout is a promotion that silently never fires, so an unknown one is refused here.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, addend, compareValue, compareValueTo, comparison, factor, kind, matchMode, negate, parentId, position, promotionId, rightSubject, subject } = await promptForMissing(
+        const { id, addend, compareValue, compareValueTo, comparison, factor, kind, matchMode, negate, parentId, position, promotionId, rightSubject, subject, idempotencyKey } = await promptForMissing(
           _options,
           conditionsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/conditions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/conditions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -694,52 +848,58 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (addend !== undefined) {
-          _payload[`addend`] = addend;
+          _payload["addend"] = addend;
         }
         if (compareValue !== undefined) {
-          _payload[`compare_value`] = compareValue;
+          _payload["compare_value"] = resolveLooseParam(compareValue);
         }
         if (compareValueTo !== undefined) {
-          _payload[`compare_value_to`] = compareValueTo;
+          _payload["compare_value_to"] = resolveLooseParam(compareValueTo);
         }
         if (comparison !== undefined) {
-          _payload[`comparison`] = comparison;
+          _payload["comparison"] = comparison;
         }
         if (factor !== undefined) {
-          _payload[`factor`] = factor;
+          _payload["factor"] = factor;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (matchMode !== undefined) {
-          _payload[`match_mode`] = matchMode;
+          _payload["match_mode"] = matchMode;
         }
         if (negate !== undefined) {
-          _payload[`negate`] = negate;
+          _payload["negate"] = negate;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          _payload["promotion_id"] = promotionId;
         }
         if (rightSubject !== undefined) {
-          _payload[`right_subject`] = rightSubject;
+          _payload["right_subject"] = rightSubject;
         }
         if (subject !== undefined) {
-          _payload[`subject`] = subject;
+          _payload["subject"] = subject;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -784,47 +944,50 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/custom-effect-types`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/custom-effect-types";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (shapeVersion !== undefined) {
-          _payload[`shape_version`] = shapeVersion;
+          appendQuery(_query, "shape_version", shapeVersion, "form", true, false);
         }
         if (carriesAmount !== undefined) {
-          _payload[`carries_amount`] = carriesAmount;
+          appendQuery(_query, "carries_amount", carriesAmount, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -835,10 +998,11 @@ const customEffectTypesCreateSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "The identifier whatever consumes this effect dispatches on. Unique per tenant.", type: "string", required: true },
   { key: "active", option: "--active <active>", name: "active", description: "Whether a promotion may newly use this type. An inactive type stays valid on every effect already written against it, which keeps applying and keeps its title; a new effect of it, or an effect moved onto it, is refused with 409. Every type is active until a merchant says otherwise.", type: "boolean", required: false },
   { key: "carriesAmount", option: "--carries-amount <carries-amount>", name: "carries_amount", description: "When true, an effect of this type must also name an amount shape and a target scope, and then goes through exactly the caps, budgets, stacking and rounding a discount does. When false it carries no money at all.", type: "boolean", required: false },
-  { key: "description", option: "--description <description>", name: "description", description: "What the type is for, for the person configuring a promotion — rarely the person who registered it.", type: "any", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
-  { key: "payloadShape", option: "--payload-shape <payload-shape>", name: "payload_shape", description: "The JSON Schema an effect payload of this type is checked against, when the promotion is WRITTEN rather than at a till. It may grow and may not shrink while effects exist against it.", type: "any", required: false },
-  { key: "title", option: "--title <title>", name: "title", description: "What the type is called where an effect is written. Per locale.", type: "any", required: false },
+  { key: "description", option: "--description <description>", name: "description", description: "What the type is for, for the person configuring a promotion — rarely the person who registered it.", type: "object", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
+  { key: "payloadShape", option: "--payload-shape <payload-shape>", name: "payload_shape", description: "The JSON Schema an effect payload of this type is checked against, when the promotion is WRITTEN rather than at a till. It may grow and may not shrink while effects exist against it.", type: "object", required: false },
+  { key: "title", option: "--title <title>", name: "title", description: "What the type is called where an effect is written. Per locale.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`custom-effect-types-create`)
@@ -861,16 +1025,22 @@ promotionsPromotions
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--payload-shape <payload-shape>`, `The JSON Schema an effect payload of this type is checked against, when the promotion is WRITTEN rather than at a till. It may grow and may not shrink while effects exist against it.`)
   .option(`--title <title>`, `What the type is called where an effect is written. Per locale.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, active, carriesAmount, description, metadata, payloadShape, title } = await promptForMissing(
+        const { name, active, carriesAmount, description, metadata, payloadShape, title, idempotencyKey } = await promptForMissing(
           _options,
           customEffectTypesCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/custom-effect-types`;
+        const _apiPath = "\/promotions\/custom-effect-types";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -880,34 +1050,40 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (carriesAmount !== undefined) {
-          _payload[`carries_amount`] = carriesAmount;
+          _payload["carries_amount"] = carriesAmount;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = resolveLooseParam(description);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (payloadShape !== undefined) {
-          _payload[`payload_shape`] = payloadShape;
+          _payload["payload_shape"] = resolveLooseParam(payloadShape);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = resolveLooseParam(title);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -916,32 +1092,44 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, customEffectTypesCreateSpecs, { method: "post" });
 const customEffectTypesDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/custom-effect-types", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`custom-effect-types-delete`)
   .description(`Delete an effect type nothing uses`)
   .alias("promotions-custom-effect-types-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           customEffectTypesDeleteSpecs,
           _command,
         );
         await confirmDestructive(`promotions-promotions custom-effect-types-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/custom-effect-types/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/custom-effect-types\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -965,16 +1153,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/custom-effect-types/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/custom-effect-types\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -985,11 +1176,12 @@ const customEffectTypesUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/custom-effect-types", hasLimit: true } },
   { key: "active", option: "--active <active>", name: "active", description: "Whether a promotion may newly use this type. An inactive type stays valid on every effect already written against it, which keeps applying and keeps its title; a new effect of it, or an effect moved onto it, is refused with 409. Every type is active until a merchant says otherwise.", type: "boolean", required: false },
   { key: "carriesAmount", option: "--carries-amount <carries-amount>", name: "carries_amount", description: "When true, an effect of this type must also name an amount shape and a target scope, and then goes through exactly the caps, budgets, stacking and rounding a discount does. When false it carries no money at all.", type: "boolean", required: false },
-  { key: "description", option: "--description <description>", name: "description", description: "What the type is for, for the person configuring a promotion — rarely the person who registered it.", type: "any", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "description", option: "--description <description>", name: "description", description: "What the type is for, for the person configuring a promotion — rarely the person who registered it.", type: "object", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "The identifier whatever consumes this effect dispatches on. Unique per tenant.", type: "string", required: false },
-  { key: "payloadShape", option: "--payload-shape <payload-shape>", name: "payload_shape", description: "The JSON Schema an effect payload of this type is checked against, when the promotion is WRITTEN rather than at a till. It may grow and may not shrink while effects exist against it.", type: "any", required: false },
-  { key: "title", option: "--title <title>", name: "title", description: "What the type is called where an effect is written. Per locale.", type: "any", required: false },
+  { key: "payloadShape", option: "--payload-shape <payload-shape>", name: "payload_shape", description: "The JSON Schema an effect payload of this type is checked against, when the promotion is WRITTEN rather than at a till. It may grow and may not shrink while effects exist against it.", type: "object", required: false },
+  { key: "title", option: "--title <title>", name: "title", description: "What the type is called where an effect is written. Per locale.", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`custom-effect-types-update`)
@@ -1013,16 +1205,22 @@ promotionsPromotions
   .option(`--name <name>`, `The identifier whatever consumes this effect dispatches on. Unique per tenant.`)
   .option(`--payload-shape <payload-shape>`, `The JSON Schema an effect payload of this type is checked against, when the promotion is WRITTEN rather than at a till. It may grow and may not shrink while effects exist against it.`)
   .option(`--title <title>`, `What the type is called where an effect is written. Per locale.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, carriesAmount, description, metadata, name, payloadShape, title } = await promptForMissing(
+        const { id, active, carriesAmount, description, metadata, name, payloadShape, title, idempotencyKey } = await promptForMissing(
           _options,
           customEffectTypesUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/custom-effect-types/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/custom-effect-types\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1032,34 +1230,40 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (carriesAmount !== undefined) {
-          _payload[`carries_amount`] = carriesAmount;
+          _payload["carries_amount"] = carriesAmount;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = resolveLooseParam(description);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (payloadShape !== undefined) {
-          _payload[`payload_shape`] = payloadShape;
+          _payload["payload_shape"] = resolveLooseParam(payloadShape);
         }
         if (title !== undefined) {
-          _payload[`title`] = title;
+          _payload["title"] = resolveLooseParam(title);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1118,68 +1322,71 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/effects`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/effects";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          appendQuery(_query, "promotion_id", promotionId, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (valueType !== undefined) {
-          _payload[`value_type`] = valueType;
+          appendQuery(_query, "value_type", valueType, "form", true, false);
         }
         if (targetScope !== undefined) {
-          _payload[`target_scope`] = targetScope;
+          appendQuery(_query, "target_scope", targetScope, "form", true, false);
         }
         if (bundleId !== undefined) {
-          _payload[`bundle_id`] = bundleId;
+          appendQuery(_query, "bundle_id", bundleId, "form", true, false);
         }
         if (unitChoice !== undefined) {
-          _payload[`unit_choice`] = unitChoice;
+          appendQuery(_query, "unit_choice", unitChoice, "form", true, false);
         }
         if (unitPosition !== undefined) {
-          _payload[`unit_position`] = unitPosition;
+          appendQuery(_query, "unit_position", unitPosition, "form", true, false);
         }
         if (spread !== undefined) {
-          _payload[`spread`] = spread;
+          appendQuery(_query, "spread", spread, "form", true, false);
         }
         if (freeItemQuantity !== undefined) {
-          _payload[`free_item_quantity`] = freeItemQuantity;
+          appendQuery(_query, "free_item_quantity", freeItemQuantity, "form", true, false);
         }
         if (requiresChoice !== undefined) {
-          _payload[`requires_choice`] = requiresChoice;
+          appendQuery(_query, "requires_choice", requiresChoice, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1189,17 +1396,17 @@ registerPromptSpecs(promotionsPromotions.commands.at(-1)!, effectsListSpecs, { m
 const effectsCreateSpecs: PromptSpec[] = [
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion this row belongs to. Deleting the promotion deletes it.", type: "string", required: true },
   { key: "amount", option: "--amount <amount>", name: "amount", description: "The figure the value type is read with.", type: "number", required: false },
-  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "any", required: false },
+  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "object", required: false },
   { key: "bundleId", option: "--bundle-id <bundle-id>", name: "bundle_id", description: "The bundle a bundle effect discounts.", type: "string", required: false },
-  { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "any", required: false },
+  { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "object", required: false },
   { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
   { key: "customTypeId", option: "--custom-type-id <custom-type-id>", name: "custom_type_id", description: "The registered type a custom effect is of.", type: "string", required: false },
   { key: "freeItemQuantity", option: "--free-item-quantity <free-item-quantity>", name: "free_item_quantity", description: "How many of the free item.", type: "integer", required: false },
-  { key: "freeItems", option: "--free-items <free-items>", name: "free_items", description: "The items a free-item effect adds, or offers a choice between.", type: "any", required: false },
+  { key: "freeItems", option: "--free-items <free-items>", name: "free_items", description: "The items a free-item effect adds, or offers a choice between.", type: "object", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "What the effect does: `discount`, `free_item`, `surcharge`, `notice`, `bundle` or `custom`.", type: "string", required: false, enum: ["discount","free_item","surcharge","notice","bundle","custom"] },
   { key: "maxDiscount", option: "--max-discount <max-discount>", name: "max_discount", description: "A ceiling on a percentage effect. \"20% off, up to 50 euro\" is an ordinary offer, and a merchant who cannot express the cap writes the percentage smaller.", type: "number", required: false },
-  { key: "message", option: "--message <message>", name: "message", description: "What a notice says, per locale. A notice carries no amount.", type: "any", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "message", option: "--message <message>", name: "message", description: "What a notice says, per locale. A notice carries no amount.", type: "object", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.", type: "integer", required: false },
   { key: "requiresChoice", option: "--requires-choice <requires-choice>", name: "requires_choice", description: "When true, the buyer picks one of the items and the chosen one is what is held and committed.", type: "boolean", required: false },
   { key: "spread", option: "--spread <spread>", name: "spread", description: "Whether the discount is distributed across the bundle units in proportion to price. A bill showing one line at minus thirty and three at full price cannot be returned line by line.", type: "boolean", required: false },
@@ -1207,13 +1414,14 @@ const effectsCreateSpecs: PromptSpec[] = [
   { key: "unitChoice", option: "--unit-choice <unit-choice>", name: "unit_choice", description: "Which unit inside a formed bundle is discounted: `cheapest`, `dearest`, `position` or `all`.", type: "string", required: false, enum: ["cheapest","dearest","position","all"] },
   { key: "unitPosition", option: "--unit-position <unit-position>", name: "unit_position", description: "Which unit, when unit_choice is `position`.", type: "integer", required: false },
   { key: "valueType", option: "--value-type <value-type>", name: "value_type", description: "How the amount is stated: `percentage`, `amount`, or `fixed_price` (charge this instead).", type: "string", required: false, enum: ["percentage","amount","fixed_price"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`effects-create`)
   .description(`Add an effect`)
   .alias("promotions-effects-create")
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
-  .option(`--amount <amount>`, `The figure the value type is read with.`, parseInteger)
+  .option(`--amount <amount>`, `The figure the value type is read with.`, parseNumber)
   .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line. \`exclude: {skus, product_ids, categories, attribute}\` (or the flat \`exclude_skus\`, \`exclude_product_ids\`, \`exclude_categories\`, \`exclude_attribute\` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both \`name\` and \`value\`, and \`exclude\` takes no other keys; anything else is refused with 400.`)
   .option(`--bundle-id <bundle-id>`, `The bundle a bundle effect discounts.`)
   .option(`--custom-payload <custom-payload>`, `What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.`)
@@ -1222,7 +1430,7 @@ promotionsPromotions
   .option(`--free-item-quantity <free-item-quantity>`, `How many of the free item.`, parseInteger)
   .option(`--free-items <free-items>`, `The items a free-item effect adds, or offers a choice between.`)
   .option(`--kind <kind>`, `What the effect does: \`discount\`, \`free_item\`, \`surcharge\`, \`notice\`, \`bundle\` or \`custom\`.`)
-  .option(`--max-discount <max-discount>`, `A ceiling on a percentage effect. "20% off, up to 50 euro" is an ordinary offer, and a merchant who cannot express the cap writes the percentage smaller.`, parseInteger)
+  .option(`--max-discount <max-discount>`, `A ceiling on a percentage effect. "20% off, up to 50 euro" is an ordinary offer, and a merchant who cannot express the cap writes the percentage smaller.`, parseNumber)
   .option(`--message <message>`, `What a notice says, per locale. A notice carries no amount.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--position <position>`, `Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.`, parseInteger)
@@ -1242,16 +1450,22 @@ promotionsPromotions
   .option(`--unit-choice <unit-choice>`, `Which unit inside a formed bundle is discounted: \`cheapest\`, \`dearest\`, \`position\` or \`all\`.`)
   .option(`--unit-position <unit-position>`, `Which unit, when unit_choice is \`position\`.`, parseInteger)
   .option(`--value-type <value-type>`, `How the amount is stated: \`percentage\`, \`amount\`, or \`fixed_price\` (charge this instead).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { promotionId, amount, appliesTo, bundleId, customPayload, customShapeVersion, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType } = await promptForMissing(
+        const { promotionId, amount, appliesTo, bundleId, customPayload, customShapeVersion, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType, idempotencyKey } = await promptForMissing(
           _options,
           effectsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/effects`;
+        const _apiPath = "\/promotions\/effects";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1261,73 +1475,79 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (appliesTo !== undefined) {
-          _payload[`applies_to`] = appliesTo;
+          _payload["applies_to"] = resolveLooseParam(appliesTo);
         }
         if (bundleId !== undefined) {
-          _payload[`bundle_id`] = bundleId;
+          _payload["bundle_id"] = bundleId;
         }
         if (customPayload !== undefined) {
-          _payload[`custom_payload`] = customPayload;
+          _payload["custom_payload"] = resolveLooseParam(customPayload);
         }
         if (customShapeVersion !== undefined) {
-          _payload[`custom_shape_version`] = customShapeVersion;
+          _payload["custom_shape_version"] = customShapeVersion;
         }
         if (customTypeId !== undefined) {
-          _payload[`custom_type_id`] = customTypeId;
+          _payload["custom_type_id"] = customTypeId;
         }
         if (freeItemQuantity !== undefined) {
-          _payload[`free_item_quantity`] = freeItemQuantity;
+          _payload["free_item_quantity"] = freeItemQuantity;
         }
         if (freeItems !== undefined) {
-          _payload[`free_items`] = freeItems;
+          _payload["free_items"] = resolveLooseParam(freeItems);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (maxDiscount !== undefined) {
-          _payload[`max_discount`] = maxDiscount;
+          _payload["max_discount"] = maxDiscount;
         }
         if (message !== undefined) {
-          _payload[`message`] = message;
+          _payload["message"] = resolveLooseParam(message);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          _payload["promotion_id"] = promotionId;
         }
         if (requiresChoice !== undefined) {
-          _payload[`requires_choice`] = requiresChoice;
+          _payload["requires_choice"] = requiresChoice;
         }
         if (spread !== undefined) {
-          _payload[`spread`] = spread;
+          _payload["spread"] = spread;
         }
         if (targetScope !== undefined) {
-          _payload[`target_scope`] = targetScope;
+          _payload["target_scope"] = targetScope;
         }
         if (unitChoice !== undefined) {
-          _payload[`unit_choice`] = unitChoice;
+          _payload["unit_choice"] = unitChoice;
         }
         if (unitPosition !== undefined) {
-          _payload[`unit_position`] = unitPosition;
+          _payload["unit_position"] = unitPosition;
         }
         if (valueType !== undefined) {
-          _payload[`value_type`] = valueType;
+          _payload["value_type"] = valueType;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1336,32 +1556,44 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, effectsCreateSpecs, { method: "post" });
 const effectsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/effects", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`effects-delete`)
   .description(`Remove an effect`)
   .alias("promotions-effects-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           effectsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`promotions-promotions effects-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/effects/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/effects\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1385,16 +1617,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/effects/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/effects\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1404,17 +1639,17 @@ registerPromptSpecs(promotionsPromotions.commands.at(-1)!, effectsGetSpecs, { me
 const effectsUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/effects", hasLimit: true } },
   { key: "amount", option: "--amount <amount>", name: "amount", description: "The figure the value type is read with.", type: "number", required: false },
-  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "any", required: false },
+  { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "object", required: false },
   { key: "bundleId", option: "--bundle-id <bundle-id>", name: "bundle_id", description: "The bundle a bundle effect discounts.", type: "string", required: false },
-  { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "any", required: false },
+  { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "object", required: false },
   { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
   { key: "customTypeId", option: "--custom-type-id <custom-type-id>", name: "custom_type_id", description: "The registered type a custom effect is of.", type: "string", required: false },
   { key: "freeItemQuantity", option: "--free-item-quantity <free-item-quantity>", name: "free_item_quantity", description: "How many of the free item.", type: "integer", required: false },
-  { key: "freeItems", option: "--free-items <free-items>", name: "free_items", description: "The items a free-item effect adds, or offers a choice between.", type: "any", required: false },
+  { key: "freeItems", option: "--free-items <free-items>", name: "free_items", description: "The items a free-item effect adds, or offers a choice between.", type: "object", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "What the effect does: `discount`, `free_item`, `surcharge`, `notice`, `bundle` or `custom`.", type: "string", required: false, enum: ["discount","free_item","surcharge","notice","bundle","custom"] },
   { key: "maxDiscount", option: "--max-discount <max-discount>", name: "max_discount", description: "A ceiling on a percentage effect. \"20% off, up to 50 euro\" is an ordinary offer, and a merchant who cannot express the cap writes the percentage smaller.", type: "number", required: false },
-  { key: "message", option: "--message <message>", name: "message", description: "What a notice says, per locale. A notice carries no amount.", type: "any", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "message", option: "--message <message>", name: "message", description: "What a notice says, per locale. A notice carries no amount.", type: "object", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.", type: "integer", required: false },
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion this row belongs to. Deleting the promotion deletes it.", type: "string", required: false },
   { key: "requiresChoice", option: "--requires-choice <requires-choice>", name: "requires_choice", description: "When true, the buyer picks one of the items and the chosen one is what is held and committed.", type: "boolean", required: false },
@@ -1423,13 +1658,14 @@ const effectsUpdateSpecs: PromptSpec[] = [
   { key: "unitChoice", option: "--unit-choice <unit-choice>", name: "unit_choice", description: "Which unit inside a formed bundle is discounted: `cheapest`, `dearest`, `position` or `all`.", type: "string", required: false, enum: ["cheapest","dearest","position","all"] },
   { key: "unitPosition", option: "--unit-position <unit-position>", name: "unit_position", description: "Which unit, when unit_choice is `position`.", type: "integer", required: false },
   { key: "valueType", option: "--value-type <value-type>", name: "value_type", description: "How the amount is stated: `percentage`, `amount`, or `fixed_price` (charge this instead).", type: "string", required: false, enum: ["percentage","amount","fixed_price"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`effects-update`)
   .description(`Correct an effect`)
   .alias("promotions-effects-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
-  .option(`--amount <amount>`, `The figure the value type is read with.`, parseInteger)
+  .option(`--amount <amount>`, `The figure the value type is read with.`, parseNumber)
   .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line. \`exclude: {skus, product_ids, categories, attribute}\` (or the flat \`exclude_skus\`, \`exclude_product_ids\`, \`exclude_categories\`, \`exclude_attribute\` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both \`name\` and \`value\`, and \`exclude\` takes no other keys; anything else is refused with 400.`)
   .option(`--bundle-id <bundle-id>`, `The bundle a bundle effect discounts.`)
   .option(`--custom-payload <custom-payload>`, `What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.`)
@@ -1438,7 +1674,7 @@ promotionsPromotions
   .option(`--free-item-quantity <free-item-quantity>`, `How many of the free item.`, parseInteger)
   .option(`--free-items <free-items>`, `The items a free-item effect adds, or offers a choice between.`)
   .option(`--kind <kind>`, `What the effect does: \`discount\`, \`free_item\`, \`surcharge\`, \`notice\`, \`bundle\` or \`custom\`.`)
-  .option(`--max-discount <max-discount>`, `A ceiling on a percentage effect. "20% off, up to 50 euro" is an ordinary offer, and a merchant who cannot express the cap writes the percentage smaller.`, parseInteger)
+  .option(`--max-discount <max-discount>`, `A ceiling on a percentage effect. "20% off, up to 50 euro" is an ordinary offer, and a merchant who cannot express the cap writes the percentage smaller.`, parseNumber)
   .option(`--message <message>`, `What a notice says, per locale. A notice carries no amount.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--position <position>`, `Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.`, parseInteger)
@@ -1459,16 +1695,22 @@ promotionsPromotions
   .option(`--unit-choice <unit-choice>`, `Which unit inside a formed bundle is discounted: \`cheapest\`, \`dearest\`, \`position\` or \`all\`.`)
   .option(`--unit-position <unit-position>`, `Which unit, when unit_choice is \`position\`.`, parseInteger)
   .option(`--value-type <value-type>`, `How the amount is stated: \`percentage\`, \`amount\`, or \`fixed_price\` (charge this instead).`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, amount, appliesTo, bundleId, customPayload, customShapeVersion, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, promotionId, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType } = await promptForMissing(
+        const { id, amount, appliesTo, bundleId, customPayload, customShapeVersion, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, promotionId, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType, idempotencyKey } = await promptForMissing(
           _options,
           effectsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/effects/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/effects\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1478,73 +1720,79 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (appliesTo !== undefined) {
-          _payload[`applies_to`] = appliesTo;
+          _payload["applies_to"] = resolveLooseParam(appliesTo);
         }
         if (bundleId !== undefined) {
-          _payload[`bundle_id`] = bundleId;
+          _payload["bundle_id"] = bundleId;
         }
         if (customPayload !== undefined) {
-          _payload[`custom_payload`] = customPayload;
+          _payload["custom_payload"] = resolveLooseParam(customPayload);
         }
         if (customShapeVersion !== undefined) {
-          _payload[`custom_shape_version`] = customShapeVersion;
+          _payload["custom_shape_version"] = customShapeVersion;
         }
         if (customTypeId !== undefined) {
-          _payload[`custom_type_id`] = customTypeId;
+          _payload["custom_type_id"] = customTypeId;
         }
         if (freeItemQuantity !== undefined) {
-          _payload[`free_item_quantity`] = freeItemQuantity;
+          _payload["free_item_quantity"] = freeItemQuantity;
         }
         if (freeItems !== undefined) {
-          _payload[`free_items`] = freeItems;
+          _payload["free_items"] = resolveLooseParam(freeItems);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (maxDiscount !== undefined) {
-          _payload[`max_discount`] = maxDiscount;
+          _payload["max_discount"] = maxDiscount;
         }
         if (message !== undefined) {
-          _payload[`message`] = message;
+          _payload["message"] = resolveLooseParam(message);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (promotionId !== undefined) {
-          _payload[`promotion_id`] = promotionId;
+          _payload["promotion_id"] = promotionId;
         }
         if (requiresChoice !== undefined) {
-          _payload[`requires_choice`] = requiresChoice;
+          _payload["requires_choice"] = requiresChoice;
         }
         if (spread !== undefined) {
-          _payload[`spread`] = spread;
+          _payload["spread"] = spread;
         }
         if (targetScope !== undefined) {
-          _payload[`target_scope`] = targetScope;
+          _payload["target_scope"] = targetScope;
         }
         if (unitChoice !== undefined) {
-          _payload[`unit_choice`] = unitChoice;
+          _payload["unit_choice"] = unitChoice;
         }
         if (unitPosition !== undefined) {
-          _payload[`unit_position`] = unitPosition;
+          _payload["unit_position"] = unitPosition;
         }
         if (valueType !== undefined) {
-          _payload[`value_type`] = valueType;
+          _payload["value_type"] = valueType;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1593,53 +1841,56 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/groups`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/groups";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (mode !== undefined) {
-          _payload[`mode`] = mode;
+          appendQuery(_query, "mode", mode, "form", true, false);
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          appendQuery(_query, "parent_id", parentId, "form", true, false);
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          appendQuery(_query, "position", position, "form", true, false);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1650,11 +1901,12 @@ const groupsCreateSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "The stable identifier a merchant refers to the group by. Unique per tenant.", type: "string", required: true },
   { key: "name", option: "--name <name>", name: "name", description: "What the group is called in the Cockpit.", type: "string", required: true },
   { key: "active", option: "--active <active>", name: "active", description: "Whether promotions and groups may newly be put into this group. An inactive group keeps what is already in it and goes on weighing those promotions by its mode exactly as before; putting a promotion or a group into it is refused with 409. Every group is active until a merchant says otherwise.", type: "boolean", required: false },
-  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "any", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "object", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "mode", option: "--mode <mode>", name: "mode", description: "How the promotions in this group are weighed: `stack` (all of them add up), `highest_value` (only the one worth most) or `first_match` (only the first that matches, by priority).", type: "string", required: false, enum: ["stack","highest_value","first_match"] },
   { key: "parentId", option: "--parent-id <parent-id>", name: "parent_id", description: "The group this one sits inside. A nested group is weighed among its own members first, then competes in its parent as ONE entry worth what it gives in total.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`groups-create`)
@@ -1673,16 +1925,22 @@ promotionsPromotions
   .option(`--mode <mode>`, `How the promotions in this group are weighed: \`stack\` (all of them add up), \`highest_value\` (only the one worth most) or \`first_match\` (only the first that matches, by priority).`)
   .option(`--parent-id <parent-id>`, `The group this one sits inside. A nested group is weighed among its own members first, then competes in its parent as ONE entry worth what it gives in total.`)
   .option(`--position <position>`, `Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, active, labels, metadata, mode, parentId, position } = await promptForMissing(
+        const { code, name, active, labels, metadata, mode, parentId, position, idempotencyKey } = await promptForMissing(
           _options,
           groupsCreateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/groups`;
+        const _apiPath = "\/promotions\/groups";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1692,37 +1950,43 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = labels;
+          _payload["labels"] = resolveLooseParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (mode !== undefined) {
-          _payload[`mode`] = mode;
+          _payload["mode"] = mode;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1731,32 +1995,44 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, groupsCreateSpecs, { method: "post" });
 const groupsDeleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/groups", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`groups-delete`)
   .description(`Delete a stacking group`)
   .alias("promotions-groups-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           groupsDeleteSpecs,
           _command,
         );
         await confirmDestructive(`promotions-promotions groups-delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/groups/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/groups\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1780,16 +2056,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/groups/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/groups\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1800,12 +2079,13 @@ const groupsUpdateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/groups", hasLimit: true } },
   { key: "active", option: "--active <active>", name: "active", description: "Whether promotions and groups may newly be put into this group. An inactive group keeps what is already in it and goes on weighing those promotions by its mode exactly as before; putting a promotion or a group into it is refused with 409. Every group is active until a merchant says otherwise.", type: "boolean", required: false },
   { key: "code", option: "--code <code>", name: "code", description: "The stable identifier a merchant refers to the group by. Unique per tenant.", type: "string", required: false },
-  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "any", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "object", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "mode", option: "--mode <mode>", name: "mode", description: "How the promotions in this group are weighed: `stack` (all of them add up), `highest_value` (only the one worth most) or `first_match` (only the first that matches, by priority).", type: "string", required: false, enum: ["stack","highest_value","first_match"] },
   { key: "name", option: "--name <name>", name: "name", description: "What the group is called in the Cockpit.", type: "string", required: false },
   { key: "parentId", option: "--parent-id <parent-id>", name: "parent_id", description: "The group this one sits inside. A nested group is weighed among its own members first, then competes in its parent as ONE entry worth what it gives in total.", type: "string", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`groups-update`)
@@ -1825,16 +2105,22 @@ promotionsPromotions
   .option(`--name <name>`, `What the group is called in the Cockpit.`)
   .option(`--parent-id <parent-id>`, `The group this one sits inside. A nested group is weighed among its own members first, then competes in its parent as ONE entry worth what it gives in total.`)
   .option(`--position <position>`, `Order among siblings, ascending. Two rows with the same position are ordered by their id, so a list never shuffles between reads.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, labels, metadata, mode, name, parentId, position } = await promptForMissing(
+        const { id, active, code, labels, metadata, mode, name, parentId, position, idempotencyKey } = await promptForMissing(
           _options,
           groupsUpdateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/groups/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/groups\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1844,37 +2130,43 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = labels;
+          _payload["labels"] = resolveLooseParam(labels);
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (mode !== undefined) {
-          _payload[`mode`] = mode;
+          _payload["mode"] = mode;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (parentId !== undefined) {
-          _payload[`parent_id`] = parentId;
+          _payload["parent_id"] = parentId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1940,80 +2232,83 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/promotions";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (trashed !== undefined) {
-          _payload[`trashed`] = trashed;
+          appendQuery(_query, "trashed", trashed, "form", true, false);
         }
         if (runningFrom !== undefined) {
-          _payload[`running_from`] = runningFrom;
+          appendQuery(_query, "running_from", runningFrom, "form", true, false);
         }
         if (runningTo !== undefined) {
-          _payload[`running_to`] = runningTo;
+          appendQuery(_query, "running_to", runningTo, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          appendQuery(_query, "name", name, "form", true, false);
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          appendQuery(_query, "description", description, "form", true, false);
         }
         if (reach !== undefined) {
-          _payload[`reach`] = reach;
+          appendQuery(_query, "reach", reach, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (effectiveState !== undefined) {
-          _payload[`effective_state`] = effectiveState;
+          appendQuery(_query, "effective_state", effectiveState, "form", true, false);
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          appendQuery(_query, "priority", priority, "form", true, false);
         }
         if (exclusive !== undefined) {
-          _payload[`exclusive`] = exclusive;
+          appendQuery(_query, "exclusive", exclusive, "form", true, false);
         }
         if (groupId !== undefined) {
-          _payload[`group_id`] = groupId;
+          appendQuery(_query, "group_id", groupId, "form", true, false);
         }
         if (searchBestCombination !== undefined) {
-          _payload[`search_best_combination`] = searchBestCombination;
+          appendQuery(_query, "search_best_combination", searchBestCombination, "form", true, false);
         }
         if (conditionMatch !== undefined) {
-          _payload[`condition_match`] = conditionMatch;
+          appendQuery(_query, "condition_match", conditionMatch, "form", true, false);
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          appendQuery(_query, "campaign_ref", campaignRef, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2022,9 +2317,9 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, listSpecs, { method: "get" });
 const createSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "What the promotion is called.", type: "string", required: true },
-  { key: "audienceChannels", option: "--audience-channels <audience-channels>", name: "audience_channels", description: "Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.", type: "any", required: false },
-  { key: "audienceRoles", option: "--audience-roles <audience-roles>", name: "audience_roles", description: "Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.", type: "any", required: false },
-  { key: "audienceSegments", option: "--audience-segments <audience-segments>", name: "audience_segments", description: "Who it is for, by segment: a list of segment codes, one of which the buying organisation must be in — asked of customers, and never held when customers cannot say. Empty is everybody.", type: "any", required: false },
+  { key: "audienceChannels", option: "--audience-channels <audience-channels>", name: "audience_channels", description: "Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.", type: "object", required: false },
+  { key: "audienceRoles", option: "--audience-roles <audience-roles>", name: "audience_roles", description: "Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.", type: "object", required: false },
+  { key: "audienceSegments", option: "--audience-segments <audience-segments>", name: "audience_segments", description: "Who it is for, by segment: a list of segment codes, one of which the buying organisation must be in — asked of customers, and never held when customers cannot say. Empty is everybody.", type: "object", required: false },
   { key: "budgetDiscount", option: "--budget-discount <budget-discount>", name: "budget_discount", description: "The most this promotion may give away in total. Reaching it stops the promotion rather than refusing the cart.", type: "number", required: false },
   { key: "budgetRedemptions", option: "--budget-redemptions <budget-redemptions>", name: "budget_redemptions", description: "The most times it may be redeemed in total.", type: "integer", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign this promotion belongs to — the id of a campaign in the campaigns app, written when that app claims the promotion (`PUT { campaign_ref }`, null releases it). Filterable, so the campaigns calendar finds a campaign's promotions. Nothing in an evaluation reads it; `redemption.committed` carries it for attribution.", type: "string", required: false },
@@ -2040,31 +2335,32 @@ const createSpecs: PromptSpec[] = [
   { key: "exclusive", option: "--exclusive <exclusive>", name: "exclusive", description: "When true, this promotion applying ends the whole evaluation across every group — the \"cannot be combined with anything\" printed on a voucher.", type: "boolean", required: false },
   { key: "groupId", option: "--group-id <group-id>", name: "group_id", description: "The stacking group this promotion is weighed in. A promotion in no group follows the tenant default.", type: "string", required: false },
   { key: "labelId", option: "--label-id <label-id>", name: "label_id", description: "The label from the products app's label library (the id of a `badges` row there) the promotion puts on its products while it is scheduled or running, with its own window. Empty (null or an empty string) puts none. Only an offer every shopper can get is labelled: one that needs a code, names a channel, segment, role or market, or asks about the buyer is not.", type: "string", required: false },
-  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "any", required: false },
+  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "object", required: false },
   { key: "limitPerContact", option: "--limit-per-contact <limit-per-contact>", name: "limit_per_contact", description: "How often one person may redeem it.", type: "integer", required: false },
   { key: "limitPerOrganization", option: "--limit-per-organization <limit-per-organization>", name: "limit_per_organization", description: "How often one company may redeem it. In B2B this is usually what a merchant means by \"once per customer\".", type: "integer", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Higher goes first. The order decides the money as soon as two effects touch the same amount, and a tie is settled by creation time so one cart never produces two different bills.", type: "integer", required: false },
-  { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "The same, by product id.", type: "any", required: false },
-  { key: "productSkus", option: "--product-skus <product-skus>", name: "product_skus", description: "The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.", type: "any", required: false },
-  { key: "productSync", option: "--product-sync <product-sync>", name: "product_sync", description: "What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (`attribute_products`), an attribute products lacks (`attribute_missing`), why the promotion marks nothing (`withheld`: `code`, `audience`, `market`, `buyer_condition`), the products out of stock, `state` (`synced`, `pending` while a large set is still being written, or `failed`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.", type: "any", required: false },
+  { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "The same, by product id.", type: "object", required: false },
+  { key: "productSkus", option: "--product-skus <product-skus>", name: "product_skus", description: "The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.", type: "object", required: false },
+  { key: "productSync", option: "--product-sync <product-sync>", name: "product_sync", description: "What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (`attribute_products`), an attribute products lacks (`attribute_missing`), why the promotion marks nothing (`withheld`: `code`, `audience`, `market`, `buyer_condition`), the products out of stock, `state` (`synced`, `pending` while a large set is still being written, or `failed`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.", type: "object", required: false },
   { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "When the daily purge deletes it for good: the moment it was trashed plus the tenant trash retention.", type: "string", required: false },
   { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "Why the purge could not delete it for good. Empty unless a purge tried and was refused; cleared on restore.", type: "string", required: false },
   { key: "reach", option: "--reach <reach>", name: "reach", description: "How a buyer arrives at it: `automatic` applies on its own, `code` applies only to a buyer who entered one of its vouchers.", type: "string", required: false, enum: ["automatic","code"] },
-  { key: "recurrenceDays", option: "--recurrence-days <recurrence-days>", name: "recurrence_days", description: "Days of the month it runs on: numbers from 1 to 31, or the word `last`. A day a month does not have simply does not occur that month.", type: "any", required: false },
+  { key: "recurrenceDays", option: "--recurrence-days <recurrence-days>", name: "recurrence_days", description: "Days of the month it runs on: numbers from 1 to 31, or the word `last`. A day a month does not have simply does not occur that month.", type: "object", required: false },
   { key: "recurrenceFrom", option: "--recurrence-from <recurrence-from>", name: "recurrence_from", description: "Time of day it starts, as HH:MM. A range that crosses midnight is honoured as one range.", type: "string", required: false },
   { key: "recurrenceKind", option: "--recurrence-kind <recurrence-kind>", name: "recurrence_kind", description: "Whether it recurs inside its window, and how: `none`, `weekdays` or `days_of_month`. Never both shapes at once.", type: "string", required: false, enum: ["none","weekdays","days_of_month"] },
   { key: "recurrenceUntil", option: "--recurrence-until <recurrence-until>", name: "recurrence_until", description: "Time of day it stops, as HH:MM.", type: "string", required: false },
-  { key: "recurrenceWeekdays", option: "--recurrence-weekdays <recurrence-weekdays>", name: "recurrence_weekdays", description: "Day numbers from 1 (Monday) to 7 (Sunday) the promotion runs on.", type: "any", required: false },
+  { key: "recurrenceWeekdays", option: "--recurrence-weekdays <recurrence-weekdays>", name: "recurrence_weekdays", description: "Day numbers from 1 (Monday) to 7 (Sunday) the promotion runs on.", type: "object", required: false },
   { key: "returnBehaviour", option: "--return-behaviour <return-behaviour>", name: "return_behaviour", description: "What a return does to this promotion discounts: `reverse_proportionally` gives back what the returned lines carried, `reevaluate` decides again on the goods that were kept. Empty follows the tenant default.", type: "string", required: false, enum: ["reverse_proportionally","reevaluate"] },
   { key: "searchBestCombination", option: "--search-best-combination <search-best-combination>", name: "search_best_combination", description: "When true, this promotion is searched against the others that asked for it, and the order giving the buyer most is used. Bounded by a tenant setting; beyond it the stated order is used and the answer says so.", type: "boolean", required: false },
   { key: "startsAt", option: "--starts-at <starts-at>", name: "starts_at", description: "When the promotion becomes live. Empty means it is live as soon as it is active.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "What the merchant set: `draft`, `active`, `paused` or `archived`. What the promotion IS right now also depends on the clock — read `effective_state`.", type: "string", required: false, enum: ["draft","active","paused","archived"] },
-  { key: "tags", option: "--tags <tags>", name: "tags", description: "Free labels a merchant groups promotions by. Carried onto every fact this app publishes.", type: "any", required: false },
+  { key: "tags", option: "--tags <tags>", name: "tags", description: "Free labels a merchant groups promotions by. Carried onto every fact this app publishes.", type: "object", required: false },
   { key: "template", option: "--template <template>", name: "template", description: "Which template the Cockpit wizard started the promotion from. A record of where it began; nothing reads it.", type: "string", required: false },
   { key: "timezone", option: "--timezone <timezone>", name: "timezone", description: "The IANA timezone the window and the recurrence are read in. Empty follows the market, then the tenant setting — a merchant means their own midnight.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "One id per trash action, shared by everything that went in with it. Restoring brings back exactly that batch.", type: "string", required: false },
   { key: "whileInStock", option: "--while-in-stock <while-in-stock>", name: "while_in_stock", description: "\"Solange Vorrat reicht\": a product inventories reports with nothing available loses the label and the attribute and is not discounted by this promotion until stock returns.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`create`)
@@ -2073,7 +2369,7 @@ promotionsPromotions
   .option(`--audience-channels <audience-channels>`, `Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.`)
   .option(`--audience-roles <audience-roles>`, `Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.`)
   .option(`--audience-segments <audience-segments>`, `Who it is for, by segment: a list of segment codes, one of which the buying organisation must be in — asked of customers, and never held when customers cannot say. Empty is everybody.`)
-  .option(`--budget-discount <budget-discount>`, `The most this promotion may give away in total. Reaching it stops the promotion rather than refusing the cart.`, parseInteger)
+  .option(`--budget-discount <budget-discount>`, `The most this promotion may give away in total. Reaching it stops the promotion rather than refusing the cart.`, parseNumber)
   .option(`--budget-redemptions <budget-redemptions>`, `The most times it may be redeemed in total.`, parseInteger)
   .option(`--campaign-ref <campaign-ref>`, `The campaign this promotion belongs to — the id of a campaign in the campaigns app, written when that app claims the promotion (\`PUT { campaign_ref }\`, null releases it). Filterable, so the campaigns calendar finds a campaign's promotions. Nothing in an evaluation reads it; \`redemption.committed\` carries it for attribution.`)
   .option(`--channel-id <channel-id>`, `The sales channel this promotion is limited to. Empty applies in every channel.`)
@@ -2128,16 +2424,22 @@ promotionsPromotions
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, code, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labelId, labels, limitPerContact, limitPerOrganization, metadata, priority, productIds, productSkus, productSync, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch, whileInStock } = await promptForMissing(
+        const { name, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, code, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labelId, labels, limitPerContact, limitPerOrganization, metadata, priority, productIds, productSkus, productSync, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch, whileInStock, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions`;
+        const _apiPath = "\/promotions\/promotions";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2147,145 +2449,151 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (audienceChannels !== undefined) {
-          _payload[`audience_channels`] = audienceChannels;
+          _payload["audience_channels"] = resolveLooseParam(audienceChannels);
         }
         if (audienceRoles !== undefined) {
-          _payload[`audience_roles`] = audienceRoles;
+          _payload["audience_roles"] = resolveLooseParam(audienceRoles);
         }
         if (audienceSegments !== undefined) {
-          _payload[`audience_segments`] = audienceSegments;
+          _payload["audience_segments"] = resolveLooseParam(audienceSegments);
         }
         if (budgetDiscount !== undefined) {
-          _payload[`budget_discount`] = budgetDiscount;
+          _payload["budget_discount"] = budgetDiscount;
         }
         if (budgetRedemptions !== undefined) {
-          _payload[`budget_redemptions`] = budgetRedemptions;
+          _payload["budget_redemptions"] = budgetRedemptions;
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          _payload["campaign_ref"] = campaignRef;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (conditionMatch !== undefined) {
-          _payload[`condition_match`] = conditionMatch;
+          _payload["condition_match"] = conditionMatch;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (endsAt !== undefined) {
-          _payload[`ends_at`] = endsAt;
+          _payload["ends_at"] = endsAt;
         }
         if (exclusive !== undefined) {
-          _payload[`exclusive`] = exclusive;
+          _payload["exclusive"] = exclusive;
         }
         if (groupId !== undefined) {
-          _payload[`group_id`] = groupId;
+          _payload["group_id"] = groupId;
         }
         if (labelId !== undefined) {
-          _payload[`label_id`] = labelId;
+          _payload["label_id"] = labelId;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = labels;
+          _payload["labels"] = resolveLooseParam(labels);
         }
         if (limitPerContact !== undefined) {
-          _payload[`limit_per_contact`] = limitPerContact;
+          _payload["limit_per_contact"] = limitPerContact;
         }
         if (limitPerOrganization !== undefined) {
-          _payload[`limit_per_organization`] = limitPerOrganization;
+          _payload["limit_per_organization"] = limitPerOrganization;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
         }
         if (productIds !== undefined) {
-          _payload[`product_ids`] = productIds;
+          _payload["product_ids"] = resolveLooseParam(productIds);
         }
         if (productSkus !== undefined) {
-          _payload[`product_skus`] = productSkus;
+          _payload["product_skus"] = resolveLooseParam(productSkus);
         }
         if (productSync !== undefined) {
-          _payload[`product_sync`] = productSync;
+          _payload["product_sync"] = resolveLooseParam(productSync);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (reach !== undefined) {
-          _payload[`reach`] = reach;
+          _payload["reach"] = reach;
         }
         if (recurrenceDays !== undefined) {
-          _payload[`recurrence_days`] = recurrenceDays;
+          _payload["recurrence_days"] = resolveLooseParam(recurrenceDays);
         }
         if (recurrenceFrom !== undefined) {
-          _payload[`recurrence_from`] = recurrenceFrom;
+          _payload["recurrence_from"] = recurrenceFrom;
         }
         if (recurrenceKind !== undefined) {
-          _payload[`recurrence_kind`] = recurrenceKind;
+          _payload["recurrence_kind"] = recurrenceKind;
         }
         if (recurrenceUntil !== undefined) {
-          _payload[`recurrence_until`] = recurrenceUntil;
+          _payload["recurrence_until"] = recurrenceUntil;
         }
         if (recurrenceWeekdays !== undefined) {
-          _payload[`recurrence_weekdays`] = recurrenceWeekdays;
+          _payload["recurrence_weekdays"] = resolveLooseParam(recurrenceWeekdays);
         }
         if (returnBehaviour !== undefined) {
-          _payload[`return_behaviour`] = returnBehaviour;
+          _payload["return_behaviour"] = returnBehaviour;
         }
         if (searchBestCombination !== undefined) {
-          _payload[`search_best_combination`] = searchBestCombination;
+          _payload["search_best_combination"] = searchBestCombination;
         }
         if (startsAt !== undefined) {
-          _payload[`starts_at`] = startsAt;
+          _payload["starts_at"] = startsAt;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (tags !== undefined) {
-          _payload[`tags`] = tags;
+          _payload["tags"] = resolveLooseParam(tags);
         }
         if (template !== undefined) {
-          _payload[`template`] = template;
+          _payload["template"] = template;
         }
         if (timezone !== undefined) {
-          _payload[`timezone`] = timezone;
+          _payload["timezone"] = timezone;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         if (whileInStock !== undefined) {
-          _payload[`while_in_stock`] = whileInStock;
+          _payload["while_in_stock"] = whileInStock;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2299,92 +2607,147 @@ promotionsPromotions
     actionRunner(
       async () => {
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/overlap-check`;
+        const _apiPath = "\/promotions\/promotions\/overlap-check";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+const emptyTrashSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 promotionsPromotions
   .command(`empty-trash`)
   .description(`Every promotion in the trash is deleted for good on its own terms. One that something still blocks stays in the trash and is named with its reason, so a partial success says exactly what remained. A right of its own, apart from deleting.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          emptyTrashSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/trash/empty`;
+        const _apiPath = "\/promotions\/promotions\/trash\/empty";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(promotionsPromotions.commands.at(-1)!, emptyTrashSpecs, { method: "post" });
+const purgeSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 promotionsPromotions
   .command(`purge`)
   .description(`What the daily purge does, callable by hand: every promotion in the trash for longer than the tenant trash retention (90 days unless the tenant set another) is deleted for good through the same rules as a second delete. A blocked one stays and carries its reason. When the retention cannot be read, nothing is deleted. Also the cron schedule.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          purgeSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/trash/purge`;
+        const _apiPath = "\/promotions\/promotions\/trash\/purge";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(promotionsPromotions.commands.at(-1)!, purgeSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/promotions", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`delete`)
   .description(`The first delete moves the promotion to the trash: it applies nowhere, its code stays reserved, and its conditions, effects, bundles, vouchers and batches stay with it untouched. Refused for a promotion that has been redeemed, which is archived instead. The second delete, on a promotion already in the trash, deletes it for good — only then do its parts go and \`promotion.deleted\` fire.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`promotions-promotions delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2407,16 +2770,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2425,9 +2791,9 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, getSpecs, { method: "get" });
 const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/promotions", hasLimit: true } },
-  { key: "audienceChannels", option: "--audience-channels <audience-channels>", name: "audience_channels", description: "Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.", type: "any", required: false },
-  { key: "audienceRoles", option: "--audience-roles <audience-roles>", name: "audience_roles", description: "Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.", type: "any", required: false },
-  { key: "audienceSegments", option: "--audience-segments <audience-segments>", name: "audience_segments", description: "Who it is for, by segment: a list of segment codes, one of which the buying organisation must be in — asked of customers, and never held when customers cannot say. Empty is everybody.", type: "any", required: false },
+  { key: "audienceChannels", option: "--audience-channels <audience-channels>", name: "audience_channels", description: "Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.", type: "object", required: false },
+  { key: "audienceRoles", option: "--audience-roles <audience-roles>", name: "audience_roles", description: "Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.", type: "object", required: false },
+  { key: "audienceSegments", option: "--audience-segments <audience-segments>", name: "audience_segments", description: "Who it is for, by segment: a list of segment codes, one of which the buying organisation must be in — asked of customers, and never held when customers cannot say. Empty is everybody.", type: "object", required: false },
   { key: "budgetDiscount", option: "--budget-discount <budget-discount>", name: "budget_discount", description: "The most this promotion may give away in total. Reaching it stops the promotion rather than refusing the cart.", type: "number", required: false },
   { key: "budgetRedemptions", option: "--budget-redemptions <budget-redemptions>", name: "budget_redemptions", description: "The most times it may be redeemed in total.", type: "integer", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign this promotion belongs to — the id of a campaign in the campaigns app, written when that app claims the promotion (`PUT { campaign_ref }`, null releases it). Filterable, so the campaigns calendar finds a campaign's promotions. Nothing in an evaluation reads it; `redemption.committed` carries it for attribution.", type: "string", required: false },
@@ -2443,32 +2809,33 @@ const updateSpecs: PromptSpec[] = [
   { key: "exclusive", option: "--exclusive <exclusive>", name: "exclusive", description: "When true, this promotion applying ends the whole evaluation across every group — the \"cannot be combined with anything\" printed on a voucher.", type: "boolean", required: false },
   { key: "groupId", option: "--group-id <group-id>", name: "group_id", description: "The stacking group this promotion is weighed in. A promotion in no group follows the tenant default.", type: "string", required: false },
   { key: "labelId", option: "--label-id <label-id>", name: "label_id", description: "The label from the products app's label library (the id of a `badges` row there) the promotion puts on its products while it is scheduled or running, with its own window. Empty (null or an empty string) puts none. Only an offer every shopper can get is labelled: one that needs a code, names a channel, segment, role or market, or asks about the buyer is not.", type: "string", required: false },
-  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "any", required: false },
+  { key: "labels", option: "--labels <labels>", name: "labels", description: "Display text per locale, e.g. `{\"de\": \"Sommeraktion\", \"en\": \"Summer sale\"}`. What a storefront shows; `name` is what a merchant searches by.", type: "object", required: false },
   { key: "limitPerContact", option: "--limit-per-contact <limit-per-contact>", name: "limit_per_contact", description: "How often one person may redeem it.", type: "integer", required: false },
   { key: "limitPerOrganization", option: "--limit-per-organization <limit-per-organization>", name: "limit_per_organization", description: "How often one company may redeem it. In B2B this is usually what a merchant means by \"once per customer\".", type: "integer", required: false },
-  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "any", required: false },
+  { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the promotion is called.", type: "string", required: false },
   { key: "priority", option: "--priority <priority>", name: "priority", description: "Higher goes first. The order decides the money as soon as two effects touch the same amount, and a tie is settled by creation time so one cart never produces two different bills.", type: "integer", required: false },
-  { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "The same, by product id.", type: "any", required: false },
-  { key: "productSkus", option: "--product-skus <product-skus>", name: "product_skus", description: "The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.", type: "any", required: false },
-  { key: "productSync", option: "--product-sync <product-sync>", name: "product_sync", description: "What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (`attribute_products`), an attribute products lacks (`attribute_missing`), why the promotion marks nothing (`withheld`: `code`, `audience`, `market`, `buyer_condition`), the products out of stock, `state` (`synced`, `pending` while a large set is still being written, or `failed`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.", type: "any", required: false },
+  { key: "productIds", option: "--product-ids <product-ids>", name: "product_ids", description: "The same, by product id.", type: "object", required: false },
+  { key: "productSkus", option: "--product-skus <product-skus>", name: "product_skus", description: "The products this promotion is about, by SKU, beside those its effects select. What it marks with its label and the product attribute — also when it takes nothing off because the price comes from a dated price list.", type: "object", required: false },
+  { key: "productSync", option: "--product-sync <product-sync>", name: "product_sync", description: "What was last applied to products: the label and window, the products resolved and the ones that named nothing, whether the attribute is set and on which products (`attribute_products`), an attribute products lacks (`attribute_missing`), why the promotion marks nothing (`withheld`: `code`, `audience`, `market`, `buyer_condition`), the products out of stock, `state` (`synced`, `pending` while a large set is still being written, or `failed`) and the error. Written by this app on every write and by the quarter-hourly sweep; never by a caller.", type: "object", required: false },
   { key: "purgeAt", option: "--purge-at <purge-at>", name: "purge_at", description: "When the daily purge deletes it for good: the moment it was trashed plus the tenant trash retention.", type: "string", required: false },
   { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "Why the purge could not delete it for good. Empty unless a purge tried and was refused; cleared on restore.", type: "string", required: false },
   { key: "reach", option: "--reach <reach>", name: "reach", description: "How a buyer arrives at it: `automatic` applies on its own, `code` applies only to a buyer who entered one of its vouchers.", type: "string", required: false, enum: ["automatic","code"] },
-  { key: "recurrenceDays", option: "--recurrence-days <recurrence-days>", name: "recurrence_days", description: "Days of the month it runs on: numbers from 1 to 31, or the word `last`. A day a month does not have simply does not occur that month.", type: "any", required: false },
+  { key: "recurrenceDays", option: "--recurrence-days <recurrence-days>", name: "recurrence_days", description: "Days of the month it runs on: numbers from 1 to 31, or the word `last`. A day a month does not have simply does not occur that month.", type: "object", required: false },
   { key: "recurrenceFrom", option: "--recurrence-from <recurrence-from>", name: "recurrence_from", description: "Time of day it starts, as HH:MM. A range that crosses midnight is honoured as one range.", type: "string", required: false },
   { key: "recurrenceKind", option: "--recurrence-kind <recurrence-kind>", name: "recurrence_kind", description: "Whether it recurs inside its window, and how: `none`, `weekdays` or `days_of_month`. Never both shapes at once.", type: "string", required: false, enum: ["none","weekdays","days_of_month"] },
   { key: "recurrenceUntil", option: "--recurrence-until <recurrence-until>", name: "recurrence_until", description: "Time of day it stops, as HH:MM.", type: "string", required: false },
-  { key: "recurrenceWeekdays", option: "--recurrence-weekdays <recurrence-weekdays>", name: "recurrence_weekdays", description: "Day numbers from 1 (Monday) to 7 (Sunday) the promotion runs on.", type: "any", required: false },
+  { key: "recurrenceWeekdays", option: "--recurrence-weekdays <recurrence-weekdays>", name: "recurrence_weekdays", description: "Day numbers from 1 (Monday) to 7 (Sunday) the promotion runs on.", type: "object", required: false },
   { key: "returnBehaviour", option: "--return-behaviour <return-behaviour>", name: "return_behaviour", description: "What a return does to this promotion discounts: `reverse_proportionally` gives back what the returned lines carried, `reevaluate` decides again on the goods that were kept. Empty follows the tenant default.", type: "string", required: false, enum: ["reverse_proportionally","reevaluate"] },
   { key: "searchBestCombination", option: "--search-best-combination <search-best-combination>", name: "search_best_combination", description: "When true, this promotion is searched against the others that asked for it, and the order giving the buyer most is used. Bounded by a tenant setting; beyond it the stated order is used and the answer says so.", type: "boolean", required: false },
   { key: "startsAt", option: "--starts-at <starts-at>", name: "starts_at", description: "When the promotion becomes live. Empty means it is live as soon as it is active.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "What the merchant set: `draft`, `active`, `paused` or `archived`. What the promotion IS right now also depends on the clock — read `effective_state`.", type: "string", required: false, enum: ["draft","active","paused","archived"] },
-  { key: "tags", option: "--tags <tags>", name: "tags", description: "Free labels a merchant groups promotions by. Carried onto every fact this app publishes.", type: "any", required: false },
+  { key: "tags", option: "--tags <tags>", name: "tags", description: "Free labels a merchant groups promotions by. Carried onto every fact this app publishes.", type: "object", required: false },
   { key: "template", option: "--template <template>", name: "template", description: "Which template the Cockpit wizard started the promotion from. A record of where it began; nothing reads it.", type: "string", required: false },
   { key: "timezone", option: "--timezone <timezone>", name: "timezone", description: "The IANA timezone the window and the recurrence are read in. Empty follows the market, then the tenant setting — a merchant means their own midnight.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "One id per trash action, shared by everything that went in with it. Restoring brings back exactly that batch.", type: "string", required: false },
   { key: "whileInStock", option: "--while-in-stock <while-in-stock>", name: "while_in_stock", description: "\"Solange Vorrat reicht\": a product inventories reports with nothing available loses the label and the attribute and is not discounted by this promotion until stock returns.", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`update`)
@@ -2477,7 +2844,7 @@ promotionsPromotions
   .option(`--audience-channels <audience-channels>`, `Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.`)
   .option(`--audience-roles <audience-roles>`, `Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.`)
   .option(`--audience-segments <audience-segments>`, `Who it is for, by segment: a list of segment codes, one of which the buying organisation must be in — asked of customers, and never held when customers cannot say. Empty is everybody.`)
-  .option(`--budget-discount <budget-discount>`, `The most this promotion may give away in total. Reaching it stops the promotion rather than refusing the cart.`, parseInteger)
+  .option(`--budget-discount <budget-discount>`, `The most this promotion may give away in total. Reaching it stops the promotion rather than refusing the cart.`, parseNumber)
   .option(`--budget-redemptions <budget-redemptions>`, `The most times it may be redeemed in total.`, parseInteger)
   .option(`--campaign-ref <campaign-ref>`, `The campaign this promotion belongs to — the id of a campaign in the campaigns app, written when that app claims the promotion (\`PUT { campaign_ref }\`, null releases it). Filterable, so the campaigns calendar finds a campaign's promotions. Nothing in an evaluation reads it; \`redemption.committed\` carries it for attribution.`)
   .option(`--channel-id <channel-id>`, `The sales channel this promotion is limited to. Empty applies in every channel.`)
@@ -2533,16 +2900,22 @@ promotionsPromotions
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, code, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labelId, labels, limitPerContact, limitPerOrganization, metadata, name, priority, productIds, productSkus, productSync, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch, whileInStock } = await promptForMissing(
+        const { id, audienceChannels, audienceRoles, audienceSegments, budgetDiscount, budgetRedemptions, campaignRef, channelId, code, conditionMatch, currency, deletedAt, deletedBy, deletedById, description, endsAt, exclusive, groupId, labelId, labels, limitPerContact, limitPerOrganization, metadata, name, priority, productIds, productSkus, productSync, purgeAt, purgeBlockedReason, reach, recurrenceDays, recurrenceFrom, recurrenceKind, recurrenceUntil, recurrenceWeekdays, returnBehaviour, searchBestCombination, startsAt, status, tags, template, timezone, trashBatch, whileInStock, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2552,145 +2925,151 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (audienceChannels !== undefined) {
-          _payload[`audience_channels`] = audienceChannels;
+          _payload["audience_channels"] = resolveLooseParam(audienceChannels);
         }
         if (audienceRoles !== undefined) {
-          _payload[`audience_roles`] = audienceRoles;
+          _payload["audience_roles"] = resolveLooseParam(audienceRoles);
         }
         if (audienceSegments !== undefined) {
-          _payload[`audience_segments`] = audienceSegments;
+          _payload["audience_segments"] = resolveLooseParam(audienceSegments);
         }
         if (budgetDiscount !== undefined) {
-          _payload[`budget_discount`] = budgetDiscount;
+          _payload["budget_discount"] = budgetDiscount;
         }
         if (budgetRedemptions !== undefined) {
-          _payload[`budget_redemptions`] = budgetRedemptions;
+          _payload["budget_redemptions"] = budgetRedemptions;
         }
         if (campaignRef !== undefined) {
-          _payload[`campaign_ref`] = campaignRef;
+          _payload["campaign_ref"] = campaignRef;
         }
         if (channelId !== undefined) {
-          _payload[`channel_id`] = channelId;
+          _payload["channel_id"] = channelId;
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (conditionMatch !== undefined) {
-          _payload[`condition_match`] = conditionMatch;
+          _payload["condition_match"] = conditionMatch;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (deletedAt !== undefined) {
-          _payload[`deleted_at`] = deletedAt;
+          _payload["deleted_at"] = deletedAt;
         }
         if (deletedBy !== undefined) {
-          _payload[`deleted_by`] = deletedBy;
+          _payload["deleted_by"] = deletedBy;
         }
         if (deletedById !== undefined) {
-          _payload[`deleted_by_id`] = deletedById;
+          _payload["deleted_by_id"] = deletedById;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (endsAt !== undefined) {
-          _payload[`ends_at`] = endsAt;
+          _payload["ends_at"] = endsAt;
         }
         if (exclusive !== undefined) {
-          _payload[`exclusive`] = exclusive;
+          _payload["exclusive"] = exclusive;
         }
         if (groupId !== undefined) {
-          _payload[`group_id`] = groupId;
+          _payload["group_id"] = groupId;
         }
         if (labelId !== undefined) {
-          _payload[`label_id`] = labelId;
+          _payload["label_id"] = labelId;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = labels;
+          _payload["labels"] = resolveLooseParam(labels);
         }
         if (limitPerContact !== undefined) {
-          _payload[`limit_per_contact`] = limitPerContact;
+          _payload["limit_per_contact"] = limitPerContact;
         }
         if (limitPerOrganization !== undefined) {
-          _payload[`limit_per_organization`] = limitPerOrganization;
+          _payload["limit_per_organization"] = limitPerOrganization;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = metadata;
+          _payload["metadata"] = resolveLooseParam(metadata);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (priority !== undefined) {
-          _payload[`priority`] = priority;
+          _payload["priority"] = priority;
         }
         if (productIds !== undefined) {
-          _payload[`product_ids`] = productIds;
+          _payload["product_ids"] = resolveLooseParam(productIds);
         }
         if (productSkus !== undefined) {
-          _payload[`product_skus`] = productSkus;
+          _payload["product_skus"] = resolveLooseParam(productSkus);
         }
         if (productSync !== undefined) {
-          _payload[`product_sync`] = productSync;
+          _payload["product_sync"] = resolveLooseParam(productSync);
         }
         if (purgeAt !== undefined) {
-          _payload[`purge_at`] = purgeAt;
+          _payload["purge_at"] = purgeAt;
         }
         if (purgeBlockedReason !== undefined) {
-          _payload[`purge_blocked_reason`] = purgeBlockedReason;
+          _payload["purge_blocked_reason"] = purgeBlockedReason;
         }
         if (reach !== undefined) {
-          _payload[`reach`] = reach;
+          _payload["reach"] = reach;
         }
         if (recurrenceDays !== undefined) {
-          _payload[`recurrence_days`] = recurrenceDays;
+          _payload["recurrence_days"] = resolveLooseParam(recurrenceDays);
         }
         if (recurrenceFrom !== undefined) {
-          _payload[`recurrence_from`] = recurrenceFrom;
+          _payload["recurrence_from"] = recurrenceFrom;
         }
         if (recurrenceKind !== undefined) {
-          _payload[`recurrence_kind`] = recurrenceKind;
+          _payload["recurrence_kind"] = recurrenceKind;
         }
         if (recurrenceUntil !== undefined) {
-          _payload[`recurrence_until`] = recurrenceUntil;
+          _payload["recurrence_until"] = recurrenceUntil;
         }
         if (recurrenceWeekdays !== undefined) {
-          _payload[`recurrence_weekdays`] = recurrenceWeekdays;
+          _payload["recurrence_weekdays"] = resolveLooseParam(recurrenceWeekdays);
         }
         if (returnBehaviour !== undefined) {
-          _payload[`return_behaviour`] = returnBehaviour;
+          _payload["return_behaviour"] = returnBehaviour;
         }
         if (searchBestCombination !== undefined) {
-          _payload[`search_best_combination`] = searchBestCombination;
+          _payload["search_best_combination"] = searchBestCombination;
         }
         if (startsAt !== undefined) {
-          _payload[`starts_at`] = startsAt;
+          _payload["starts_at"] = startsAt;
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          _payload["status"] = status;
         }
         if (tags !== undefined) {
-          _payload[`tags`] = tags;
+          _payload["tags"] = resolveLooseParam(tags);
         }
         if (template !== undefined) {
-          _payload[`template`] = template;
+          _payload["template"] = template;
         }
         if (timezone !== undefined) {
-          _payload[`timezone`] = timezone;
+          _payload["timezone"] = timezone;
         }
         if (trashBatch !== undefined) {
-          _payload[`trash_batch`] = trashBatch;
+          _payload["trash_batch"] = trashBatch;
         }
         if (whileInStock !== undefined) {
-          _payload[`while_in_stock`] = whileInStock;
+          _payload["while_in_stock"] = whileInStock;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2713,16 +3092,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/conditions`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/conditions".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2731,30 +3113,42 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, conditionsSpecs, { method: "get" });
 const conditionsCheckSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/promotions", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`conditions-check`)
   .description(`An empty group holds for nothing or for everything, so whichever a merchant meant, one of the two silently ruins the promotion. This finds those, and a tree deeper than the tenant allows, before a shopper does.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           conditionsCheckSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/conditions/check`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/conditions\/check".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2765,6 +3159,7 @@ const copySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/promotions", hasLimit: true } },
   { key: "code", option: "--code <code>", name: "code", description: "The code of the copy. Unique per tenant, including the trash.", type: "string", required: true },
   { key: "parts", option: "--parts [parts...]", name: "parts", description: "What comes along. Omitted means both.", type: "array", required: false, enum: ["conditions","effects"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`copy`)
@@ -2772,16 +3167,22 @@ promotionsPromotions
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--code <code>`, `The code of the copy. Unique per tenant, including the trash.`)
   .option(`--parts [parts...]`, `What comes along. Omitted means both.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, parts } = await promptForMissing(
+        const { id, code, parts, idempotencyKey } = await promptForMissing(
           _options,
           copySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/copy`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/copy".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2791,19 +3192,25 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (parts !== undefined) {
-          _payload[`parts`] = parts;
+          _payload["parts"] = parts;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2815,6 +3222,7 @@ const endSpecs: PromptSpec[] = [
   { key: "at", option: "--at <at>", name: "at", description: "When it ends, for `when: at`. Not in the past.", type: "string", required: false },
   { key: "honourReservations", option: "--honour-reservations <honour-reservations>", name: "honour_reservations", description: "Whether holds open carts carry may still be committed (default true).", type: "boolean", required: false },
   { key: "when", option: "--when <when>", name: "when", description: "Now (default) or at the date in `at`.", type: "string", required: false, enum: ["now","at"] },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`end`)
@@ -2828,16 +3236,22 @@ promotionsPromotions
       value === undefined ? true : parseBool(value),
   )
   .option(`--when <when>`, `Now (default) or at the date in \`at\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, at, honourReservations, when } = await promptForMissing(
+        const { id, at, honourReservations, when, idempotencyKey } = await promptForMissing(
           _options,
           endSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/end`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/end".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2847,22 +3261,28 @@ promotionsPromotions
           Object.assign(_payload, body as RequestParams);
         }
         if (at !== undefined) {
-          _payload[`at`] = at;
+          _payload["at"] = at;
         }
         if (honourReservations !== undefined) {
-          _payload[`honour_reservations`] = honourReservations;
+          _payload["honour_reservations"] = honourReservations;
         }
         if (when !== undefined) {
-          _payload[`when`] = when;
+          _payload["when"] = when;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2885,16 +3305,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/overlaps`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/overlaps".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2917,16 +3340,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/overview`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/overview".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2935,30 +3361,42 @@ promotionsPromotions
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, overviewSpecs, { method: "get" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/promotions", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 promotionsPromotions
   .command(`restore`)
   .description(`Clears the trash marks on the promotion. Its conditions, effects, bundles, vouchers and batches were never touched, so they come back with it, and it applies again exactly as it did before — in the state it was in. The same right as deleting.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           restoreSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/restore`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/restore".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2981,16 +3419,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/state`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/state".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3013,16 +3454,19 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/promotions/{id}/timeline`.replace(`{id}`, id);
+        const _apiPath = "\/promotions\/promotions\/{id}\/timeline".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3049,25 +3493,28 @@ promotionsPromotions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/promotions/summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/promotions\/summary";
+        const _query: QueryPair[] = [];
         if (lang !== undefined) {
-          _payload[`lang`] = lang;
+          appendQuery(_query, "lang", lang, "form", true, false);
         }
         if (from !== undefined) {
-          _payload[`from`] = from;
+          appendQuery(_query, "from", from, "form", true, false);
         }
         if (to !== undefined) {
-          _payload[`to`] = to;
+          appendQuery(_query, "to", to, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

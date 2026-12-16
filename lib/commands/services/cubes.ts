@@ -1,8 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
 import { resolveFileParam } from "../utils/deployment.js";
-import { resolveBodyParam } from "../../utils.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -11,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -19,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const cubes = new Command("cubes")
+export const cubes = commandGroup("cubes")
   .description(
     commandDescriptions["cubes"] ??
       `Analytics Cubes and their deployments. A deployment builds the Cube and submits it as a release for review; it does not run anything.`,
@@ -61,32 +64,35 @@ cubes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/cubes";
+        const _query: QueryPair[] = [];
         if (queries !== undefined) {
-          _payload[`queries`] = queries;
+          appendQuery(_query, "queries", queries, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (total !== undefined) {
-          _payload[`total`] = total;
+          appendQuery(_query, "total", total, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -142,7 +148,8 @@ cubes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes`;
+        const _apiPath = "\/cubes";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -152,43 +159,46 @@ cubes
           Object.assign(_payload, body as RequestParams);
         }
         if (cubeId !== undefined) {
-          _payload[`cubeId`] = cubeId;
+          _payload["cubeId"] = cubeId;
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (installationId !== undefined) {
-          _payload[`installationId`] = installationId;
+          _payload["installationId"] = installationId;
         }
         if (logging !== undefined) {
-          _payload[`logging`] = logging;
+          _payload["logging"] = logging;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (providerBranch !== undefined) {
-          _payload[`providerBranch`] = providerBranch;
+          _payload["providerBranch"] = providerBranch;
         }
         if (providerRepositoryId !== undefined) {
-          _payload[`providerRepositoryId`] = providerRepositoryId;
+          _payload["providerRepositoryId"] = providerRepositoryId;
         }
         if (providerRootDirectory !== undefined) {
-          _payload[`providerRootDirectory`] = providerRootDirectory;
+          _payload["providerRootDirectory"] = providerRootDirectory;
         }
         if (providerSilentMode !== undefined) {
-          _payload[`providerSilentMode`] = providerSilentMode;
+          _payload["providerSilentMode"] = providerSilentMode;
         }
         if (vcsTriggerMode !== undefined) {
-          _payload[`vcsTriggerMode`] = vcsTriggerMode;
+          _payload["vcsTriggerMode"] = vcsTriggerMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -212,16 +222,18 @@ cubes
         );
         await confirmDestructive(`cubes delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -244,16 +256,19 @@ cubes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -309,7 +324,8 @@ cubes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -319,40 +335,43 @@ cubes
           Object.assign(_payload, body as RequestParams);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (installationId !== undefined) {
-          _payload[`installationId`] = installationId;
+          _payload["installationId"] = installationId;
         }
         if (logging !== undefined) {
-          _payload[`logging`] = logging;
+          _payload["logging"] = logging;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (providerBranch !== undefined) {
-          _payload[`providerBranch`] = providerBranch;
+          _payload["providerBranch"] = providerBranch;
         }
         if (providerRepositoryId !== undefined) {
-          _payload[`providerRepositoryId`] = providerRepositoryId;
+          _payload["providerRepositoryId"] = providerRepositoryId;
         }
         if (providerRootDirectory !== undefined) {
-          _payload[`providerRootDirectory`] = providerRootDirectory;
+          _payload["providerRootDirectory"] = providerRootDirectory;
         }
         if (providerSilentMode !== undefined) {
-          _payload[`providerSilentMode`] = providerSilentMode;
+          _payload["providerSilentMode"] = providerSilentMode;
         }
         if (vcsTriggerMode !== undefined) {
-          _payload[`vcsTriggerMode`] = vcsTriggerMode;
+          _payload["vcsTriggerMode"] = vcsTriggerMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -393,32 +412,35 @@ cubes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}/deployments`.replace(`{cubeId}`, cubeId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/cubes\/{cubeId}\/deployments".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         if (queries !== undefined) {
-          _payload[`queries`] = queries;
+          appendQuery(_query, "queries", queries, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (total !== undefined) {
-          _payload[`total`] = total;
+          appendQuery(_query, "total", total, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -452,7 +474,8 @@ cubes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}/deployments`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}\/deployments".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -462,22 +485,25 @@ cubes
           Object.assign(_payload, body as RequestParams);
         }
         if (activate !== undefined) {
-          _payload[`activate`] = activate;
+          _payload["activate"] = activate;
         }
         if (code !== undefined) {
-          _payload[`code`] = code !== undefined ? await resolveFileParam(code) : undefined;
+          _payload["code"] = code !== undefined ? await resolveFileParam(code) : undefined;
         }
         if (releaseMode !== undefined) {
-          _payload[`releaseMode`] = releaseMode;
+          _payload["releaseMode"] = releaseMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "multipart/form-data",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -513,7 +539,8 @@ This endpoint lets you create a deployment from a branch or commit.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}/deployments/vcs`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}\/deployments\/vcs".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -523,22 +550,25 @@ This endpoint lets you create a deployment from a branch or commit.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (activate !== undefined) {
-          _payload[`activate`] = activate;
+          _payload["activate"] = activate;
         }
         if (reference !== undefined) {
-          _payload[`reference`] = reference;
+          _payload["reference"] = reference;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -563,16 +593,19 @@ cubes
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}/deployments/{deploymentId}`.replace(`{cubeId}`, cubeId).replace(`{deploymentId}`, deploymentId);
+        const _apiPath = "\/cubes\/{cubeId}\/deployments\/{deploymentId}".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false))).replace("{deploymentId}", encodeURIComponent(simpleValue(deploymentId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -605,23 +638,26 @@ deadline, rejection reason and the deployment that opened it.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}/releases`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}\/releases".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -652,7 +688,8 @@ in preview mode.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}/releases/accept`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}\/releases\/accept".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -662,19 +699,22 @@ in preview mode.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (rc !== undefined) {
-          _payload[`rc`] = rc;
+          _payload["rc"] = rc;
         }
         if (cubesVersion !== undefined) {
-          _payload[`version`] = cubesVersion;
+          _payload["version"] = cubesVersion;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -706,7 +746,8 @@ whose manifest names this version; \`commit\` narrows that.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/cubes/{cubeId}/releases/rebuild`.replace(`{cubeId}`, cubeId);
+        const _apiPath = "\/cubes\/{cubeId}\/releases\/rebuild".replace("{cubeId}", encodeURIComponent(simpleValue(cubeId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -716,22 +757,25 @@ whose manifest names this version; \`commit\` narrows that.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (commit !== undefined) {
-          _payload[`commit`] = commit;
+          _payload["commit"] = commit;
         }
         if (deploymentId !== undefined) {
-          _payload[`deploymentId`] = deploymentId;
+          _payload["deploymentId"] = deploymentId;
         }
         if (cubesVersion !== undefined) {
-          _payload[`version`] = cubesVersion;
+          _payload["version"] = cubesVersion;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

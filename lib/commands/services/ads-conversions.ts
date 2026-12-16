@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -17,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const adsConversions = new Command("ads-conversions")
+export const adsConversions = commandGroup("ads-conversions")
   .description(
     commandDescriptions["adsConversions"] ??
       `Orders from an ad click, recorded per rule: ready to send when the visitor allowed ad tracking, skipped when not. The workflow sends and reports back.`,
@@ -86,80 +90,83 @@ adsConversions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversions`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/ads\/conversions";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (ruleId !== undefined) {
-          _payload[`rule_id`] = ruleId;
+          appendQuery(_query, "rule_id", ruleId, "form", true, false);
         }
         if (adAccountId !== undefined) {
-          _payload[`ad_account_id`] = adAccountId;
+          appendQuery(_query, "ad_account_id", adAccountId, "form", true, false);
         }
         if (eventKey !== undefined) {
-          _payload[`event_key`] = eventKey;
+          appendQuery(_query, "event_key", eventKey, "form", true, false);
         }
         if (event !== undefined) {
-          _payload[`event`] = event;
+          appendQuery(_query, "event", event, "form", true, false);
         }
         if (platform !== undefined) {
-          _payload[`platform`] = platform;
+          appendQuery(_query, "platform", platform, "form", true, false);
         }
         if (sourceRef !== undefined) {
-          _payload[`source_ref`] = sourceRef;
+          appendQuery(_query, "source_ref", sourceRef, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
         if (clickId !== undefined) {
-          _payload[`click_id`] = clickId;
+          appendQuery(_query, "click_id", clickId, "form", true, false);
         }
         if (clickIdKind !== undefined) {
-          _payload[`click_id_kind`] = clickIdKind;
+          appendQuery(_query, "click_id_kind", clickIdKind, "form", true, false);
         }
         if (hashedEmail !== undefined) {
-          _payload[`hashed_email`] = hashedEmail;
+          appendQuery(_query, "hashed_email", hashedEmail, "form", true, false);
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          appendQuery(_query, "currency", currency, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (attempts !== undefined) {
-          _payload[`attempts`] = attempts;
+          appendQuery(_query, "attempts", attempts, "form", true, false);
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          appendQuery(_query, "external_ref", externalRef, "form", true, false);
         }
         if (lastError !== undefined) {
-          _payload[`last_error`] = lastError;
+          appendQuery(_query, "last_error", lastError, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -182,16 +189,19 @@ adsConversions
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversions/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/conversions\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -203,6 +213,7 @@ const resultSpecs: PromptSpec[] = [
   { key: "error", option: "--error <error>", name: "error", type: "string", required: false },
   { key: "externalRef", option: "--external-ref <external-ref>", name: "external_ref", type: "string", required: false },
   { key: "ok", option: "--ok <ok>", name: "ok", type: "boolean", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsConversions
   .command(`result`)
@@ -216,16 +227,22 @@ adsConversions
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, error, externalRef, ok } = await promptForMissing(
+        const { id, error, externalRef, ok, idempotencyKey } = await promptForMissing(
           _options,
           resultSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversions/{id}/result`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/conversions\/{id}\/result".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -235,22 +252,28 @@ adsConversions
           Object.assign(_payload, body as RequestParams);
         }
         if (error !== undefined) {
-          _payload[`error`] = error;
+          _payload["error"] = error;
         }
         if (externalRef !== undefined) {
-          _payload[`external_ref`] = externalRef;
+          _payload["external_ref"] = externalRef;
         }
         if (ok !== undefined) {
-          _payload[`ok`] = ok;
+          _payload["ok"] = ok;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -260,39 +283,52 @@ registerPromptSpecs(adsConversions.commands.at(-1)!, resultSpecs, { method: "pos
 const retrySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/conversions", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 adsConversions
   .command(`retry`)
   .description(`Put a failed conversion back in line`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
         // The global --data is the documented body flag: let it satisfy the
         // required --body before promptForMissing() asks for it.
         if (cliConfig.data !== undefined) {
-          (_options as Record<string, unknown>).body ??= cliConfig.data;
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { id, body } = await promptForMissing(
+        const { id, body, idempotencyKey } = await promptForMissing(
           _options,
           retrySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/ads/conversions/{id}/retry`.replace(`{id}`, id);
+        const _apiPath = "\/ads\/conversions\/{id}\/retry".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (body !== undefined || cliConfig.data !== undefined) {
           Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

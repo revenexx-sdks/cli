@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const search = new Command("search")
+export const search = commandGroup("search")
   .description(
     commandDescriptions["search"] ??
       `Read-only full-text search over the tenant's installed collections.`,
@@ -47,23 +52,26 @@ search
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/collections`;
+        const _apiPath = "\/search\/collections";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -86,16 +94,19 @@ search
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/collections/{collection}`.replace(`{collection}`, collection);
+        const _apiPath = "\/search\/collections\/{collection}".replace("{collection}", encodeURIComponent(simpleValue(collection, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -146,58 +157,61 @@ search
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/collections/{collection}/documents/search`.replace(`{collection}`, collection);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/search\/collections\/{collection}\/documents\/search".replace("{collection}", encodeURIComponent(simpleValue(collection, false, false)));
+        const _query: QueryPair[] = [];
         if (q !== undefined) {
-          _payload[`q`] = q;
+          appendQuery(_query, "q", q, "form", true, false);
         }
         if (queryBy !== undefined) {
-          _payload[`query_by`] = queryBy;
+          appendQuery(_query, "query_by", queryBy, "form", true, false);
         }
         if (filterBy !== undefined) {
-          _payload[`filter_by`] = filterBy;
+          appendQuery(_query, "filter_by", filterBy, "form", true, false);
         }
         if (sortBy !== undefined) {
-          _payload[`sort_by`] = sortBy;
+          appendQuery(_query, "sort_by", sortBy, "form", true, false);
         }
         if (facetBy !== undefined) {
-          _payload[`facet_by`] = facetBy;
+          appendQuery(_query, "facet_by", facetBy, "form", true, false);
         }
         if (maxFacetValues !== undefined) {
-          _payload[`max_facet_values`] = maxFacetValues;
+          appendQuery(_query, "max_facet_values", maxFacetValues, "form", true, false);
         }
         if (groupBy !== undefined) {
-          _payload[`group_by`] = groupBy;
+          appendQuery(_query, "group_by", groupBy, "form", true, false);
         }
         if (includeFields !== undefined) {
-          _payload[`include_fields`] = includeFields;
+          appendQuery(_query, "include_fields", includeFields, "form", true, false);
         }
         if (excludeFields !== undefined) {
-          _payload[`exclude_fields`] = excludeFields;
+          appendQuery(_query, "exclude_fields", excludeFields, "form", true, false);
         }
         if (highlightFullFields !== undefined) {
-          _payload[`highlight_full_fields`] = highlightFullFields;
+          appendQuery(_query, "highlight_full_fields", highlightFullFields, "form", true, false);
         }
         if (numTypos !== undefined) {
-          _payload[`num_typos`] = numTypos;
+          appendQuery(_query, "num_typos", numTypos, "form", true, false);
         }
         if (prefix !== undefined) {
-          _payload[`prefix`] = prefix;
+          appendQuery(_query, "prefix", prefix, "form", true, false);
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          appendQuery(_query, "per_page", perPage, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -248,7 +262,8 @@ search
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/collections/{collection}/documents/search`.replace(`{collection}`, collection);
+        const _apiPath = "\/search\/collections\/{collection}\/documents\/search".replace("{collection}", encodeURIComponent(simpleValue(collection, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -258,55 +273,58 @@ search
           Object.assign(_payload, body as RequestParams);
         }
         if (excludeFields !== undefined) {
-          _payload[`exclude_fields`] = excludeFields;
+          _payload["exclude_fields"] = excludeFields;
         }
         if (facetBy !== undefined) {
-          _payload[`facet_by`] = facetBy;
+          _payload["facet_by"] = facetBy;
         }
         if (filterBy !== undefined) {
-          _payload[`filter_by`] = filterBy;
+          _payload["filter_by"] = filterBy;
         }
         if (groupBy !== undefined) {
-          _payload[`group_by`] = groupBy;
+          _payload["group_by"] = groupBy;
         }
         if (highlightFullFields !== undefined) {
-          _payload[`highlight_full_fields`] = highlightFullFields;
+          _payload["highlight_full_fields"] = highlightFullFields;
         }
         if (includeFields !== undefined) {
-          _payload[`include_fields`] = includeFields;
+          _payload["include_fields"] = includeFields;
         }
         if (maxFacetValues !== undefined) {
-          _payload[`max_facet_values`] = maxFacetValues;
+          _payload["max_facet_values"] = maxFacetValues;
         }
         if (numTypos !== undefined) {
-          _payload[`num_typos`] = numTypos;
+          _payload["num_typos"] = numTypos;
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          _payload["page"] = page;
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          _payload["per_page"] = perPage;
         }
         if (prefix !== undefined) {
-          _payload[`prefix`] = prefix;
+          _payload["prefix"] = prefix;
         }
         if (q !== undefined) {
-          _payload[`q`] = q;
+          _payload["q"] = q;
         }
         if (queryBy !== undefined) {
-          _payload[`query_by`] = queryBy;
+          _payload["query_by"] = queryBy;
         }
         if (sortBy !== undefined) {
-          _payload[`sort_by`] = sortBy;
+          _payload["sort_by"] = sortBy;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -331,16 +349,19 @@ search
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/collections/{collection}/documents/{documentId}`.replace(`{collection}`, collection).replace(`{documentId}`, documentId);
+        const _apiPath = "\/search\/collections\/{collection}\/documents\/{documentId}".replace("{collection}", encodeURIComponent(simpleValue(collection, false, false))).replace("{documentId}", encodeURIComponent(simpleValue(documentId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -355,6 +376,7 @@ const eventsSpecs: PromptSpec[] = [
   { key: "q", option: "--q <q>", name: "q", type: "string", required: false },
   { key: "queryId", option: "--query-id <query-id>", name: "query_id", description: "The `query_id` of the search the event came from. Required for a click.", type: "string", required: false },
   { key: "userToken", option: "--user-token <user-token>", name: "user_token", description: "Pseudonymous shopper id; stored salted and hashed.", type: "string", required: false, secret: true },
+  { key: "xRevenexxLocale", option: "--x-revenexx-locale <x-revenexx-locale>", name: "X-Revenexx-Locale", description: "Storefront locale, full (`de-DE`) or bare (`de`). Restricts the search to documents in that locale when the collection has a `locale` field. A bare `de` or `en` widens to `de-DE` / `en-US`. A malformed value is ignored.", type: "string", required: false },
 ];
 search
   .command(`events`)
@@ -370,16 +392,18 @@ Answers 202 at once: recording happens in the background, and an event is droppe
   .option(`--q <q>`, ``)
   .option(`--query-id <query-id>`, `The \`query_id\` of the search the event came from. Required for a click.`)
   .option(`--user-token <user-token>`, `Pseudonymous shopper id; stored salted and hashed.`)
+  .option(`--x-revenexx-locale <x-revenexx-locale>`, `Storefront locale, full (\`de-DE\`) or bare (\`de\`). Restricts the search to documents in that locale when the collection has a \`locale\` field. A bare \`de\` or \`en\` widens to \`de-DE\` / \`en-US\`. A malformed value is ignored.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { collection, type, docId, position, q, queryId, userToken } = await promptForMissing(
+        const { collection, type, docId, position, q, queryId, userToken, xRevenexxLocale } = await promptForMissing(
           _options,
           eventsSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/events`;
+        const _apiPath = "\/search\/events";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -389,34 +413,40 @@ Answers 202 at once: recording happens in the background, and an event is droppe
           Object.assign(_payload, body as RequestParams);
         }
         if (collection !== undefined) {
-          _payload[`collection`] = collection;
+          _payload["collection"] = collection;
         }
         if (docId !== undefined) {
-          _payload[`doc_id`] = docId;
+          _payload["doc_id"] = docId;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (q !== undefined) {
-          _payload[`q`] = q;
+          _payload["q"] = q;
         }
         if (queryId !== undefined) {
-          _payload[`query_id`] = queryId;
+          _payload["query_id"] = queryId;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         if (userToken !== undefined) {
-          _payload[`user_token`] = userToken;
+          _payload["user_token"] = userToken;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (xRevenexxLocale !== undefined) {
+          _headers["X-Revenexx-Locale"] = simpleValue(xRevenexxLocale, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -461,7 +491,8 @@ reason — keep both in step with syncForApp()'s return type.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/facets/resync`;
+        const _apiPath = "\/search\/facets\/resync";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -471,19 +502,22 @@ reason — keep both in step with syncForApp()'s return type.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (app !== undefined) {
-          _payload[`app`] = app;
+          _payload["app"] = app;
         }
         if (vendor !== undefined) {
-          _payload[`vendor`] = vendor;
+          _payload["vendor"] = vendor;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -491,14 +525,14 @@ reason — keep both in step with syncForApp()'s return type.`)
   );
 registerPromptSpecs(search.commands.at(-1)!, gatewayFacetResyncSpecs, { method: "post" });
 const multiSearchSpecs: PromptSpec[] = [
-  { key: "searches", option: "--searches [searches...]", name: "searches", description: "The searches to run, in order. Must not be empty.", type: "array", required: true },
+  { key: "searches", option: "--searches <searches>", name: "searches", description: "The searches to run, in order. Must not be empty.", type: "object", required: true },
 ];
 search
   .command(`multi-search`)
   .description(`Run several searches in one round trip — the endpoint the typesense-js \`multiSearch\` helper and the InstantSearch adapter use for every query. On the gateway-trust path each entry must name a collection the tenant owns in \`collection\`. With a \`revx_\` key it is optional and is forced to the key's own collection. Requires the \`documents:search\` action.
 
 Use this instead of the single-collection search when the query outgrows a URL: Typesense caps a GET query string at 4000 characters, which a long \`facet_by\` reaches sooner than expected.`)
-  .option(`--searches [searches...]`, `The searches to run, in order. Must not be empty.`)
+  .option(`--searches <searches>`, `The searches to run, in order. Must not be empty.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -508,7 +542,8 @@ Use this instead of the single-collection search when the query outgrows a URL: 
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/multi_search`;
+        const _apiPath = "\/search\/multi_search";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -518,16 +553,19 @@ Use this instead of the single-collection search when the query outgrows a URL: 
           Object.assign(_payload, body as RequestParams);
         }
         if (searches !== undefined) {
-          _payload[`searches`] = searches;
+          _payload["searches"] = resolveBodyParam(searches);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -542,6 +580,8 @@ const querySpecs: PromptSpec[] = [
   { key: "q", option: "--q <q>", name: "q", description: "Query text. Empty or `*` matches everything.", type: "string", required: false, default: "*" },
   { key: "sort", option: "--sort <sort>", name: "sort", description: "`relevance` (the preset decides), or `<field>_asc` / `<field>_desc` for a field with `sort: true` in the schema.", type: "string", required: false, default: "relevance" },
   { key: "view", option: "--view <view>", name: "view", description: "What the result is for — `search`, `category`, `suggest`, `brand`, `listing`, or any other name a preset exists for. Selects the preset `<typesense_collection>__<view>`; without one, the built-in default of the view (a view without its own default behaves like `search`).", type: "string", required: false, default: "search" },
+  { key: "xRevenexxLocale", option: "--x-revenexx-locale <x-revenexx-locale>", name: "X-Revenexx-Locale", description: "Storefront locale, full (`de-DE`) or bare (`de`). Restricts the search to documents in that locale when the collection has a `locale` field. A bare `de` or `en` widens to `de-DE` / `en-US`. A malformed value is ignored.", type: "string", required: false },
+  { key: "xRevenexxChannel", option: "--x-revenexx-channel <x-revenexx-channel>", name: "X-Revenexx-Channel", description: "Sales channel code. Restricts the search to documents listing it in `channels` when the collection has that field.", type: "string", required: false },
 ];
 search
   .command(`query`)
@@ -559,16 +599,19 @@ Answers 404 while the proxy runs without its metadata key, which callers should 
   .option(`--q <q>`, `Query text. Empty or \`*\` matches everything.`)
   .option(`--sort <sort>`, `\`relevance\` (the preset decides), or \`<field>_asc\` / \`<field>_desc\` for a field with \`sort: true\` in the schema.`)
   .option(`--view <view>`, `What the result is for — \`search\`, \`category\`, \`suggest\`, \`brand\`, \`listing\`, or any other name a preset exists for. Selects the preset \`<typesense_collection>__<view>\`; without one, the built-in default of the view (a view without its own default behaves like \`search\`).`)
+  .option(`--x-revenexx-locale <x-revenexx-locale>`, `Storefront locale, full (\`de-DE\`) or bare (\`de\`). Restricts the search to documents in that locale when the collection has a \`locale\` field. A bare \`de\` or \`en\` widens to \`de-DE\` / \`en-US\`. A malformed value is ignored.`)
+  .option(`--x-revenexx-channel <x-revenexx-channel>`, `Sales channel code. Restricts the search to documents listing it in \`channels\` when the collection has that field.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { collection, filters, page, perPage, q, sort, view } = await promptForMissing(
+        const { collection, filters, page, perPage, q, sort, view, xRevenexxLocale, xRevenexxChannel } = await promptForMissing(
           _options,
           querySpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/query`;
+        const _apiPath = "\/search\/query";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -578,34 +621,43 @@ Answers 404 while the proxy runs without its metadata key, which callers should 
           Object.assign(_payload, body as RequestParams);
         }
         if (collection !== undefined) {
-          _payload[`collection`] = collection;
+          _payload["collection"] = collection;
         }
         if (filters !== undefined) {
-          _payload[`filters`] = resolveBodyParam(filters);
+          _payload["filters"] = resolveBodyParam(filters);
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          _payload["page"] = page;
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          _payload["per_page"] = perPage;
         }
         if (q !== undefined) {
-          _payload[`q`] = q;
+          _payload["q"] = q;
         }
         if (sort !== undefined) {
-          _payload[`sort`] = sort;
+          _payload["sort"] = sort;
         }
         if (view !== undefined) {
-          _payload[`view`] = view;
+          _payload["view"] = view;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (xRevenexxLocale !== undefined) {
+          _headers["X-Revenexx-Locale"] = simpleValue(xRevenexxLocale, false, false);
+        }
+        if (xRevenexxChannel !== undefined) {
+          _headers["X-Revenexx-Channel"] = simpleValue(xRevenexxChannel, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -616,6 +668,8 @@ const suggestSpecs: PromptSpec[] = [
   { key: "q", option: "--q <q>", name: "q", description: "What the shopper typed.", type: "string", required: true },
   { key: "collections", option: "--collections [collections...]", name: "collections", description: "Collections to ask, in the order the groups should come back. Default: products, categories, manufacturers, pages.", type: "array", required: false },
   { key: "perPage", option: "--per-page <per-page>", name: "per_page", description: "Hits per collection. Defaults to the preset's, else the built-in suggest default.", type: "integer", required: false },
+  { key: "xRevenexxLocale", option: "--x-revenexx-locale <x-revenexx-locale>", name: "X-Revenexx-Locale", description: "Storefront locale, full (`de-DE`) or bare (`de`). Restricts the search to documents in that locale when the collection has a `locale` field. A bare `de` or `en` widens to `de-DE` / `en-US`. A malformed value is ignored.", type: "string", required: false },
+  { key: "xRevenexxChannel", option: "--x-revenexx-channel <x-revenexx-channel>", name: "X-Revenexx-Channel", description: "Sales channel code. Restricts the search to documents listing it in `channels` when the collection has that field.", type: "string", required: false },
 ];
 search
   .command(`suggest`)
@@ -627,16 +681,19 @@ Send the \`query_id\` back with the events the result leads to (\`POST /api/v1/e
   .option(`--q <q>`, `What the shopper typed.`)
   .option(`--collections [collections...]`, `Collections to ask, in the order the groups should come back. Default: products, categories, manufacturers, pages.`)
   .option(`--per-page <per-page>`, `Hits per collection. Defaults to the preset's, else the built-in suggest default.`, parseInteger)
+  .option(`--x-revenexx-locale <x-revenexx-locale>`, `Storefront locale, full (\`de-DE\`) or bare (\`de\`). Restricts the search to documents in that locale when the collection has a \`locale\` field. A bare \`de\` or \`en\` widens to \`de-DE\` / \`en-US\`. A malformed value is ignored.`)
+  .option(`--x-revenexx-channel <x-revenexx-channel>`, `Sales channel code. Restricts the search to documents listing it in \`channels\` when the collection has that field.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { q, collections, perPage } = await promptForMissing(
+        const { q, collections, perPage, xRevenexxLocale, xRevenexxChannel } = await promptForMissing(
           _options,
           suggestSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/search/suggest`;
+        const _apiPath = "\/search\/suggest";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -646,22 +703,31 @@ Send the \`query_id\` back with the events the result leads to (\`POST /api/v1/e
           Object.assign(_payload, body as RequestParams);
         }
         if (collections !== undefined) {
-          _payload[`collections`] = collections;
+          _payload["collections"] = collections;
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          _payload["per_page"] = perPage;
         }
         if (q !== undefined) {
-          _payload[`q`] = q;
+          _payload["q"] = q;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (xRevenexxLocale !== undefined) {
+          _headers["X-Revenexx-Locale"] = simpleValue(xRevenexxLocale, false, false);
+        }
+        if (xRevenexxChannel !== undefined) {
+          _headers["X-Revenexx-Channel"] = simpleValue(xRevenexxChannel, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

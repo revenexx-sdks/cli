@@ -1,8 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
+import { commandGroup } from "../groups.js";
 import { resolveFileParam } from "../utils/deployment.js";
-import { resolveBodyParam } from "../../utils.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -11,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -19,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const integrations = new Command("integrations")
+export const integrations = commandGroup("integrations")
   .description(
     commandDescriptions["integrations"] ??
       `Everything integration (PE-1670). Node packages under /v1/integrations/packages: their deployments and release rounds; a deployment builds the package and submits it as a release for review, and tenants can use a version once its round is approved. The Integration Studio under the rest of /v1/integrations: workflows and their runs, triggers and schedules, dead letters, templates, the node catalogue, connections (credentials) and secrets.`,
@@ -50,23 +53,26 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credential-types`;
+        const _apiPath = "\/integrations\/credential-types";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -90,16 +96,19 @@ by its namespaced slug.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credential-types/{slug}`.replace(`{slug}`, slug);
+        const _apiPath = "\/integrations\/credential-types\/{slug}".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -130,26 +139,29 @@ a single credential type via \`?type={slug}\`. Secrets are never exposed.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credentials`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/credentials";
+        const _query: QueryPair[] = [];
         if (type !== undefined) {
-          _payload[`type`] = type;
+          appendQuery(_query, "type", type, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -185,7 +197,8 @@ required, because the route supplies them.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credentials`;
+        const _apiPath = "\/integrations\/credentials";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -195,25 +208,28 @@ required, because the route supplies them.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         if (credentialTypeSlug !== undefined) {
-          _payload[`credential_type_slug`] = credentialTypeSlug;
+          _payload["credential_type_slug"] = credentialTypeSlug;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (network !== undefined) {
-          _payload[`network`] = network;
+          _payload["network"] = network;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -243,7 +259,8 @@ used answers \`ok: false\` with its \`code\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credentials/test`;
+        const _apiPath = "\/integrations\/credentials\/test";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -253,22 +270,25 @@ used answers \`ok: false\` with its \`code\`.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         if (credentialTypeSlug !== undefined) {
-          _payload[`credential_type_slug`] = credentialTypeSlug;
+          _payload["credential_type_slug"] = credentialTypeSlug;
         }
         if (network !== undefined) {
-          _payload[`network`] = network;
+          _payload["network"] = network;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -292,18 +312,21 @@ integrations
         );
         await confirmDestructive(`integrations delete-credential`);
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credentials/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/credentials\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "text/plain",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "text",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        process.stdout.write(String(_response));
       },
     ),
   );
@@ -324,16 +347,19 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credentials/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/credentials\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -368,7 +394,8 @@ again.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credentials/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/credentials\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -378,22 +405,25 @@ again.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (network !== undefined) {
-          _payload[`network`] = network;
+          _payload["network"] = network;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -446,7 +476,8 @@ about the access data.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/credentials/{id}/test`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/credentials\/{id}\/test".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -456,16 +487,19 @@ about the access data.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -517,44 +551,47 @@ including the count of those still waiting.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/dead-letters`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/dead-letters";
+        const _query: QueryPair[] = [];
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (workflowId !== undefined) {
-          _payload[`workflow_id`] = workflowId;
+          appendQuery(_query, "workflow_id", workflowId, "form", true, false);
         }
         if (since !== undefined) {
-          _payload[`since`] = since;
+          appendQuery(_query, "since", since, "form", true, false);
         }
         if (until !== undefined) {
-          _payload[`until`] = until;
+          appendQuery(_query, "until", until, "form", true, false);
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          appendQuery(_query, "per_page", perPage, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -595,37 +632,40 @@ as "not loaded yet".`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/dead-letters/summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/dead-letters\/summary";
+        const _query: QueryPair[] = [];
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (workflowId !== undefined) {
-          _payload[`workflow_id`] = workflowId;
+          appendQuery(_query, "workflow_id", workflowId, "form", true, false);
         }
         if (since !== undefined) {
-          _payload[`since`] = since;
+          appendQuery(_query, "since", since, "form", true, false);
         }
         if (until !== undefined) {
-          _payload[`until`] = until;
+          appendQuery(_query, "until", until, "form", true, false);
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          appendQuery(_query, "per_page", perPage, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -648,16 +688,19 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/dead-letters/{id}/discard`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/dead-letters\/{id}\/discard".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -681,16 +724,19 @@ the workflow to be runnable again; marks the dead letter \`replayed\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/dead-letters/{id}/replay`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/dead-letters\/{id}\/replay".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -726,7 +772,14 @@ semver descending. Optionally filters to a single namespace via the
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/nodes`;
+        const _apiPath = "\/integrations\/nodes";
+        const _query: QueryPair[] = [];
+        if (namespace !== undefined) {
+          appendQuery(_query, "namespace", namespace, "form", true, false);
+        }
+        if (integrationsFields !== undefined) {
+          appendQuery(_query, "fields", integrationsFields, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -735,30 +788,27 @@ semver descending. Optionally filters to a single namespace via the
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (namespace !== undefined) {
-          _payload[`namespace`] = namespace;
-        }
-        if (integrationsFields !== undefined) {
-          _payload[`fields`] = integrationsFields;
-        }
         if (fieldsBody !== undefined) {
-          _payload[`fields`] = fieldsBody;
+          _payload["fields"] = fieldsBody;
         }
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -793,23 +843,26 @@ strings; callers that need the full row should follow up with
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/nodes/{slug}/versions`.replace(`{slug}`, slug);
+        const _apiPath = "\/integrations\/nodes\/{slug}\/versions".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -838,16 +891,19 @@ pinned to \`channel\` runs.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/nodes/{slug}/{version}`.replace(`{slug}`, slug).replace(`{version}`, integrationsVersion);
+        const _apiPath = "\/integrations\/nodes\/{slug}\/{version}".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false))).replace("{version}", encodeURIComponent(simpleValue(integrationsVersion, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -874,16 +930,19 @@ other tenants. The publisher reads this before retiring a version.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/nodes/{slug}/{version}/usage`.replace(`{slug}`, slug).replace(`{version}`, integrationsVersion);
+        const _apiPath = "\/integrations\/nodes\/{slug}\/{version}\/usage".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false))).replace("{version}", encodeURIComponent(simpleValue(integrationsVersion, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -922,32 +981,35 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/packages";
+        const _query: QueryPair[] = [];
         if (queries !== undefined) {
-          _payload[`queries`] = queries;
+          appendQuery(_query, "queries", queries, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (total !== undefined) {
-          _payload[`total`] = total;
+          appendQuery(_query, "total", total, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1010,7 +1072,8 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages`;
+        const _apiPath = "\/integrations\/packages";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1020,46 +1083,49 @@ integrations
           Object.assign(_payload, body as RequestParams);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (installationId !== undefined) {
-          _payload[`installationId`] = installationId;
+          _payload["installationId"] = installationId;
         }
         if (integrationId !== undefined) {
-          _payload[`integrationId`] = integrationId;
+          _payload["integrationId"] = integrationId;
         }
         if (logging !== undefined) {
-          _payload[`logging`] = logging;
+          _payload["logging"] = logging;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (providerBranch !== undefined) {
-          _payload[`providerBranch`] = providerBranch;
+          _payload["providerBranch"] = providerBranch;
         }
         if (providerRepositoryId !== undefined) {
-          _payload[`providerRepositoryId`] = providerRepositoryId;
+          _payload["providerRepositoryId"] = providerRepositoryId;
         }
         if (providerRootDirectory !== undefined) {
-          _payload[`providerRootDirectory`] = providerRootDirectory;
+          _payload["providerRootDirectory"] = providerRootDirectory;
         }
         if (providerSilentMode !== undefined) {
-          _payload[`providerSilentMode`] = providerSilentMode;
+          _payload["providerSilentMode"] = providerSilentMode;
         }
         if (vcsPreviewsEnabled !== undefined) {
-          _payload[`vcsPreviewsEnabled`] = vcsPreviewsEnabled;
+          _payload["vcsPreviewsEnabled"] = vcsPreviewsEnabled;
         }
         if (vcsTriggerMode !== undefined) {
-          _payload[`vcsTriggerMode`] = vcsTriggerMode;
+          _payload["vcsTriggerMode"] = vcsTriggerMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1083,16 +1149,18 @@ integrations
         );
         await confirmDestructive(`integrations delete-package`);
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1115,16 +1183,19 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1187,7 +1258,8 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1197,43 +1269,46 @@ integrations
           Object.assign(_payload, body as RequestParams);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (installationId !== undefined) {
-          _payload[`installationId`] = installationId;
+          _payload["installationId"] = installationId;
         }
         if (logging !== undefined) {
-          _payload[`logging`] = logging;
+          _payload["logging"] = logging;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (providerBranch !== undefined) {
-          _payload[`providerBranch`] = providerBranch;
+          _payload["providerBranch"] = providerBranch;
         }
         if (providerRepositoryId !== undefined) {
-          _payload[`providerRepositoryId`] = providerRepositoryId;
+          _payload["providerRepositoryId"] = providerRepositoryId;
         }
         if (providerRootDirectory !== undefined) {
-          _payload[`providerRootDirectory`] = providerRootDirectory;
+          _payload["providerRootDirectory"] = providerRootDirectory;
         }
         if (providerSilentMode !== undefined) {
-          _payload[`providerSilentMode`] = providerSilentMode;
+          _payload["providerSilentMode"] = providerSilentMode;
         }
         if (vcsPreviewsEnabled !== undefined) {
-          _payload[`vcsPreviewsEnabled`] = vcsPreviewsEnabled;
+          _payload["vcsPreviewsEnabled"] = vcsPreviewsEnabled;
         }
         if (vcsTriggerMode !== undefined) {
-          _payload[`vcsTriggerMode`] = vcsTriggerMode;
+          _payload["vcsTriggerMode"] = vcsTriggerMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1274,32 +1349,35 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}/deployments`.replace(`{packageId}`, packageId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/packages\/{packageId}\/deployments".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         if (queries !== undefined) {
-          _payload[`queries`] = queries;
+          appendQuery(_query, "queries", queries, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (total !== undefined) {
-          _payload[`total`] = total;
+          appendQuery(_query, "total", total, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1333,7 +1411,8 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}/deployments`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}\/deployments".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1343,22 +1422,25 @@ integrations
           Object.assign(_payload, body as RequestParams);
         }
         if (activate !== undefined) {
-          _payload[`activate`] = activate;
+          _payload["activate"] = activate;
         }
         if (code !== undefined) {
-          _payload[`code`] = code !== undefined ? await resolveFileParam(code) : undefined;
+          _payload["code"] = code !== undefined ? await resolveFileParam(code) : undefined;
         }
         if (releaseMode !== undefined) {
-          _payload[`releaseMode`] = releaseMode;
+          _payload["releaseMode"] = releaseMode;
         }
         const _headers: Record<string, string> = {
           "content-type": "multipart/form-data",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1394,7 +1476,8 @@ This endpoint lets you create a deployment from a branch or commit.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}/deployments/vcs`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}\/deployments\/vcs".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1404,22 +1487,25 @@ This endpoint lets you create a deployment from a branch or commit.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (activate !== undefined) {
-          _payload[`activate`] = activate;
+          _payload["activate"] = activate;
         }
         if (reference !== undefined) {
-          _payload[`reference`] = reference;
+          _payload["reference"] = reference;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1444,16 +1530,19 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}/deployments/{deploymentId}`.replace(`{packageId}`, packageId).replace(`{deploymentId}`, deploymentId);
+        const _apiPath = "\/integrations\/packages\/{packageId}\/deployments\/{deploymentId}".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false))).replace("{deploymentId}", encodeURIComponent(simpleValue(deploymentId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1486,23 +1575,26 @@ mode, gate results, decision deadline and rejection reason.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}/releases`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}\/releases".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1533,7 +1625,8 @@ candidate in preview mode.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}/releases/accept`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}\/releases\/accept".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1543,19 +1636,22 @@ candidate in preview mode.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (rc !== undefined) {
-          _payload[`rc`] = rc;
+          _payload["rc"] = rc;
         }
         if (integrationsVersion !== undefined) {
-          _payload[`version`] = integrationsVersion;
+          _payload["version"] = integrationsVersion;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1585,7 +1681,8 @@ version; \`commit\` narrows it to that commit.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/packages/{packageId}/releases/rebuild`.replace(`{packageId}`, packageId);
+        const _apiPath = "\/integrations\/packages\/{packageId}\/releases\/rebuild".replace("{packageId}", encodeURIComponent(simpleValue(packageId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -1595,19 +1692,22 @@ version; \`commit\` narrows it to that commit.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (commit !== undefined) {
-          _payload[`commit`] = commit;
+          _payload["commit"] = commit;
         }
         if (integrationsVersion !== undefined) {
-          _payload[`version`] = integrationsVersion;
+          _payload["version"] = integrationsVersion;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1667,53 +1767,56 @@ otherwise is what made clients read every page to count.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/runs`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/runs";
+        const _query: QueryPair[] = [];
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (workflowId !== undefined) {
-          _payload[`workflow_id`] = workflowId;
+          appendQuery(_query, "workflow_id", workflowId, "form", true, false);
         }
         if (since !== undefined) {
-          _payload[`since`] = since;
+          appendQuery(_query, "since", since, "form", true, false);
         }
         if (until !== undefined) {
-          _payload[`until`] = until;
+          appendQuery(_query, "until", until, "form", true, false);
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          appendQuery(_query, "per_page", perPage, "form", true, false);
         }
         if (triggerType !== undefined) {
-          _payload[`trigger_type`] = triggerType;
+          appendQuery(_query, "trigger_type", triggerType, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (sort !== undefined) {
-          _payload[`sort`] = sort;
+          appendQuery(_query, "sort", sort, "form", true, false);
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          appendQuery(_query, "direction", direction, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1753,23 +1856,26 @@ Unpaged: there is at most one row per workflow, the same bound
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/runs/latest-per-workflow`;
+        const _apiPath = "\/integrations\/runs\/latest-per-workflow";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1821,46 +1927,49 @@ figures exist to remove.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/runs/summary`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/runs\/summary";
+        const _query: QueryPair[] = [];
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (workflowId !== undefined) {
-          _payload[`workflow_id`] = workflowId;
+          appendQuery(_query, "workflow_id", workflowId, "form", true, false);
         }
         if (since !== undefined) {
-          _payload[`since`] = since;
+          appendQuery(_query, "since", since, "form", true, false);
         }
         if (until !== undefined) {
-          _payload[`until`] = until;
+          appendQuery(_query, "until", until, "form", true, false);
         }
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          appendQuery(_query, "per_page", perPage, "form", true, false);
         }
         if (triggerType !== undefined) {
-          _payload[`trigger_type`] = triggerType;
+          appendQuery(_query, "trigger_type", triggerType, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
         if (sort !== undefined) {
-          _payload[`sort`] = sort;
+          appendQuery(_query, "sort", sort, "form", true, false);
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          appendQuery(_query, "direction", direction, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1906,32 +2015,35 @@ tenant, not a page.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/schedules`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/schedules";
+        const _query: QueryPair[] = [];
         if (active !== undefined) {
-          _payload[`active`] = active;
+          appendQuery(_query, "active", active, "form", true, false);
         }
         if (timezone !== undefined) {
-          _payload[`timezone`] = timezone;
+          appendQuery(_query, "timezone", timezone, "form", true, false);
         }
         if (nextFireCount !== undefined) {
-          _payload[`next_fire_count`] = nextFireCount;
+          appendQuery(_query, "next_fire_count", nextFireCount, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -1965,23 +2077,26 @@ endpoint is first-party and reads \`data\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/secrets`;
+        const _apiPath = "\/integrations\/secrets";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2007,7 +2122,8 @@ Returns 201 on creation, 200 on update. The value is never echoed back.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/secrets`;
+        const _apiPath = "\/integrations\/secrets";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2017,19 +2133,22 @@ Returns 201 on creation, 200 on update. The value is never echoed back.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (key !== undefined) {
-          _payload[`key`] = key;
+          _payload["key"] = key;
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = value;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2056,18 +2175,21 @@ without leaking existence either way.`)
         );
         await confirmDestructive(`integrations delete-secret`);
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/secrets/{key}`.replace(`{key}`, key);
+        const _apiPath = "\/integrations\/secrets\/{key}".replace("{key}", encodeURIComponent(simpleValue(key, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "text/plain",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "text",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        process.stdout.write(String(_response));
       },
     ),
   );
@@ -2092,7 +2214,8 @@ a new secret and delete the old one if you need to rename a key. Returns
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/secrets/{key}`.replace(`{key}`, key);
+        const _apiPath = "\/integrations\/secrets\/{key}".replace("{key}", encodeURIComponent(simpleValue(key, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2102,16 +2225,19 @@ a new secret and delete the old one if you need to rename a key. Returns
           Object.assign(_payload, body as RequestParams);
         }
         if (value !== undefined) {
-          _payload[`value`] = value;
+          _payload["value"] = value;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `patch`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2159,7 +2285,14 @@ gallery — asks for nothing and gets an empty list, not a 422.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/templates`;
+        const _apiPath = "\/integrations\/templates";
+        const _query: QueryPair[] = [];
+        if (include !== undefined) {
+          appendQuery(_query, "include", include, "form", true, false);
+        }
+        if (slugs !== undefined) {
+          appendQuery(_query, "slugs", slugs, "form", true, false);
+        }
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2168,33 +2301,30 @@ gallery — asks for nothing and gets an empty list, not a 422.`)
           }
           Object.assign(_payload, body as RequestParams);
         }
-        if (include !== undefined) {
-          _payload[`include`] = include;
-        }
-        if (slugs !== undefined) {
-          _payload[`slugs`] = slugs;
-        }
         if (includeBody !== undefined) {
-          _payload[`include`] = includeBody;
+          _payload["include"] = includeBody;
         }
         if (slugsBody !== undefined) {
-          _payload[`slugs`] = slugsBody;
+          _payload["slugs"] = slugsBody;
         }
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2219,16 +2349,19 @@ instantiate a new workflow.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/templates/{slug}`.replace(`{slug}`, slug);
+        const _apiPath = "\/integrations\/templates\/{slug}".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2237,7 +2370,7 @@ instantiate a new workflow.`)
 registerPromptSpecs(integrations.commands.at(-1)!, getTemplateSpecs, { method: "get" });
 const instantiateTemplateSpecs: PromptSpec[] = [
   { key: "slug", option: "--slug <slug>", name: "slug", description: "Namespaced template slug.", type: "string", required: true, resource: { listPath: "/integrations/templates", hasLimit: false } },
-  { key: "credentialBindings", option: "--credential-bindings [credential-bindings...]", name: "credential_bindings", description: "Must be a valid UUID.", type: "array", required: false },
+  { key: "credentialBindings", option: "--credential-bindings <credential-bindings>", name: "credential_bindings", description: "Must be a valid UUID.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "Optional workflow name override; defaults to the template name. Must not be greater than 255 characters.", type: "string", required: false },
 ];
 integrations
@@ -2247,7 +2380,7 @@ template's blueprint. Trigger handles are regenerated so repeated installs
 never collide; the workflow and all triggers start inactive. Returns the
 created workflow.`)
   .option(`--slug <slug>`, `Namespaced template slug.`)
-  .option(`--credential-bindings [credential-bindings...]`, `Must be a valid UUID.`)
+  .option(`--credential-bindings <credential-bindings>`, `Must be a valid UUID.`)
   .option(`--name <name>`, `Optional workflow name override; defaults to the template name. Must not be greater than 255 characters.`)
   .action(
     actionRunner(
@@ -2258,7 +2391,8 @@ created workflow.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/templates/{slug}/instantiate`.replace(`{slug}`, slug);
+        const _apiPath = "\/integrations\/templates\/{slug}\/instantiate".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2268,19 +2402,22 @@ created workflow.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (credentialBindings !== undefined) {
-          _payload[`credential_bindings`] = credentialBindings;
+          _payload["credential_bindings"] = resolveBodyParam(credentialBindings);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2306,16 +2443,19 @@ an install UI can have the user provision what is missing first.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/templates/{slug}/requirements`.replace(`{slug}`, slug);
+        const _apiPath = "\/integrations\/templates\/{slug}\/requirements".replace("{slug}", encodeURIComponent(simpleValue(slug, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2343,23 +2483,26 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows`;
+        const _apiPath = "\/integrations\/workflows";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2373,7 +2516,7 @@ const createWorkflowSpecs: PromptSpec[] = [
   { key: "blob", option: "--blob <blob>", name: "blob", description: "The workflow definition payload. Must match the schema for the supplied version.", type: "object", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Optional free-text description.", type: "string", required: false },
   { key: "executionMode", option: "--execution-mode <execution-mode>", name: "execution_mode", description: "Execution policy for run mode resolution. One of: async_only, sync_only, caller_decides. Defaults to async_only.", type: "string", required: false, enum: ["async_only","sync_only","caller_decides"] },
-  { key: "triggers", option: "--triggers [triggers...]", name: "triggers", description: "Optional set of trigger rows to sync alongside the workflow.", type: "array", required: false },
+  { key: "triggers", option: "--triggers <triggers>", name: "triggers", description: "Optional set of trigger rows to sync alongside the workflow.", type: "object", required: false },
 ];
 integrations
   .command(`create-workflow`)
@@ -2391,7 +2534,7 @@ registered for the supplied \`blob_definition_version\`.`)
   .option(`--blob <blob>`, `The workflow definition payload. Must match the schema for the supplied version.`)
   .option(`--description <description>`, `Optional free-text description.`)
   .option(`--execution-mode <execution-mode>`, `Execution policy for run mode resolution. One of: async_only, sync_only, caller_decides. Defaults to async_only.`)
-  .option(`--triggers [triggers...]`, `Optional set of trigger rows to sync alongside the workflow.`)
+  .option(`--triggers <triggers>`, `Optional set of trigger rows to sync alongside the workflow.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2401,7 +2544,8 @@ registered for the supplied \`blob_definition_version\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows`;
+        const _apiPath = "\/integrations\/workflows";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2411,34 +2555,37 @@ registered for the supplied \`blob_definition_version\`.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (blob !== undefined) {
-          _payload[`blob`] = resolveBodyParam(blob);
+          _payload["blob"] = resolveBodyParam(blob);
         }
         if (blobDefinitionVersion !== undefined) {
-          _payload[`blob_definition_version`] = blobDefinitionVersion;
+          _payload["blob_definition_version"] = blobDefinitionVersion;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (executionMode !== undefined) {
-          _payload[`execution_mode`] = executionMode;
+          _payload["execution_mode"] = executionMode;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (triggers !== undefined) {
-          _payload[`triggers`] = triggers;
+          _payload["triggers"] = resolveBodyParam(triggers);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2463,18 +2610,21 @@ Associated history rows are removed via cascade.`)
         );
         await confirmDestructive(`integrations delete-workflow`);
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/workflows\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "text/plain",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "text",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        process.stdout.write(String(_response));
       },
     ),
   );
@@ -2495,16 +2645,19 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/workflows\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2519,7 +2672,7 @@ const updateWorkflowSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "Human-readable workflow name (unique per tenant). Must not be greater than 255 characters.", type: "string", required: true },
   { key: "blob", option: "--blob <blob>", name: "blob", description: "The workflow definition payload. Must match the schema for the supplied version.", type: "object", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Optional free-text description.", type: "string", required: false },
-  { key: "triggers", option: "--triggers [triggers...]", name: "triggers", description: "Optional set of trigger rows to sync alongside the workflow.", type: "array", required: false },
+  { key: "triggers", option: "--triggers <triggers>", name: "triggers", description: "Optional set of trigger rows to sync alongside the workflow.", type: "object", required: false },
 ];
 integrations
   .command(`update-workflow`)
@@ -2534,7 +2687,7 @@ case the previous revision is snapshotted into the workflow history.`)
   .option(`--name <name>`, `Human-readable workflow name (unique per tenant). Must not be greater than 255 characters.`)
   .option(`--blob <blob>`, `The workflow definition payload. Must match the schema for the supplied version.`)
   .option(`--description <description>`, `Optional free-text description.`)
-  .option(`--triggers [triggers...]`, `Optional set of trigger rows to sync alongside the workflow.`)
+  .option(`--triggers <triggers>`, `Optional set of trigger rows to sync alongside the workflow.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2544,7 +2697,8 @@ case the previous revision is snapshotted into the workflow history.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/integrations\/workflows\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2554,34 +2708,37 @@ case the previous revision is snapshotted into the workflow history.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (blob !== undefined) {
-          _payload[`blob`] = resolveBodyParam(blob);
+          _payload["blob"] = resolveBodyParam(blob);
         }
         if (blobDefinitionVersion !== undefined) {
-          _payload[`blob_definition_version`] = blobDefinitionVersion;
+          _payload["blob_definition_version"] = blobDefinitionVersion;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (executionMode !== undefined) {
-          _payload[`execution_mode`] = executionMode;
+          _payload["execution_mode"] = executionMode;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (triggers !== undefined) {
-          _payload[`triggers`] = triggers;
+          _payload["triggers"] = resolveBodyParam(triggers);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2616,29 +2773,32 @@ authenticated tenant.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/dead-letters`.replace(`{workflowId}`, workflowId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/dead-letters".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false)));
+        const _query: QueryPair[] = [];
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          appendQuery(_query, "per_page", perPage, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2694,53 +2854,56 @@ and the total counts what the narrowing leaves.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs`.replace(`{workflowId}`, workflowId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false)));
+        const _query: QueryPair[] = [];
         if (page !== undefined) {
-          _payload[`page`] = page;
+          appendQuery(_query, "page", page, "form", true, false);
         }
         if (perPage !== undefined) {
-          _payload[`per_page`] = perPage;
+          appendQuery(_query, "per_page", perPage, "form", true, false);
         }
         if (status !== undefined) {
-          _payload[`status`] = status;
+          appendQuery(_query, "status", status, "form", true, false);
         }
         if (triggerType !== undefined) {
-          _payload[`trigger_type`] = triggerType;
+          appendQuery(_query, "trigger_type", triggerType, "form", true, false);
         }
         if (sort !== undefined) {
-          _payload[`sort`] = sort;
+          appendQuery(_query, "sort", sort, "form", true, false);
         }
         if (direction !== undefined) {
-          _payload[`direction`] = direction;
+          appendQuery(_query, "direction", direction, "form", true, false);
         }
         if (workflowIdQuery !== undefined) {
-          _payload[`workflow_id`] = workflowIdQuery;
+          appendQuery(_query, "workflow_id", workflowIdQuery, "form", true, false);
         }
         if (since !== undefined) {
-          _payload[`since`] = since;
+          appendQuery(_query, "since", since, "form", true, false);
         }
         if (until !== undefined) {
-          _payload[`until`] = until;
+          appendQuery(_query, "until", until, "form", true, false);
         }
         if (search !== undefined) {
-          _payload[`search`] = search;
+          appendQuery(_query, "search", search, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2776,7 +2939,8 @@ For \`caller_decides\`, omitting \`mode\` defaults to async execution.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs`.replace(`{workflowId}`, workflowId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2786,22 +2950,25 @@ For \`caller_decides\`, omitting \`mode\` defaults to async execution.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (mode !== undefined) {
-          _payload[`mode`] = mode;
+          _payload["mode"] = mode;
         }
         if (triggerHandle !== undefined) {
-          _payload[`trigger_handle`] = triggerHandle;
+          _payload["trigger_handle"] = triggerHandle;
         }
         if (triggerPayload !== undefined) {
-          _payload[`trigger_payload`] = resolveBodyParam(triggerPayload);
+          _payload["trigger_payload"] = resolveBodyParam(triggerPayload);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2827,16 +2994,19 @@ in progress, the worker is polled for the latest Temporal status.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2866,7 +3036,8 @@ The run stays \`running\` until the next status reconcile flips it to
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/cancel`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/cancel".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -2876,16 +3047,19 @@ The run stays \`running\` until the next status reconcile flips it to
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2915,16 +3089,19 @@ know which view they are seeing.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/details`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/details".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -2959,22 +3136,25 @@ pagination.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/history`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/history".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         if (pageToken !== undefined) {
-          _payload[`page_token`] = pageToken;
+          appendQuery(_query, "page_token", pageToken, "form", true, false);
         }
         if (pageSize !== undefined) {
-          _payload[`page_size`] = pageSize;
+          appendQuery(_query, "page_size", pageSize, "form", true, false);
         }
+        const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3004,7 +3184,8 @@ resumed run is tracked as a new run linked via \`resumed_from_run_id\`.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/resume`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/resume".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -3014,16 +3195,19 @@ resumed run is tracked as a new run linked via \`resumed_from_run_id\`.`)
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3052,16 +3236,19 @@ asynchronously.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/retry`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/retry".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3092,16 +3279,19 @@ the line the node's author wrote.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/stack-trace`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/stack-trace".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3162,26 +3352,29 @@ completed; runs recorded before this existed have none.`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/steps`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/steps".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         if (includePayloads !== undefined) {
-          _payload[`include_payloads`] = includePayloads;
+          appendQuery(_query, "include_payloads", includePayloads, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3209,7 +3402,8 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/runs/{runId}/terminate`.replace(`{workflowId}`, workflowId).replace(`{runId}`, runId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/runs\/{runId}\/terminate".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{runId}", encodeURIComponent(simpleValue(runId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -3219,16 +3413,19 @@ integrations
           Object.assign(_payload, body as RequestParams);
         }
         if (reason !== undefined) {
-          _payload[`reason`] = reason;
+          _payload["reason"] = reason;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3260,26 +3457,29 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/triggers`.replace(`{workflowId}`, workflowId);
-        const _payload: RequestParams = {};
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/triggers".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false)));
+        const _query: QueryPair[] = [];
         if (nextFireCount !== undefined) {
-          _payload[`next_fire_count`] = nextFireCount;
+          appendQuery(_query, "next_fire_count", nextFireCount, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3317,7 +3517,8 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/triggers`.replace(`{workflowId}`, workflowId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/triggers".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -3327,28 +3528,31 @@ integrations
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         if (handle !== undefined) {
-          _payload[`handle`] = handle;
+          _payload["handle"] = handle;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3375,16 +3579,19 @@ triggers that are exposed via the inbound ingress (\`config.public\`).`)
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/triggers/{triggerHandle}/rotate-secret`.replace(`{workflowId}`, workflowId).replace(`{triggerHandle}`, triggerHandle);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/triggers\/{triggerHandle}\/rotate-secret".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{triggerHandle}", encodeURIComponent(simpleValue(triggerHandle, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -3410,18 +3617,21 @@ integrations
         );
         await confirmDestructive(`integrations delete-trigger`);
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/triggers/{triggerId}`.replace(`{workflowId}`, workflowId).replace(`{triggerId}`, triggerId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/triggers\/{triggerId}".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{triggerId}", encodeURIComponent(simpleValue(triggerId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "text/plain",
         };
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "text",
+          _query,
         );
-        parse(_response as Record<string, unknown>);
+        process.stdout.write(String(_response));
       },
     ),
   );
@@ -3452,7 +3662,8 @@ integrations
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/integrations/workflows/{workflowId}/triggers/{triggerId}`.replace(`{workflowId}`, workflowId).replace(`{triggerId}`, triggerId);
+        const _apiPath = "\/integrations\/workflows\/{workflowId}\/triggers\/{triggerId}".replace("{workflowId}", encodeURIComponent(simpleValue(workflowId, false, false))).replace("{triggerId}", encodeURIComponent(simpleValue(triggerId, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -3462,25 +3673,28 @@ integrations
           Object.assign(_payload, body as RequestParams);
         }
         if (active !== undefined) {
-          _payload[`active`] = active;
+          _payload["active"] = active;
         }
         if (config !== undefined) {
-          _payload[`config`] = resolveBodyParam(config);
+          _payload["config"] = resolveBodyParam(config);
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (type !== undefined) {
-          _payload[`type`] = type;
+          _payload["type"] = type;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

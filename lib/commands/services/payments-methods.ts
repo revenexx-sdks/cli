@@ -1,7 +1,10 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
@@ -10,6 +13,7 @@ import {
   parse,
   parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   confirmDestructive,
@@ -18,7 +22,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const paymentsMethods = new Command("payments-methods")
+export const paymentsMethods = commandGroup("payments-methods")
   .description(
     commandDescriptions["paymentsMethods"] ??
       `WHAT a buyer may pay with, and what it costs them. A payment method is the line a checkout offers: a \`code\`, buyer-facing \`labels\`, a kind ('self_managed' for invoice and prepayment, 'psp' for anything an acquirer moves), a fee ('none', 'fixed' or 'percent' of the order), the countries it may be offered into and the order-value bounds it applies between. POST /payments/methods/eligible is the read side of everything in here — it takes the buyer context and answers only the methods that apply, with their computed fees, plus an \`excluded\` list naming the ones that did not and why. Note what eligibility does NOT ask: whether the method's PSP is configured and enabled. A method is joined to the ledger by CODE and not by a foreign key, which is why both deleting one and renaming its \`code\` are refused while a payment still names it.`,
@@ -68,44 +72,47 @@ paymentsMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/payments\/methods";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          appendQuery(_query, "code", code, "form", true, false);
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          appendQuery(_query, "kind", kind, "form", true, false);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          appendQuery(_query, "enabled", enabled, "form", true, false);
         }
         if (provider !== undefined) {
-          _payload[`provider`] = provider;
+          appendQuery(_query, "provider", provider, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -131,6 +138,7 @@ const createSpecs: PromptSpec[] = [
   { key: "provider", option: "--provider <provider>", name: "provider", description: "The PSP code this method transacts through, from GET /payments/providers/catalog. Only meaningful for kind 'psp'; a PSP method that names none falls back to the tenant's `default_provider` setting. Must be a code GET /payments/providers/catalog carries.", type: "string", required: false },
   { key: "providerMethod", option: "--provider-method <provider-method>", name: "provider_method", description: "The provider's own payment-method id ('card', 'paypal', 'sepa_debit') — what the driver is told to charge. Copied onto every payment created with this method as `metadata.provider_method`.", type: "string", required: false },
   { key: "segments", option: "--segments [segments...]", name: "segments", description: "Customer segment codes the method is limited to (RAD-518): it is offered and paid with only when the buyer's organization is a member of at least one of them. null or an empty list means every buyer. A buyer without an organization — a guest, a private buyer — is never offered a segment-limited method. Codes are matched exactly against the segments the customers app keeps; one nobody holds admits nobody. A write refuses anything but a list of at most 50 non-empty codes of at most 100 characters with 400 `invalid_segments`, and stores each code once, trimmed.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsMethods
   .command(`create`)
@@ -146,28 +154,34 @@ paymentsMethods
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(`--fee-amount <fee-amount>`, `The surcharge this method costs the buyer, read as an amount or as a percentage depending on \`fee_type\`. Never negative — a discount for paying a certain way is not expressible here. Defaults to 0.`, parseInteger)
+  .option(`--fee-amount <fee-amount>`, `The surcharge this method costs the buyer, read as an amount or as a percentage depending on \`fee_type\`. Never negative — a discount for paying a certain way is not expressible here. Defaults to 0.`, parseNumber)
   .option(`--fee-currency <fee-currency>`, `ISO 4217 code this method is configured in: the currency of a fixed fee, and the one \`min_order_value\` and \`max_order_value\` are read in (ADR-0106 D5a). Stamped from the market’s \`default_currency\` when a method is created naming none, and stored upper case — an order in another currency is not offered this method. Defaults to EUR, and lower case is accepted here exactly as the handlers accept it.`)
   .option(`--fee-type <fee-type>`, `How \`fee_amount\` applies: 'none' (no surcharge), 'fixed' (that many units of \`fee_currency\`) or 'percent' (that share of the order amount). Defaults to 'none'.`)
   .option(`--kind <kind>`, `Who moves the money. 'self_managed' — invoice, prepayment — means the merchant fulfils and reconciles it outside any PSP, and such a payment authorizes the moment it is created. 'psp' means a configured provider authorizes, captures and refunds it. Defaults to 'self_managed'; 'psp' needs a 'provider' to transact.`)
   .option(`--labels <labels>`, `Buyer-facing names keyed by language tag — what a storefront shows instead of the operator-facing \`name\`. Each language holds one string: a write refuses any other value with 400 \`invalid_locale_text\`. The tags are not constrained, so a client reads the tag it wants and falls back to \`en\`.`)
-  .option(`--max-order-value <max-order-value>`, `Largest order amount this method may be used for — the usual credit-risk cap on invoice and prepayment. null means no upper bound. Read in this method’s \`fee_currency\` — see \`min_order_value\` for why a differing order currency filters the method out instead.`, parseInteger)
+  .option(`--max-order-value <max-order-value>`, `Largest order amount this method may be used for — the usual credit-risk cap on invoice and prepayment. null means no upper bound. Read in this method’s \`fee_currency\` — see \`min_order_value\` for why a differing order currency filters the method out instead.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form merchant data carried on the configuration. This app never reads it — it is storage for the integrations that do (an ERP key for the method, a ledger account, a display hint).`)
-  .option(`--min-order-value <min-order-value>`, `Smallest order amount this method may be used for — the usual guard against paying a €5 order by invoice. null means no lower bound. Read in this method’s \`fee_currency\`, not in the order’s (ADR-0106 D5a): a method is configured for the money it charges in, and an order in another currency is not offered the method at all rather than compared against a threshold it is not denominated in.`, parseInteger)
+  .option(`--min-order-value <min-order-value>`, `Smallest order amount this method may be used for — the usual guard against paying a €5 order by invoice. null means no lower bound. Read in this method’s \`fee_currency\`, not in the order’s (ADR-0106 D5a): a method is configured for the money it charges in, and an order in another currency is not offered the method at all rather than compared against a threshold it is not denominated in.`, parseNumber)
   .option(`--position <position>`, `Sort order at checkout, ascending — the merchant's preferred payment method first. Defaults to 0.`, parseInteger)
   .option(`--provider <provider>`, `The PSP code this method transacts through, from GET /payments/providers/catalog. Only meaningful for kind 'psp'; a PSP method that names none falls back to the tenant's \`default_provider\` setting. Must be a code GET /payments/providers/catalog carries.`)
   .option(`--provider-method <provider-method>`, `The provider's own payment-method id ('card', 'paypal', 'sepa_debit') — what the driver is told to charge. Copied onto every payment created with this method as \`metadata.provider_method\`.`)
   .option(`--segments [segments...]`, `Customer segment codes the method is limited to (RAD-518): it is offered and paid with only when the buyer's organization is a member of at least one of them. null or an empty list means every buyer. A buyer without an organization — a guest, a private buyer — is never offered a segment-limited method. Codes are matched exactly against the segments the customers app keeps; one nobody holds admits nobody. A write refuses anything but a list of at most 50 non-empty codes of at most 100 characters with 400 \`invalid_segments\`, and stores each code once, trimmed.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, name, countries, description, descriptions, enabled, feeAmount, feeCurrency, feeType, kind, labels, maxOrderValue, metadata, minOrderValue, position, provider, providerMethod, segments } = await promptForMissing(
+        const { code, name, countries, description, descriptions, enabled, feeAmount, feeCurrency, feeType, kind, labels, maxOrderValue, metadata, minOrderValue, position, provider, providerMethod, segments, idempotencyKey } = await promptForMissing(
           _options,
           createSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods`;
+        const _apiPath = "\/payments\/methods";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -177,67 +191,73 @@ paymentsMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (countries !== undefined) {
-          _payload[`countries`] = countries;
+          _payload["countries"] = countries;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (feeAmount !== undefined) {
-          _payload[`fee_amount`] = feeAmount;
+          _payload["fee_amount"] = feeAmount;
         }
         if (feeCurrency !== undefined) {
-          _payload[`fee_currency`] = feeCurrency;
+          _payload["fee_currency"] = feeCurrency;
         }
         if (feeType !== undefined) {
-          _payload[`fee_type`] = feeType;
+          _payload["fee_type"] = feeType;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (maxOrderValue !== undefined) {
-          _payload[`max_order_value`] = maxOrderValue;
+          _payload["max_order_value"] = maxOrderValue;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (minOrderValue !== undefined) {
-          _payload[`min_order_value`] = minOrderValue;
+          _payload["min_order_value"] = minOrderValue;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (provider !== undefined) {
-          _payload[`provider`] = provider;
+          _payload["provider"] = provider;
         }
         if (providerMethod !== undefined) {
-          _payload[`provider_method`] = providerMethod;
+          _payload["provider_method"] = providerMethod;
         }
         if (segments !== undefined) {
-          _payload[`segments`] = segments;
+          _payload["segments"] = segments;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -248,6 +268,7 @@ const cleanupSpecs: PromptSpec[] = [
   { key: "after", option: "--after <after>", name: "after", description: "Continue after this method id — the `next` a previous run answered. Left out, the scan starts at the first method.", type: "string", required: false },
   { key: "apply", option: "--apply <apply>", name: "apply", description: "Write the change. Defaults to false, which reports what WOULD be removed and touches nothing.", type: "boolean", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "How many methods to scan, in id order. Defaults to 200, capped at 500.", type: "integer", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsMethods
   .command(`cleanup`)
@@ -260,16 +281,22 @@ paymentsMethods
       value === undefined ? true : parseBool(value),
   )
   .option(`--limit <limit>`, `How many methods to scan, in id order. Defaults to 200, capped at 500.`, parseInteger)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { after, apply, limit } = await promptForMissing(
+        const { after, apply, limit, idempotencyKey } = await promptForMissing(
           _options,
           cleanupSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods/cleanup`;
+        const _apiPath = "\/payments\/methods\/cleanup";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -279,73 +306,106 @@ paymentsMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (after !== undefined) {
-          _payload[`after`] = after;
+          _payload["after"] = after;
         }
         if (apply !== undefined) {
-          _payload[`apply`] = apply;
+          _payload["apply"] = apply;
         }
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          _payload["limit"] = limit;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
 registerPromptSpecs(paymentsMethods.commands.at(-1)!, cleanupSpecs, { method: "post" });
+const defaultsSpecs: PromptSpec[] = [
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
 paymentsMethods
   .command(`defaults`)
   .description(`Writes the four methods a shop starts with — invoice and prepayment as self-managed, card and PayPal routed at the mock PSP so a fresh install can complete a checkout end to end — together with the four provider rows behind them: the built-in mock plus Stripe, PayPal and Novalnet, the three connectors this app opens outbound. The app already runs this for itself when it is installed (it listens on app.installed), so calling the route is for the second time and after: a method someone deleted, or a row a later release added that an existing install never got. Stripe, PayPal and Novalnet arrive disabled, in test mode and without credentials — the operator fills those in — while the mock arrives enabled, because it moves no money. Re-running is safe by design: it never duplicates a row and never overwrites an existing one, so nothing an operator has set can be undone by calling it again. Only genuinely missing option keys (a logo added after the first install) are filled, and those rows are reported as "updated" rather than created.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
-      async () => {
+      async (_options, _command) => {
+        const { idempotencyKey } = await promptForMissing(
+          _options,
+          defaultsSpecs,
+          _command,
+        );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods/defaults`;
+        const _apiPath = "\/payments\/methods\/defaults";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
     ),
   );
+registerPromptSpecs(paymentsMethods.commands.at(-1)!, defaultsSpecs, { method: "post" });
 const eligibleSpecs: PromptSpec[] = [
   { key: "amount", option: "--amount <amount>", name: "amount", description: "The order amount the order-value bounds are checked against and the percentage fees are computed from. Defaults to 0, which excludes every method carrying a minimum. Nothing is written, so the ledger's own amount bound does not apply here.", type: "number", required: false },
   { key: "country", option: "--country <country>", name: "country", description: "The buyer's ISO 3166-1 alpha-2 country code. A method restricted to countries is excluded without it — an unknown buyer sees only the unrestricted methods, which is the safe default and not a bug.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217 code the amount is in, echoed onto every computed fee. Defaults to EUR. This app does no conversion: the fee comes back in the currency it was asked with.", type: "string", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The buyer's organization, as the customers app knows it (RAD-512). When the organization names a non-empty `allowed_payment_methods`, every method not on it is excluded with the reason `not allowed for this organization`; null or an empty list restricts nothing. An organization the customers app does not know or cannot be asked about is offered every method and the miss is logged — POST /payments refuses what the organization may not use. Left out, nothing is filtered by organization: guests and private buyers have none — and a method limited to customer `segments` is then not offered at all. It is also the organization whose customer segment memberships decide a segment-limited method (RAD-518); when those memberships cannot be read, only the segment-limited methods are withheld. Not a uuid: 400 `invalid_value`.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsMethods
   .command(`eligible`)
   .description(`The checkout's question — "what can THIS buyer pay with?" — answered server-side before any PSP is involved, so the storefront never renders a method the create would then refuse with 422. It evaluates the buyer context against every configured method: disabled, a country outside \`countries\`, a currency other than the method's own \`fee_currency\`, an amount outside \`min_order_value\`/\`max_order_value\`. The currency dimension is ADR-0106 D5a: a method is configured for the money it charges in, its two thresholds are read in that currency, and an order in another one is filtered out rather than compared against a bound it is not denominated in. It is reported before the thresholds, because a merchant told "amount below minimum 10" about a CHF order against a EUR method goes looking at the wrong number. Each eligible method carries the currency its own fee is in, never the order's. Restriction dimensions are ANDed and entries within one are ORed, and an empty dimension means unrestricted. Eligible methods come back sorted by \`position\` with their fee already computed for this amount; everything else lands in \`excluded\` with the reason in words, which is what makes a support question answerable. It reads only — nothing is written and no provider is called. Two things it does NOT check: whether the method's PSP is configured and enabled (a method whose provider is switched off is still offered here and fails at POST /payments — a provider a method names can no longer be deleted, which closes the other half of the same gap), and anything about the buyer beyond country, amount and — when \`organization_id\` is sent — the methods the buyer's organization may use (its \`allowed_payment_methods\` in the customers app; a method not on a non-empty list is excluded as \`not allowed for this organization\`, and an organization that cannot be read is offered every method) and the customer segments it is a member of (RAD-518: a method naming \`segments\` is offered only to an organization in at least one of them — excluded as \`organization not in customer segments [...]\`, as \`only for customer segments [...], and no organization was named\` without an \`organization_id\`, and as \`customer segments [...] could not be checked\` when the customers app cannot say; this one dimension fails closed, every other method stays offered). A context that matches nothing is 200 with an empty \`methods\` list, never 404.`)
-  .option(`--amount <amount>`, `The order amount the order-value bounds are checked against and the percentage fees are computed from. Defaults to 0, which excludes every method carrying a minimum. Nothing is written, so the ledger's own amount bound does not apply here.`, parseInteger)
+  .option(`--amount <amount>`, `The order amount the order-value bounds are checked against and the percentage fees are computed from. Defaults to 0, which excludes every method carrying a minimum. Nothing is written, so the ledger's own amount bound does not apply here.`, parseNumber)
   .option(`--country <country>`, `The buyer's ISO 3166-1 alpha-2 country code. A method restricted to countries is excluded without it — an unknown buyer sees only the unrestricted methods, which is the safe default and not a bug.`)
   .option(`--currency <currency>`, `ISO 4217 code the amount is in, echoed onto every computed fee. Defaults to EUR. This app does no conversion: the fee comes back in the currency it was asked with.`)
   .option(`--organization-id <organization-id>`, `The buyer's organization, as the customers app knows it (RAD-512). When the organization names a non-empty \`allowed_payment_methods\`, every method not on it is excluded with the reason \`not allowed for this organization\`; null or an empty list restricts nothing. An organization the customers app does not know or cannot be asked about is offered every method and the miss is logged — POST /payments refuses what the organization may not use. Left out, nothing is filtered by organization: guests and private buyers have none — and a method limited to customer \`segments\` is then not offered at all. It is also the organization whose customer segment memberships decide a segment-limited method (RAD-518); when those memberships cannot be read, only the segment-limited methods are withheld. Not a uuid: 400 \`invalid_value\`.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { amount, country, currency, organizationId } = await promptForMissing(
+        const { amount, country, currency, organizationId, idempotencyKey } = await promptForMissing(
           _options,
           eligibleSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods/eligible`;
+        const _apiPath = "\/payments\/methods\/eligible";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -355,25 +415,31 @@ paymentsMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (amount !== undefined) {
-          _payload[`amount`] = amount;
+          _payload["amount"] = amount;
         }
         if (country !== undefined) {
-          _payload[`country`] = country;
+          _payload["country"] = country;
         }
         if (currency !== undefined) {
-          _payload[`currency`] = currency;
+          _payload["currency"] = currency;
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          _payload["organization_id"] = organizationId;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -382,31 +448,43 @@ paymentsMethods
 registerPromptSpecs(paymentsMethods.commands.at(-1)!, eligibleSpecs, { method: "post" });
 const deleteSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The payment method configuration. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.", type: "string", required: true, resource: { listPath: "/payments/methods", hasLimit: true } },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsMethods
   .command(`delete`)
   .description(`payments.method_code is a CODE, not a foreign key: a payment records what happened and has to survive the configuration it was made with. The cost of that looseness is that deleting a method turns every payment made with it into a row naming something that no longer exists. So the count is taken HERE and answered as 409 with the number, rather than left to whoever is about to click delete — a client that pre-counts asks a second question whose answer disagrees the moment a payment lands between the two calls. Disabling the method (enabled: false) is what an operator usually meant and stays available.`)
   .option(`--id <id>`, `The payment method configuration. A uuid — the data plane casts this segment and answers 400, not 404, for anything else.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id } = await promptForMissing(
+        const { id, idempotencyKey } = await promptForMissing(
           _options,
           deleteSpecs,
           _command,
         );
         await confirmDestructive(`payments-methods delete`);
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/methods\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `delete`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -429,16 +507,19 @@ paymentsMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/methods\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -465,6 +546,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "provider", option: "--provider <provider>", name: "provider", description: "The PSP code this method transacts through, from GET /payments/providers/catalog. Only meaningful for kind 'psp'; a PSP method that names none falls back to the tenant's `default_provider` setting. Must be a code GET /payments/providers/catalog carries.", type: "string", required: false },
   { key: "providerMethod", option: "--provider-method <provider-method>", name: "provider_method", description: "The provider's own payment-method id ('card', 'paypal', 'sepa_debit') — what the driver is told to charge. Copied onto every payment created with this method as `metadata.provider_method`.", type: "string", required: false },
   { key: "segments", option: "--segments [segments...]", name: "segments", description: "Customer segment codes the method is limited to (RAD-518): it is offered and paid with only when the buyer's organization is a member of at least one of them. null or an empty list means every buyer. A buyer without an organization — a guest, a private buyer — is never offered a segment-limited method. Codes are matched exactly against the segments the customers app keeps; one nobody holds admits nobody. A write refuses anything but a list of at most 50 non-empty codes of at most 100 characters with 400 `invalid_segments`, and stores each code once, trimmed.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 paymentsMethods
   .command(`update`)
@@ -480,29 +562,35 @@ paymentsMethods
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
-  .option(`--fee-amount <fee-amount>`, `The surcharge this method costs the buyer, read as an amount or as a percentage depending on \`fee_type\`. Never negative — a discount for paying a certain way is not expressible here. Defaults to 0.`, parseInteger)
+  .option(`--fee-amount <fee-amount>`, `The surcharge this method costs the buyer, read as an amount or as a percentage depending on \`fee_type\`. Never negative — a discount for paying a certain way is not expressible here. Defaults to 0.`, parseNumber)
   .option(`--fee-currency <fee-currency>`, `ISO 4217 code this method is configured in: the currency of a fixed fee, and the one \`min_order_value\` and \`max_order_value\` are read in (ADR-0106 D5a). Stamped from the market’s \`default_currency\` when a method is created naming none, and stored upper case — an order in another currency is not offered this method. Defaults to EUR, and lower case is accepted here exactly as the handlers accept it.`)
   .option(`--fee-type <fee-type>`, `How \`fee_amount\` applies: 'none' (no surcharge), 'fixed' (that many units of \`fee_currency\`) or 'percent' (that share of the order amount). Defaults to 'none'.`)
   .option(`--kind <kind>`, `Who moves the money. 'self_managed' — invoice, prepayment — means the merchant fulfils and reconciles it outside any PSP, and such a payment authorizes the moment it is created. 'psp' means a configured provider authorizes, captures and refunds it. Defaults to 'self_managed'; 'psp' needs a 'provider' to transact.`)
   .option(`--labels <labels>`, `Buyer-facing names keyed by language tag — what a storefront shows instead of the operator-facing \`name\`. Each language holds one string: a write refuses any other value with 400 \`invalid_locale_text\`. The tags are not constrained, so a client reads the tag it wants and falls back to \`en\`. Written per language: the languages the body names are written and every other one keeps its label, so \`{"en": "…"}\` leaves the German label as it is. A language sent as null or "" is removed; \`labels: null\` removes every language.`)
-  .option(`--max-order-value <max-order-value>`, `Largest order amount this method may be used for — the usual credit-risk cap on invoice and prepayment. null means no upper bound. Read in this method’s \`fee_currency\` — see \`min_order_value\` for why a differing order currency filters the method out instead.`, parseInteger)
+  .option(`--max-order-value <max-order-value>`, `Largest order amount this method may be used for — the usual credit-risk cap on invoice and prepayment. null means no upper bound. Read in this method’s \`fee_currency\` — see \`min_order_value\` for why a differing order currency filters the method out instead.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form merchant data carried on the configuration. This app never reads it — it is storage for the integrations that do (an ERP key for the method, a ledger account, a display hint).`)
-  .option(`--min-order-value <min-order-value>`, `Smallest order amount this method may be used for — the usual guard against paying a €5 order by invoice. null means no lower bound. Read in this method’s \`fee_currency\`, not in the order’s (ADR-0106 D5a): a method is configured for the money it charges in, and an order in another currency is not offered the method at all rather than compared against a threshold it is not denominated in.`, parseInteger)
+  .option(`--min-order-value <min-order-value>`, `Smallest order amount this method may be used for — the usual guard against paying a €5 order by invoice. null means no lower bound. Read in this method’s \`fee_currency\`, not in the order’s (ADR-0106 D5a): a method is configured for the money it charges in, and an order in another currency is not offered the method at all rather than compared against a threshold it is not denominated in.`, parseNumber)
   .option(`--name <name>`, `Operator-facing name, in the language the merchant administers in. What a buyer sees comes from \`labels\`. Required on create.`)
   .option(`--position <position>`, `Sort order at checkout, ascending — the merchant's preferred payment method first. Defaults to 0.`, parseInteger)
   .option(`--provider <provider>`, `The PSP code this method transacts through, from GET /payments/providers/catalog. Only meaningful for kind 'psp'; a PSP method that names none falls back to the tenant's \`default_provider\` setting. Must be a code GET /payments/providers/catalog carries.`)
   .option(`--provider-method <provider-method>`, `The provider's own payment-method id ('card', 'paypal', 'sepa_debit') — what the driver is told to charge. Copied onto every payment created with this method as \`metadata.provider_method\`.`)
   .option(`--segments [segments...]`, `Customer segment codes the method is limited to (RAD-518): it is offered and paid with only when the buyer's organization is a member of at least one of them. null or an empty list means every buyer. A buyer without an organization — a guest, a private buyer — is never offered a segment-limited method. Codes are matched exactly against the segments the customers app keeps; one nobody holds admits nobody. A write refuses anything but a list of at most 50 non-empty codes of at most 100 characters with 400 \`invalid_segments\`, and stores each code once, trimmed.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, code, countries, description, descriptions, enabled, feeAmount, feeCurrency, feeType, kind, labels, maxOrderValue, metadata, minOrderValue, name, position, provider, providerMethod, segments } = await promptForMissing(
+        const { id, code, countries, description, descriptions, enabled, feeAmount, feeCurrency, feeType, kind, labels, maxOrderValue, metadata, minOrderValue, name, position, provider, providerMethod, segments, idempotencyKey } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/methods/{id}`.replace(`{id}`, id);
+        const _apiPath = "\/payments\/methods\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -512,67 +600,73 @@ paymentsMethods
           Object.assign(_payload, body as RequestParams);
         }
         if (code !== undefined) {
-          _payload[`code`] = code;
+          _payload["code"] = code;
         }
         if (countries !== undefined) {
-          _payload[`countries`] = countries;
+          _payload["countries"] = countries;
         }
         if (description !== undefined) {
-          _payload[`description`] = description;
+          _payload["description"] = description;
         }
         if (descriptions !== undefined) {
-          _payload[`descriptions`] = resolveBodyParam(descriptions);
+          _payload["descriptions"] = resolveBodyParam(descriptions);
         }
         if (enabled !== undefined) {
-          _payload[`enabled`] = enabled;
+          _payload["enabled"] = enabled;
         }
         if (feeAmount !== undefined) {
-          _payload[`fee_amount`] = feeAmount;
+          _payload["fee_amount"] = feeAmount;
         }
         if (feeCurrency !== undefined) {
-          _payload[`fee_currency`] = feeCurrency;
+          _payload["fee_currency"] = feeCurrency;
         }
         if (feeType !== undefined) {
-          _payload[`fee_type`] = feeType;
+          _payload["fee_type"] = feeType;
         }
         if (kind !== undefined) {
-          _payload[`kind`] = kind;
+          _payload["kind"] = kind;
         }
         if (labels !== undefined) {
-          _payload[`labels`] = resolveBodyParam(labels);
+          _payload["labels"] = resolveBodyParam(labels);
         }
         if (maxOrderValue !== undefined) {
-          _payload[`max_order_value`] = maxOrderValue;
+          _payload["max_order_value"] = maxOrderValue;
         }
         if (metadata !== undefined) {
-          _payload[`metadata`] = resolveBodyParam(metadata);
+          _payload["metadata"] = resolveBodyParam(metadata);
         }
         if (minOrderValue !== undefined) {
-          _payload[`min_order_value`] = minOrderValue;
+          _payload["min_order_value"] = minOrderValue;
         }
         if (name !== undefined) {
-          _payload[`name`] = name;
+          _payload["name"] = name;
         }
         if (position !== undefined) {
-          _payload[`position`] = position;
+          _payload["position"] = position;
         }
         if (provider !== undefined) {
-          _payload[`provider`] = provider;
+          _payload["provider"] = provider;
         }
         if (providerMethod !== undefined) {
-          _payload[`provider_method`] = providerMethod;
+          _payload["provider_method"] = providerMethod;
         }
         if (segments !== undefined) {
-          _payload[`segments`] = segments;
+          _payload["segments"] = segments;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `put`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -596,16 +690,19 @@ paymentsMethods
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/payments/tax-classes/{code}/usage`.replace(`{code}`, code);
+        const _apiPath = "\/payments\/tax-classes\/{code}\/usage".replace("{code}", encodeURIComponent(simpleValue(code, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },

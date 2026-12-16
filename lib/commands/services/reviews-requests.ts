@@ -1,14 +1,19 @@
 import { Command } from "commander";
 import { hiddenAliasHelp } from "../../legacy-names.js";
-import { resolveBodyParam } from "../../utils.js";
+import { commandGroup } from "../groups.js";
+import { resolveFileParam } from "../utils/deployment.js";
+import { resolveBodyParam, resolveLooseParam, resolveXmlBodyParam } from "../../utils.js";
 import { sdkForProject } from "../../sdks.js";
+import { appendQuery, formField, fromXml, part, pathValue, serverBase, simpleValue, toXml, type QueryPair } from "../../client.js";
 import type { RequestParams } from "../../types.js";
 import {
   actionRunner,
   commandDescriptions,
   cliConfig,
   parse,
+  parseBool,
   parseInteger,
+  parseNumber,
 } from "../../parser.js";
 import {
   promptForMissing,
@@ -16,7 +21,7 @@ import {
   registerPromptSpecs,
 } from "../../interactive.js";
 
-export const reviewsRequests = new Command("reviews-requests")
+export const reviewsRequests = commandGroup("reviews-requests")
   .description(
     commandDescriptions["reviewsRequests"] ??
       `Review links: one per completed order and contact, asked for by a journey, opened and submitted on the storefront. A review written through a link is a verified purchase.`,
@@ -75,65 +80,68 @@ reviewsRequests
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/reviews/requests`;
-        const _payload: RequestParams = {};
+        const _apiPath = "\/reviews\/requests";
+        const _query: QueryPair[] = [];
         if (limit !== undefined) {
-          _payload[`limit`] = limit;
+          appendQuery(_query, "limit", limit, "form", true, false);
         }
         if (offset !== undefined) {
-          _payload[`offset`] = offset;
+          appendQuery(_query, "offset", offset, "form", true, false);
         }
         if (order !== undefined) {
-          _payload[`order`] = order;
+          appendQuery(_query, "order", order, "form", true, false);
         }
         if (id !== undefined) {
-          _payload[`id`] = id;
+          appendQuery(_query, "id", id, "form", true, false);
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          appendQuery(_query, "order_id", orderId, "form", true, false);
         }
         if (orderNumber !== undefined) {
-          _payload[`order_number`] = orderNumber;
+          appendQuery(_query, "order_number", orderNumber, "form", true, false);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          appendQuery(_query, "contact_id", contactId, "form", true, false);
         }
         if (organizationId !== undefined) {
-          _payload[`organization_id`] = organizationId;
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
         }
         if (state !== undefined) {
-          _payload[`state`] = state;
+          appendQuery(_query, "state", state, "form", true, false);
         }
         if (journeyRef !== undefined) {
-          _payload[`journey_ref`] = journeyRef;
+          appendQuery(_query, "journey_ref", journeyRef, "form", true, false);
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          appendQuery(_query, "market", market, "form", true, false);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          appendQuery(_query, "locale", locale, "form", true, false);
         }
         if (reviewedCount !== undefined) {
-          _payload[`reviewed_count`] = reviewedCount;
+          appendQuery(_query, "reviewed_count", reviewedCount, "form", true, false);
         }
         if (issuedCount !== undefined) {
-          _payload[`issued_count`] = issuedCount;
+          appendQuery(_query, "issued_count", issuedCount, "form", true, false);
         }
+        const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {
           const _eq = _filter.indexOf("=");
           if (_eq <= 0) {
             throw new Error(`--filter expects column=value, got "${_filter}"`);
           }
-          _payload[_filter.slice(0, _eq)] = _filter.slice(_eq + 1);
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
         }
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -147,6 +155,7 @@ const issueSpecs: PromptSpec[] = [
   { key: "locale", option: "--locale <locale>", name: "locale", type: "string", required: false },
   { key: "market", option: "--market <market>", name: "market", description: "The market whose form address builds the link.", type: "string", required: false },
   { key: "productIds", option: "--product-ids [product-ids...]", name: "product_ids", description: "Ask only for these products of the order.", type: "array", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 reviewsRequests
   .command(`issue`)
@@ -157,16 +166,22 @@ reviewsRequests
   .option(`--locale <locale>`, ``)
   .option(`--market <market>`, `The market whose form address builds the link.`)
   .option(`--product-ids [product-ids...]`, `Ask only for these products of the order.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { contactId, orderId, journeyRef, locale, market, productIds } = await promptForMissing(
+        const { contactId, orderId, journeyRef, locale, market, productIds, idempotencyKey } = await promptForMissing(
           _options,
           issueSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/reviews/requests`;
+        const _apiPath = "\/reviews\/requests";
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -176,31 +191,37 @@ reviewsRequests
           Object.assign(_payload, body as RequestParams);
         }
         if (contactId !== undefined) {
-          _payload[`contact_id`] = contactId;
+          _payload["contact_id"] = contactId;
         }
         if (journeyRef !== undefined) {
-          _payload[`journey_ref`] = journeyRef;
+          _payload["journey_ref"] = journeyRef;
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (market !== undefined) {
-          _payload[`market`] = market;
+          _payload["market"] = market;
         }
         if (orderId !== undefined) {
-          _payload[`order_id`] = orderId;
+          _payload["order_id"] = orderId;
         }
         if (productIds !== undefined) {
-          _payload[`product_ids`] = productIds;
+          _payload["product_ids"] = productIds;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -223,16 +244,19 @@ reviewsRequests
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/reviews/requests/{token}`.replace(`{token}`, requestsToken);
+        const _apiPath = "\/reviews\/requests\/{token}".replace("{token}", encodeURIComponent(simpleValue(requestsToken, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "content-type": "application/json",
+          "accept": "application/json",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
@@ -242,24 +266,31 @@ registerPromptSpecs(reviewsRequests.commands.at(-1)!, formSpecs, { method: "get"
 const submitSpecs: PromptSpec[] = [
   { key: "requestsToken", option: "--requests-token <requests-token>", name: "token", description: "The token of the review link.", type: "string", required: true, secret: true },
   { key: "locale", option: "--locale <locale>", name: "locale", type: "string", required: false },
-  { key: "reviews", option: "--reviews [reviews...]", name: "reviews", type: "array", required: false },
+  { key: "reviews", option: "--reviews <reviews>", name: "reviews", type: "object", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 reviewsRequests
   .command(`submit`)
   .description(`One review per product of the link. Entries that cannot be accepted are named in \`rejected\` while the others are written. Reviews wait for moderation unless the tenant publishes high ratings at once.`)
   .option(`--requests-token <requests-token>`, `The token of the review link.`)
   .option(`--locale <locale>`, ``)
-  .option(`--reviews [reviews...]`, ``)
+  .option(`--reviews <reviews>`, ``)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { requestsToken, locale, reviews } = await promptForMissing(
+        const { requestsToken, locale, reviews, idempotencyKey } = await promptForMissing(
           _options,
           submitSpecs,
           _command,
         );
         const _client = await sdkForProject();
-        const _apiPath = `/reviews/submit/{token}`.replace(`{token}`, requestsToken);
+        const _apiPath = "\/reviews\/submit\/{token}".replace("{token}", encodeURIComponent(simpleValue(requestsToken, false, false)));
+        const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         if (cliConfig.data !== undefined) {
           const body = resolveBodyParam(cliConfig.data);
@@ -269,19 +300,25 @@ reviewsRequests
           Object.assign(_payload, body as RequestParams);
         }
         if (locale !== undefined) {
-          _payload[`locale`] = locale;
+          _payload["locale"] = locale;
         }
         if (reviews !== undefined) {
-          _payload[`reviews`] = reviews;
+          _payload["reviews"] = resolveBodyParam(reviews);
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",
+          "accept": "application/json",
         };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
         const _response = await _client.call(
           `post`,
           _apiPath,
           _headers,
           _payload,
+          "json",
+          _query,
         );
         parse(_response as Record<string, unknown>);
       },
