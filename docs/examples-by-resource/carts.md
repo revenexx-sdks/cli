@@ -26,6 +26,15 @@ revenexx carts claim \
     --session-key a1b2c3d4e5f6
 ```
 
+## for-organization
+
+A customer's open carts
+
+```bash
+revenexx carts for-organization \
+    --organization-id 22222222-2222-2222-2222-222222222222
+```
+
 ## held-codes
 
 List the voucher codes open carts hold
@@ -120,6 +129,15 @@ Make a cart the owner's current cart
 
 ```bash
 revenexx carts activate \
+    --id ''
+```
+
+## charges
+
+Ask the charge providers again
+
+```bash
+revenexx carts charges \
     --id ''
 ```
 

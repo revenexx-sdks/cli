@@ -79,7 +79,7 @@ search
   );
 registerPromptSpecs(search.commands.at(-1)!, listCollectionsSpecs, { method: "get" });
 const getCollectionSpecs: PromptSpec[] = [
-  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, enum: ["categories","manufacturers","pages","products"], resource: { listPath: "/search/collections", hasLimit: false } },
+  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, resource: { listPath: "/search/collections", hasLimit: false } },
 ];
 search
   .command(`get-collection`)
@@ -114,7 +114,7 @@ search
   );
 registerPromptSpecs(search.commands.at(-1)!, getCollectionSpecs, { method: "get" });
 const searchDocumentsGetSpecs: PromptSpec[] = [
-  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, enum: ["categories","manufacturers","pages","products"], resource: { listPath: "/search/collections", hasLimit: false } },
+  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, resource: { listPath: "/search/collections", hasLimit: false } },
   { key: "q", option: "--q <q>", name: "q", description: "Query text. Use `*` to match everything.", type: "string", required: false },
   { key: "queryBy", option: "--query-by <query-by>", name: "query_by", description: "Comma-separated fields to search, in weight order.", type: "string", required: false },
   { key: "filterBy", option: "--filter-by <filter-by>", name: "filter_by", description: "Filter expression, e.g. `in_stock:=true && price:<100`. ANDed with the tenant filter the proxy injects.", type: "string", required: false },
@@ -122,13 +122,13 @@ const searchDocumentsGetSpecs: PromptSpec[] = [
   { key: "facetBy", option: "--facet-by <facet-by>", name: "facet_by", description: "Comma-separated fields to facet on.", type: "string", required: false },
   { key: "maxFacetValues", option: "--max-facet-values <max-facet-values>", name: "max_facet_values", description: "Facet values to return per field.", type: "integer", required: false },
   { key: "groupBy", option: "--group-by <group-by>", name: "group_by", description: "Comma-separated fields to group results by.", type: "string", required: false },
-  { key: "includeFields", option: "--include-fields <include-fields>", name: "include_fields", description: "Comma-separated document fields to return.", type: "string", required: false },
-  { key: "excludeFields", option: "--exclude-fields <exclude-fields>", name: "exclude_fields", description: "Comma-separated document fields to omit.", type: "string", required: false },
-  { key: "highlightFullFields", option: "--highlight-full-fields <highlight-full-fields>", name: "highlight_full_fields", description: "Comma-separated fields to highlight in full.", type: "string", required: false },
   { key: "numTypos", option: "--num-typos <num-typos>", name: "num_typos", description: "Typos tolerated per query token.", type: "integer", required: false },
   { key: "prefix", option: "--prefix <prefix>", name: "prefix", description: "Whether the last token is a prefix; per-field when comma-separated.", type: "string", required: false },
   { key: "page", option: "--page <page>", name: "page", description: "1-based page number.", type: "integer", required: false },
   { key: "perPage", option: "--per-page <per-page>", name: "per_page", description: "Hits per page.", type: "integer", required: false },
+  { key: "includeFields", option: "--include-fields <include-fields>", name: "include_fields", description: "Comma-separated document fields to return.", type: "string", required: false },
+  { key: "excludeFields", option: "--exclude-fields <exclude-fields>", name: "exclude_fields", description: "Comma-separated document fields to omit.", type: "string", required: false },
+  { key: "highlightFullFields", option: "--highlight-full-fields <highlight-full-fields>", name: "highlight_full_fields", description: "Comma-separated fields to highlight in full.", type: "string", required: false },
 ];
 search
   .command(`search-documents-get`)
@@ -141,17 +141,17 @@ search
   .option(`--facet-by <facet-by>`, `Comma-separated fields to facet on.`)
   .option(`--max-facet-values <max-facet-values>`, `Facet values to return per field.`, parseInteger)
   .option(`--group-by <group-by>`, `Comma-separated fields to group results by.`)
-  .option(`--include-fields <include-fields>`, `Comma-separated document fields to return.`)
-  .option(`--exclude-fields <exclude-fields>`, `Comma-separated document fields to omit.`)
-  .option(`--highlight-full-fields <highlight-full-fields>`, `Comma-separated fields to highlight in full.`)
   .option(`--num-typos <num-typos>`, `Typos tolerated per query token.`, parseInteger)
   .option(`--prefix <prefix>`, `Whether the last token is a prefix; per-field when comma-separated.`)
   .option(`--page <page>`, `1-based page number.`, parseInteger)
   .option(`--per-page <per-page>`, `Hits per page.`, parseInteger)
+  .option(`--include-fields <include-fields>`, `Comma-separated document fields to return.`)
+  .option(`--exclude-fields <exclude-fields>`, `Comma-separated document fields to omit.`)
+  .option(`--highlight-full-fields <highlight-full-fields>`, `Comma-separated fields to highlight in full.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { collection, q, queryBy, filterBy, sortBy, facetBy, maxFacetValues, groupBy, includeFields, excludeFields, highlightFullFields, numTypos, prefix, page, perPage } = await promptForMissing(
+        const { collection, q, queryBy, filterBy, sortBy, facetBy, maxFacetValues, groupBy, numTypos, prefix, page, perPage, includeFields, excludeFields, highlightFullFields } = await promptForMissing(
           _options,
           searchDocumentsGetSpecs,
           _command,
@@ -219,13 +219,10 @@ search
   );
 registerPromptSpecs(search.commands.at(-1)!, searchDocumentsGetSpecs, { method: "get" });
 const searchDocumentsSpecs: PromptSpec[] = [
-  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, enum: ["categories","manufacturers","pages","products"], resource: { listPath: "/search/collections", hasLimit: false } },
-  { key: "excludeFields", option: "--exclude-fields <exclude-fields>", name: "exclude_fields", description: "Comma-separated document fields to omit.", type: "string", required: false },
+  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, resource: { listPath: "/search/collections", hasLimit: false } },
   { key: "facetBy", option: "--facet-by <facet-by>", name: "facet_by", description: "Comma-separated fields to facet on.", type: "string", required: false },
   { key: "filterBy", option: "--filter-by <filter-by>", name: "filter_by", description: "Filter expression, e.g. `in_stock:=true && price:<100`. ANDed with the tenant filter the proxy injects.", type: "string", required: false },
   { key: "groupBy", option: "--group-by <group-by>", name: "group_by", description: "Comma-separated fields to group results by.", type: "string", required: false },
-  { key: "highlightFullFields", option: "--highlight-full-fields <highlight-full-fields>", name: "highlight_full_fields", description: "Comma-separated fields to highlight in full.", type: "string", required: false },
-  { key: "includeFields", option: "--include-fields <include-fields>", name: "include_fields", description: "Comma-separated document fields to return.", type: "string", required: false },
   { key: "maxFacetValues", option: "--max-facet-values <max-facet-values>", name: "max_facet_values", description: "Facet values to return per field.", type: "integer", required: false },
   { key: "numTypos", option: "--num-typos <num-typos>", name: "num_typos", description: "Typos tolerated per query token.", type: "integer", required: false },
   { key: "page", option: "--page <page>", name: "page", description: "1-based page number.", type: "integer", required: false },
@@ -234,17 +231,17 @@ const searchDocumentsSpecs: PromptSpec[] = [
   { key: "q", option: "--q <q>", name: "q", description: "Query text. Use `*` to match everything.", type: "string", required: false },
   { key: "queryBy", option: "--query-by <query-by>", name: "query_by", description: "Comma-separated fields to search, in weight order.", type: "string", required: false },
   { key: "sortBy", option: "--sort-by <sort-by>", name: "sort_by", description: "Sort expression, e.g. `price:desc`.", type: "string", required: false },
+  { key: "excludeFields", option: "--exclude-fields <exclude-fields>", name: "exclude_fields", description: "Comma-separated document fields to omit.", type: "string", required: false },
+  { key: "highlightFullFields", option: "--highlight-full-fields <highlight-full-fields>", name: "highlight_full_fields", description: "Comma-separated fields to highlight in full.", type: "string", required: false },
+  { key: "includeFields", option: "--include-fields <include-fields>", name: "include_fields", description: "Comma-separated document fields to return.", type: "string", required: false },
 ];
 search
   .command(`search-documents`)
   .description(`Full-text search within one collection, with the Typesense search parameters in the body. Requires the \`documents:search\` action.`)
   .option(`--collection <collection>`, `A collection the tenant owns (see \`GET /api/v1/collections\`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.`)
-  .option(`--exclude-fields <exclude-fields>`, `Comma-separated document fields to omit.`)
   .option(`--facet-by <facet-by>`, `Comma-separated fields to facet on.`)
   .option(`--filter-by <filter-by>`, `Filter expression, e.g. \`in_stock:=true && price:<100\`. ANDed with the tenant filter the proxy injects.`)
   .option(`--group-by <group-by>`, `Comma-separated fields to group results by.`)
-  .option(`--highlight-full-fields <highlight-full-fields>`, `Comma-separated fields to highlight in full.`)
-  .option(`--include-fields <include-fields>`, `Comma-separated document fields to return.`)
   .option(`--max-facet-values <max-facet-values>`, `Facet values to return per field.`, parseInteger)
   .option(`--num-typos <num-typos>`, `Typos tolerated per query token.`, parseInteger)
   .option(`--page <page>`, `1-based page number.`, parseInteger)
@@ -253,10 +250,13 @@ search
   .option(`--q <q>`, `Query text. Use \`*\` to match everything.`)
   .option(`--query-by <query-by>`, `Comma-separated fields to search, in weight order.`)
   .option(`--sort-by <sort-by>`, `Sort expression, e.g. \`price:desc\`.`)
+  .option(`--exclude-fields <exclude-fields>`, `Comma-separated document fields to omit.`)
+  .option(`--highlight-full-fields <highlight-full-fields>`, `Comma-separated fields to highlight in full.`)
+  .option(`--include-fields <include-fields>`, `Comma-separated document fields to return.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { collection, excludeFields, facetBy, filterBy, groupBy, highlightFullFields, includeFields, maxFacetValues, numTypos, page, perPage, prefix, q, queryBy, sortBy } = await promptForMissing(
+        const { collection, facetBy, filterBy, groupBy, maxFacetValues, numTypos, page, perPage, prefix, q, queryBy, sortBy, excludeFields, highlightFullFields, includeFields } = await promptForMissing(
           _options,
           searchDocumentsSpecs,
           _command,
@@ -332,7 +332,7 @@ search
   );
 registerPromptSpecs(search.commands.at(-1)!, searchDocumentsSpecs, { method: "post" });
 const getDocumentSpecs: PromptSpec[] = [
-  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, enum: ["categories","manufacturers","pages","products"], resource: { listPath: "/search/collections", hasLimit: false } },
+  { key: "collection", option: "--collection <collection>", name: "collection", description: "A collection the tenant owns (see `GET /api/v1/collections`). Resolved to its namespaced Typesense name server-side; a collection the tenant does not own is a 404.", type: "string", required: true, resource: { listPath: "/search/collections", hasLimit: false } },
   { key: "documentId", option: "--document-id <document-id>", name: "documentId", description: "The document's `id` within the collection.", type: "string", required: true },
 ];
 search
@@ -375,8 +375,8 @@ const eventsSpecs: PromptSpec[] = [
   { key: "position", option: "--position <position>", name: "position", description: "1-based position of the document in the result list.", type: "integer", required: false },
   { key: "q", option: "--q <q>", name: "q", type: "string", required: false },
   { key: "queryId", option: "--query-id <query-id>", name: "query_id", description: "The `query_id` of the search the event came from. Required for a click.", type: "string", required: false },
-  { key: "userToken", option: "--user-token <user-token>", name: "user_token", description: "Pseudonymous shopper id; stored salted and hashed.", type: "string", required: false, secret: true },
   { key: "xRevenexxLocale", option: "--x-revenexx-locale <x-revenexx-locale>", name: "X-Revenexx-Locale", description: "Storefront locale, full (`de-DE`) or bare (`de`). Restricts the search to documents in that locale when the collection has a `locale` field. A bare `de` or `en` widens to `de-DE` / `en-US`. A malformed value is ignored.", type: "string", required: false },
+  { key: "userToken", option: "--user-token <user-token>", name: "user_token", description: "Pseudonymous shopper id; stored salted and hashed.", type: "string", required: false, secret: true },
 ];
 search
   .command(`events`)
@@ -391,12 +391,12 @@ Answers 202 at once: recording happens in the background, and an event is droppe
   .option(`--position <position>`, `1-based position of the document in the result list.`, parseInteger)
   .option(`--q <q>`, ``)
   .option(`--query-id <query-id>`, `The \`query_id\` of the search the event came from. Required for a click.`)
-  .option(`--user-token <user-token>`, `Pseudonymous shopper id; stored salted and hashed.`)
   .option(`--x-revenexx-locale <x-revenexx-locale>`, `Storefront locale, full (\`de-DE\`) or bare (\`de\`). Restricts the search to documents in that locale when the collection has a \`locale\` field. A bare \`de\` or \`en\` widens to \`de-DE\` / \`en-US\`. A malformed value is ignored.`)
+  .option(`--user-token <user-token>`, `Pseudonymous shopper id; stored salted and hashed.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { collection, type, docId, position, q, queryId, userToken, xRevenexxLocale } = await promptForMissing(
+        const { collection, type, docId, position, q, queryId, xRevenexxLocale, userToken } = await promptForMissing(
           _options,
           eventsSpecs,
           _command,

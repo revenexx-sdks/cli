@@ -211,6 +211,14 @@ revenexx products-data-model attributes-create \
     --type select
 ```
 
+## attributes-dictionary
+
+Read the attribute dictionary
+
+```bash
+revenexx products-data-model attributes-dictionary
+```
+
 ## attributes-delete
 
 Delete attribute

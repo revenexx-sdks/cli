@@ -182,10 +182,10 @@ const createSpecs: PromptSpec[] = [
   { key: "figuresAt", option: "--figures-at <figures-at>", name: "figures_at", description: "When the totals were last recounted.", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "roas", option: "--roas <roas>", name: "roas", description: "conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.", type: "number", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "spendTotal", option: "--spend-total <spend-total>", name: "spend_total", description: "All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.", type: "number", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 adsAccounts
   .command(`create`)
@@ -202,7 +202,6 @@ adsAccounts
   .option(`--figures-at <figures-at>`, `When the totals were last recounted.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--roas <roas>`, `conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.`, parseNumber)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--spend-total <spend-total>`, `All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.`, parseNumber)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -210,10 +209,11 @@ adsAccounts
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { externalAccountId, name, platform, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalRefs, figuresAt, metadata, roas, sourceData, sourceSyncedAt, spendTotal, idempotencyKey } = await promptForMissing(
+        const { externalAccountId, name, platform, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalRefs, figuresAt, metadata, roas, sourceSyncedAt, spendTotal, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -472,10 +472,10 @@ const updateSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "What the merchant calls the account.", type: "string", required: false },
   { key: "platform", option: "--platform <platform>", name: "platform", description: "`meta`, `google_ads` or `linkedin`.", type: "string", required: false, enum: ["meta","google_ads","linkedin"] },
   { key: "roas", option: "--roas <roas>", name: "roas", description: "conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.", type: "number", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "spendTotal", option: "--spend-total <spend-total>", name: "spend_total", description: "All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.", type: "number", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 adsAccounts
   .command(`update`)
@@ -493,7 +493,6 @@ adsAccounts
   .option(`--name <name>`, `What the merchant calls the account.`)
   .option(`--platform <platform>`, `\`meta\`, \`google_ads\` or \`linkedin\`.`)
   .option(`--roas <roas>`, `conversion_value_total divided by spend_total, two decimals; empty while nothing was spent.`, parseNumber)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--spend-total <spend-total>`, `All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.`, parseNumber)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -501,10 +500,11 @@ adsAccounts
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalAccountId, externalRefs, figuresAt, metadata, name, platform, roas, sourceData, sourceSyncedAt, spendTotal, idempotencyKey } = await promptForMissing(
+        const { id, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalAccountId, externalRefs, figuresAt, metadata, name, platform, roas, sourceSyncedAt, spendTotal, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           updateSpecs,
           _command,

@@ -380,6 +380,23 @@ revenexx promotions-promotions timeline \
     --id ''
 ```
 
+## sales-list
+
+List the running and coming promotions, as a sales user reads them
+
+```bash
+revenexx promotions-promotions sales-list
+```
+
+## sales-customers
+
+List the customers of a sales user's book a promotion fits and who have not used it
+
+```bash
+revenexx promotions-promotions sales-customers \
+    --id ''
+```
+
 ## summary
 
 Read this app's part of the marketing start page

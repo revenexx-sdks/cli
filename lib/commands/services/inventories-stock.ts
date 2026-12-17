@@ -33,34 +33,34 @@ export const inventoriesStock = commandGroup("inventories-stock")
   });
 
 const inventoriesAdjustSpecs: PromptSpec[] = [
+  { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "Inline single-item form: the SIGNED correction (negative writes stock off, positive finds it). Non-zero.", type: "number", required: false },
+  { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the stock is being corrected — this is the audit trail a stocktake leaves behind. Owed unless `movement_reason_required` is 'none' (its default, 'adjustments', asks for one exactly here); missing where it is owed, the call is 400.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
   { key: "externalRef", option: "--external-ref <external-ref>", name: "external_ref", description: "Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 `external_ref_reused`; while the first call is still running, a retry is answered 409 `external_ref_in_progress`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.", type: "string", required: false },
   { key: "items", option: "--items <items>", name: "items", description: "The corrections, at most 200 in one call — a stocktake, breakage, shrinkage. Quantities are SIGNED deltas, not new balances.", type: "object", required: false },
   { key: "locationCode", option: "--location-code <location-code>", name: "location_code", description: "Which location is being corrected. Omitted, the `default_location_code` setting decides. A correction is per location: the same SKU in two warehouses is two corrections.", type: "string", required: false },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", description: "Inline single-item form: the product to move, instead of a one-entry `items` array. The two forms are equivalent — nothing downstream knows which arrived.", type: "string", required: false },
-  { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "Inline single-item form: the SIGNED correction (negative writes stock off, positive finds it). Non-zero.", type: "number", required: false },
-  { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the stock is being corrected — this is the audit trail a stocktake leaves behind. Owed unless `movement_reason_required` is 'none' (its default, 'adjustments', asks for one exactly here); missing where it is owed, the call is 400.", type: "string", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "Inline single-item form: the article number to move (instead of `product_id`).", type: "string", required: false },
-  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 inventoriesStock
   .command(`inventories-adjust`)
   .description(`The batch correction route — a stocktake, breakage, shrinkage — and the manual way \`on_hand\` is ever put right. Quantities are SIGNED: a positive one adds to the balance, a negative one takes it away, and neither is written onto the row directly. Each item is booked into the movements ledger as an \`adjustment\` and the balance follows, so a correction leaves a record of who changed what and why instead of a number that silently differs from yesterday's. A batch is all-or-nothing: every item is judged against both guards before the first is booked, and a refusal books nothing. An item is named once with its whole correction; two lines for one item are refused. A reason is mandatory unless movement_reason_required is 'none'.`)
-  .option(`--external-ref <external-ref>`, `Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 \`external_ref_reused\`; while the first call is still running, a retry is answered 409 \`external_ref_in_progress\`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.`)
-  .option(`--items <items>`, `The corrections, at most 200 in one call — a stocktake, breakage, shrinkage. Quantities are SIGNED deltas, not new balances.`)
-  .option(`--location-code <location-code>`, `Which location is being corrected. Omitted, the \`default_location_code\` setting decides. A correction is per location: the same SKU in two warehouses is two corrections.`)
-  .option(`--product-id <product-id>`, `Inline single-item form: the product to move, instead of a one-entry \`items\` array. The two forms are equivalent — nothing downstream knows which arrived.`)
   .option(`--quantity <quantity>`, `Inline single-item form: the SIGNED correction (negative writes stock off, positive finds it). Non-zero.`, parseNumber)
   .option(`--reason <reason>`, `Why the stock is being corrected — this is the audit trail a stocktake leaves behind. Owed unless \`movement_reason_required\` is 'none' (its default, 'adjustments', asks for one exactly here); missing where it is owed, the call is 400.`)
-  .option(`--sku <sku>`, `Inline single-item form: the article number to move (instead of \`product_id\`).`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--external-ref <external-ref>`, `Your own key for this call — the ERP document number, say — so that a retry books once. Unique per tenant and route. The first call with it books; a later call with the same ref and the same body books nothing and answers exactly what the first call answered. The same ref with a different body is refused with 409 \`external_ref_reused\`; while the first call is still running, a retry is answered 409 \`external_ref_in_progress\`. Every movement the call writes carries the ref. Omitted, the call books every time, as before.`)
+  .option(`--items <items>`, `The corrections, at most 200 in one call — a stocktake, breakage, shrinkage. Quantities are SIGNED deltas, not new balances.`)
+  .option(`--location-code <location-code>`, `Which location is being corrected. Omitted, the \`default_location_code\` setting decides. A correction is per location: the same SKU in two warehouses is two corrections.`)
+  .option(`--product-id <product-id>`, `Inline single-item form: the product to move, instead of a one-entry \`items\` array. The two forms are equivalent — nothing downstream knows which arrived.`)
+  .option(`--sku <sku>`, `Inline single-item form: the article number to move (instead of \`product_id\`).`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { externalRef, items, locationCode, productId, quantity, reason, sku, idempotencyKey } = await promptForMissing(
+        const { quantity, reason, idempotencyKey, externalRef, items, locationCode, productId, sku } = await promptForMissing(
           _options,
           inventoriesAdjustSpecs,
           _command,
@@ -1124,9 +1124,9 @@ const listSpecs: PromptSpec[] = [
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact-match filter on `external_id`. The key this row has in the system that OWNS it.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Exact-match filter on `external_refs`. Every OTHER system that knows this row, keyed by system name. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "Exact-match filter on `source_synced_at`. When this row was last confirmed against its source.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "Exact-match filter on `source_data`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact-match filter on `created_at`. When the row was created.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact-match filter on `updated_at`. When this row was last written.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "Exact-match filter on `source_data`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 inventoriesStock
@@ -1155,9 +1155,9 @@ inventoriesStock
   .option(`--external-id <external-id>`, `Exact-match filter on \`external_id\`. The key this row has in the system that OWNS it.`)
   .option(`--external-refs <external-refs>`, `Exact-match filter on \`external_refs\`. Every OTHER system that knows this row, keyed by system name. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
   .option(`--source-synced-at <source-synced-at>`, `Exact-match filter on \`source_synced_at\`. When this row was last confirmed against its source.`)
-  .option(`--source-data <source-data>`, `Exact-match filter on \`source_data\`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
   .option(`--created-at <created-at>`, `Exact-match filter on \`created_at\`. When the row was created.`)
   .option(`--updated-at <updated-at>`, `Exact-match filter on \`updated_at\`. When this row was last written.`)
+  .option(`--source-data <source-data>`, `Exact-match filter on \`source_data\`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -1167,7 +1167,7 @@ inventoriesStock
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, locationId, productId, sku, onHand, reserved, available, belowReorder, reorderPoint, expectedAt, availabilityCode, metadata, externalId, externalRefs, sourceSyncedAt, sourceData, createdAt, updatedAt, filter } = await promptForMissing(
+        const { limit, offset, order, id, locationId, productId, sku, onHand, reserved, available, belowReorder, reorderPoint, expectedAt, availabilityCode, metadata, externalId, externalRefs, sourceSyncedAt, createdAt, updatedAt, sourceData, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,

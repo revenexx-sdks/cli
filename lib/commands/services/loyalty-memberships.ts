@@ -172,10 +172,10 @@ const createSpecs: PromptSpec[] = [
   { key: "market", option: "--market <market>", name: "market", description: "The market the member joined in, when known.", type: "string", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company, as customers knows it.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "`active`, `paused` (nothing earned or redeemed) or `ended` (final).", type: "string", required: false, enum: ["active","paused","ended"] },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 loyaltyMemberships
   .command(`create`)
@@ -187,7 +187,6 @@ loyaltyMemberships
   .option(`--market <market>`, `The market the member joined in, when known.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--organization-id <organization-id>`, `The company, as customers knows it.`)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--status <status>`, `\`active\`, \`paused\` (nothing earned or redeemed) or \`ended\` (final).`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -195,10 +194,11 @@ loyaltyMemberships
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { programId, contactId, externalId, externalRefs, market, metadata, organizationId, sourceData, sourceSyncedAt, status, idempotencyKey } = await promptForMissing(
+        const { programId, contactId, externalId, externalRefs, market, metadata, organizationId, sourceSyncedAt, status, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -396,10 +396,10 @@ const updateSpecs: PromptSpec[] = [
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The company, as customers knows it.", type: "string", required: false },
   { key: "programId", option: "--program-id <program-id>", name: "program_id", description: "The programme this row belongs to.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "`active`, `paused` (nothing earned or redeemed) or `ended` (final).", type: "string", required: false, enum: ["active","paused","ended"] },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 loyaltyMemberships
   .command(`update`)
@@ -412,7 +412,6 @@ loyaltyMemberships
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--organization-id <organization-id>`, `The company, as customers knows it.`)
   .option(`--program-id <program-id>`, `The programme this row belongs to.`)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--status <status>`, `\`active\`, \`paused\` (nothing earned or redeemed) or \`ended\` (final).`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -420,10 +419,11 @@ loyaltyMemberships
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, contactId, externalId, externalRefs, market, metadata, organizationId, programId, sourceData, sourceSyncedAt, status, idempotencyKey } = await promptForMissing(
+        const { id, contactId, externalId, externalRefs, market, metadata, organizationId, programId, sourceSyncedAt, status, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           updateSpecs,
           _command,

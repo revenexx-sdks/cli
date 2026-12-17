@@ -1265,15 +1265,15 @@ const purchaseRequestItemsCreateSpecs: PromptSpec[] = [
   { key: "product", option: "--product <product>", name: "product", type: "object", required: false },
   { key: "productId", option: "--product-id <product-id>", name: "product_id", type: "string", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this purchase request line, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`; `raw` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this purchase request line was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.", type: "string", required: false },
   { key: "taxAmount", option: "--tax-amount <tax-amount>", name: "tax_amount", type: "number", required: false },
   { key: "taxRate", option: "--tax-rate <tax-rate>", name: "tax_rate", type: "number", required: false },
   { key: "type", option: "--type <type>", name: "type", type: "string", required: false, enum: ["product","configuration","custom"] },
   { key: "unit", option: "--unit <unit>", name: "unit", type: "string", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", type: "number", required: false },
-  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this purchase request line, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`; `raw` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.", type: "object", required: false },
+  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
 ];
 procurement
   .command(`purchase-request-items-create`)
@@ -1292,23 +1292,23 @@ procurement
   .option(`--product <product>`, ``)
   .option(`--product-id <product-id>`, ``)
   .option(`--sku <sku>`, ``)
-  .option(`--source-data <source-data>`, `What the source said about this purchase request line, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
   .option(`--source-synced-at <source-synced-at>`, `When this purchase request line was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.`)
   .option(`--tax-amount <tax-amount>`, ``, parseNumber)
   .option(`--tax-rate <tax-rate>`, ``, parseNumber)
   .option(`--type <type>`, ``)
   .option(`--unit <unit>`, ``)
   .option(`--unit-price <unit-price>`, ``, parseNumber)
-  .option(`--user-data <user-data>`, ``)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `What the source said about this purchase request line, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
+  .option(`--user-data <user-data>`, ``)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, purchaseRequestId, quantity, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, position, positionText, product, productId, sku, sourceData, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, userData, idempotencyKey } = await promptForMissing(
+        const { name, purchaseRequestId, quantity, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, position, positionText, product, productId, sku, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, idempotencyKey, sourceData, userData } = await promptForMissing(
           _options,
           purchaseRequestItemsCreateSpecs,
           _command,
@@ -1506,15 +1506,15 @@ const purchaseRequestItemsUpdateSpecs: PromptSpec[] = [
   { key: "purchaseRequestId", option: "--purchase-request-id <purchase-request-id>", name: "purchase_request_id", type: "string", required: false },
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this purchase request line, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`; `raw` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this purchase request line was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.", type: "string", required: false },
   { key: "taxAmount", option: "--tax-amount <tax-amount>", name: "tax_amount", type: "number", required: false },
   { key: "taxRate", option: "--tax-rate <tax-rate>", name: "tax_rate", type: "number", required: false },
   { key: "type", option: "--type <type>", name: "type", type: "string", required: false, enum: ["product","configuration","custom"] },
   { key: "unit", option: "--unit <unit>", name: "unit", type: "string", required: false },
   { key: "unitPrice", option: "--unit-price <unit-price>", name: "unit_price", type: "number", required: false },
-  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this purchase request line, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`; `raw` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.", type: "object", required: false },
+  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
 ];
 procurement
   .command(`purchase-request-items-update`)
@@ -1534,23 +1534,23 @@ procurement
   .option(`--purchase-request-id <purchase-request-id>`, ``)
   .option(`--quantity <quantity>`, ``, parseNumber)
   .option(`--sku <sku>`, ``)
-  .option(`--source-data <source-data>`, `What the source said about this purchase request line, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
   .option(`--source-synced-at <source-synced-at>`, `When this purchase request line was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.`)
   .option(`--tax-amount <tax-amount>`, ``, parseNumber)
   .option(`--tax-rate <tax-rate>`, ``, parseNumber)
   .option(`--type <type>`, ``)
   .option(`--unit <unit>`, ``)
   .option(`--unit-price <unit-price>`, ``, parseNumber)
-  .option(`--user-data <user-data>`, ``)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `What the source said about this purchase request line, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
+  .option(`--user-data <user-data>`, ``)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, name, position, positionText, product, productId, purchaseRequestId, quantity, sku, sourceData, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, userData, idempotencyKey } = await promptForMissing(
+        const { id, configuration, costCenter, externalId, externalRefs, lineTotal, metadata, name, position, positionText, product, productId, purchaseRequestId, quantity, sku, sourceSyncedAt, taxAmount, taxRate, type, unit, unitPrice, idempotencyKey, sourceData, userData } = await promptForMissing(
           _options,
           purchaseRequestItemsUpdateSpecs,
           _command,
@@ -1895,12 +1895,12 @@ const purchaseRequestsUpdateSpecs: PromptSpec[] = [
   { key: "shipping", option: "--shipping <shipping>", name: "shipping", type: "object", required: false },
   { key: "shippingAddress", option: "--shipping-address <shipping-address>", name: "shipping_address", description: "An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an `id` becomes `source_address_id`; an invalid address is refused (400) naming the field. From submission on it carries `formatted` (the lines as printed) and `source_address_id`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).", type: "object", required: false },
   { key: "shippingTotal", option: "--shipping-total <shipping-total>", name: "shipping_total", type: "number", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this purchase request, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`; `raw` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this purchase request was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.", type: "string", required: false },
   { key: "subtotal", option: "--subtotal <subtotal>", name: "subtotal", type: "number", required: false },
   { key: "taxTotal", option: "--tax-total <tax-total>", name: "tax_total", type: "number", required: false },
-  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said about this purchase request, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to send back in `If-Match`; `raw` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.", type: "object", required: false },
+  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
 ];
 procurement
   .command(`purchase-requests-update`)
@@ -1935,20 +1935,20 @@ procurement
   .option(`--shipping <shipping>`, ``)
   .option(`--shipping-address <shipping-address>`, `An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an \`id\` becomes \`source_address_id\`; an invalid address is refused (400) naming the field. From submission on it carries \`formatted\` (the lines as printed) and \`source_address_id\`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).`)
   .option(`--shipping-total <shipping-total>`, ``, parseNumber)
-  .option(`--source-data <source-data>`, `What the source said about this purchase request, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
   .option(`--source-synced-at <source-synced-at>`, `When this purchase request was last confirmed against its source. A delta run asks the source for what changed since it. An edit made HERE does not touch it — it records when the source was last seen, not when the row changed.`)
   .option(`--subtotal <subtotal>`, ``, parseNumber)
   .option(`--tax-total <tax-total>`, ``, parseNumber)
-  .option(`--user-data <user-data>`, ``)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `What the source said about this purchase request, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to send back in \`If-Match\`; \`raw\` holds the source fields this app does not model, so a correction here does not throw them away. Replaced wholesale, never merged.`)
+  .option(`--user-data <user-data>`, ``)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, billingAddress, budgetBasis, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discountIncludesZeroRated, discounts, externalId, externalRef, externalRefs, grandTotal, importedAt, itemCount, metadata, number, organizationId, payment, senderCountry, shipping, shippingAddress, shippingTotal, sourceData, sourceSyncedAt, subtotal, taxTotal, userData, idempotencyKey } = await promptForMissing(
+        const { id, billingAddress, budgetBasis, buyer, cartId, channelId, contactId, currency, customerOrderNumber, discountIncludesZeroRated, discounts, externalId, externalRef, externalRefs, grandTotal, importedAt, itemCount, metadata, number, organizationId, payment, senderCountry, shipping, shippingAddress, shippingTotal, sourceSyncedAt, subtotal, taxTotal, idempotencyKey, sourceData, userData } = await promptForMissing(
           _options,
           purchaseRequestsUpdateSpecs,
           _command,
@@ -2300,8 +2300,8 @@ const submitSpecs: PromptSpec[] = [
   { key: "senderCountry", option: "--sender-country <sender-country>", name: "sender_country", description: "The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the frozen address lines print in capitals: a destination's capitalised fields when the request goes abroad, none at home. Omit it and the market's ship-from country counts, else the market code when it is a country's code (de, at); otherwise nothing but the country line is in capitals. Stored on the request as what it was submitted for, with the market; the order an approval places is handed it and placed in that market. Anything that is not a country's code is a 400.", type: "string", required: false },
   { key: "shipping", option: "--shipping <shipping>", name: "shipping", type: "object", required: false },
   { key: "shippingAddress", option: "--shipping-address <shipping-address>", name: "shipping_address", description: "An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an `id` becomes `source_address_id`; an invalid address is refused (400) naming the field. From submission on it carries `formatted` (the lines as printed) and `source_address_id`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).", type: "object", required: false },
-  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "userData", option: "--user-data <user-data>", name: "user_data", type: "object", required: false },
 ];
 procurement
   .command(`submit`)
@@ -2321,16 +2321,16 @@ procurement
   .option(`--sender-country <sender-country>`, `The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the frozen address lines print in capitals: a destination's capitalised fields when the request goes abroad, none at home. Omit it and the market's ship-from country counts, else the market code when it is a country's code (de, at); otherwise nothing but the country line is in capitals. Stored on the request as what it was submitted for, with the market; the order an approval places is handed it and placed in that market. Anything that is not a country's code is a 400.`)
   .option(`--shipping <shipping>`, ``)
   .option(`--shipping-address <shipping-address>`, `An address of the platform address type (customers, https://schemas.revenexx.com/apps/customers/address/). The old flat shape (street, zip, city, country, …) and the storefront shape (companyName, contactName, postalCode, id) are accepted and stored as the type; an \`id\` becomes \`source_address_id\`; an invalid address is refused (400) naming the field. From submission on it carries \`formatted\` (the lines as printed) and \`source_address_id\`. Reads answer the type plus the old flat keys derived from it, until the storefront moves. Not correctable once the request is ordered (409).`)
-  .option(`--user-data <user-data>`, ``)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--user-data <user-data>`, ``)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { cartId, items, billingAddress, buyer, channelId, contactId, currency, customerOrderNumber, externalRef, metadata, organizationId, payment, senderCountry, shipping, shippingAddress, userData, idempotencyKey } = await promptForMissing(
+        const { cartId, items, billingAddress, buyer, channelId, contactId, currency, customerOrderNumber, externalRef, metadata, organizationId, payment, senderCountry, shipping, shippingAddress, idempotencyKey, userData } = await promptForMissing(
           _options,
           submitSpecs,
           _command,

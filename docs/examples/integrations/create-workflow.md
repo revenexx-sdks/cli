@@ -1,5 +1,5 @@
 ```bash
 revenexx integrations create-workflow \
-    --blob-definition-version v0-draft \
-    --name ''
+    --name '' \
+    --blob-definition-version v0-draft
 ```

@@ -385,8 +385,8 @@ Create a workflow
 
 ```bash
 revenexx integrations create-workflow \
-    --blob-definition-version v0-draft \
-    --name ''
+    --name '' \
+    --blob-definition-version v0-draft
 ```
 
 ## delete-workflow
@@ -415,9 +415,9 @@ Replace a workflow
 revenexx integrations update-workflow \
     --id '' \
     --active true \
-    --blob-definition-version v0-draft \
     --execution-mode async_only \
-    --name ''
+    --name '' \
+    --blob-definition-version v0-draft
 ```
 
 ## list-workflow-dead-letters

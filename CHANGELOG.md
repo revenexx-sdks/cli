@@ -1,3 +1,11 @@
+## v0.8.4
+
+Adds 36 command groups for APIs that were already live when 0.8.3 shipped but missing from it
+(classifications, documents, news, pipeline, signals, visits).
+
+No breaking changes. 36 new command groups, 244 new commands, 6 new optional flags, 4 compatible
+type changes.
+
 ## v0.8.3
 - New: DELETE /v1/auth/oauth/sales/connections/{id}
 - New: DELETE /v1/company/brand-profiles/{key}

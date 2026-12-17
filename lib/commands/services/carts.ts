@@ -60,6 +60,8 @@ const listSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200).", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0).", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.", type: "string", required: false },
+  { key: "chargeTotal", option: "--charge-total <charge-total>", name: "charge_total", description: "Exact booked charges. `?charge_total=0` finds the carts no charge was added to.", type: "number", required: false },
+  { key: "chargeShownTotal", option: "--charge-shown-total <charge-shown-total>", name: "charge_shown_total", description: "Exact charges shown and not booked.", type: "number", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 carts
@@ -102,6 +104,8 @@ carts
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.`)
+  .option(`--charge-total <charge-total>`, `Exact booked charges. \`?charge_total=0\` finds the carts no charge was added to.`, parseNumber)
+  .option(`--charge-shown-total <charge-shown-total>`, `Exact charges shown and not booked.`, parseNumber)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -111,7 +115,7 @@ carts
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, name, status, contactId, organizationId, sessionKey, isGuest, channelId, currency, isCurrent, itemCount, subtotal, discountTotal, shippingTotal, taxTotal, grandTotal, shippingMethod, totalsComputedAt, abandonedAt, orderedAt, orderRef, mergedIntoCartId, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
+        const { id, name, status, contactId, organizationId, sessionKey, isGuest, channelId, currency, isCurrent, itemCount, subtotal, discountTotal, shippingTotal, taxTotal, grandTotal, shippingMethod, totalsComputedAt, abandonedAt, orderedAt, orderRef, mergedIntoCartId, createdAt, updatedAt, limit, offset, order, chargeTotal, chargeShownTotal, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -166,6 +170,12 @@ carts
         }
         if (grandTotal !== undefined) {
           appendQuery(_query, "grand_total", grandTotal, "form", true, false);
+        }
+        if (chargeTotal !== undefined) {
+          appendQuery(_query, "charge_total", chargeTotal, "form", true, false);
+        }
+        if (chargeShownTotal !== undefined) {
+          appendQuery(_query, "charge_shown_total", chargeShownTotal, "form", true, false);
         }
         if (shippingMethod !== undefined) {
           appendQuery(_query, "shipping_method", shippingMethod, "form", true, false);
@@ -399,6 +409,59 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(carts.commands.at(-1)!, claimSpecs, { method: "post" });
+const forOrganizationSpecs: PromptSpec[] = [
+  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The customer whose carts are read. Required.", type: "string", required: true },
+  { key: "status", option: "--status <status>", name: "status", description: "`active` (default), `abandoned`, or both separated by a comma. An ordered or merged cart is not open and is refused here.", type: "string", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200).", type: "integer", required: false },
+  { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0).", type: "integer", required: false },
+];
+carts
+  .command(`for-organization`)
+  .description(`The open carts of one customer (\`organization_id\`), last changed first, for a customer's page in the Sales Portal and the Sales Companion (RAD-709): which buyer holds each, how many pieces, what it comes to, and when it was last changed. A summary, never the cart: no lines, no voucher codes, no session key, no attribution, no metadata. \`status\` is \`active\` (default), \`abandoned\`, or both. \`item_count\` is the sum of the line QUANTITIES. Amounts are in the cart's \`currency\`: \`subtotal\`, \`discount_total\` and \`shipping_total\` are net, \`grand_total\` is the total with tax, and \`net_total\` is \`grand_total\` less \`tax_total\`; a total the cart never computed is null. \`contact_name\` is the buyer's name as the customers app holds it, read on every call; null when the cart has no contact or the name could not be had, and the cart is listed either way. A SALES USER (holding revenexx.carts.read) reads only the customers in that key's data scope: a customer outside it answers an empty list. A buyer is refused: this read crosses buyers.`)
+  .option(`--organization-id <organization-id>`, `The customer whose carts are read. Required.`)
+  .option(`--status <status>`, `\`active\` (default), \`abandoned\`, or both separated by a comma. An ordered or merged cart is not open and is refused here.`)
+  .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
+  .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { organizationId, status, limit, offset } = await promptForMissing(
+          _options,
+          forOrganizationSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/carts\/for-organization";
+        const _query: QueryPair[] = [];
+        if (organizationId !== undefined) {
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
+        }
+        if (status !== undefined) {
+          appendQuery(_query, "status", status, "form", true, false);
+        }
+        if (limit !== undefined) {
+          appendQuery(_query, "limit", limit, "form", true, false);
+        }
+        if (offset !== undefined) {
+          appendQuery(_query, "offset", offset, "form", true, false);
+        }
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(carts.commands.at(-1)!, forOrganizationSpecs, { method: "get" });
 const heldCodesSpecs: PromptSpec[] = [
   { key: "code", option: "--code <code>", name: "code", description: "One code, or several separated by commas — at most 200. Matched trimmed and case-insensitively. Left out, every code an open cart holds is listed.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "Which carts count as holding a code, as cart statuses separated by commas. Default `active,abandoned`.", type: "string", required: false },
@@ -1039,6 +1102,55 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(carts.commands.at(-1)!, activateSpecs, { method: "post" });
+const chargesSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The cart, by its id — the `id` every cart answer carries. A uuid: the data plane casts the segment, so a code or a slug is refused before the cart is looked up.", type: "string", required: true, resource: { listPath: "/carts", hasLimit: true } },
+  { key: "sessionKey", option: "--session-key <session-key>", name: "session_key", description: "For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+carts
+  .command(`charges`)
+  .description(`Asks every app the merchant switched on in the market's \`charge_types\` setting what it charges for this cart as it stands, stores the answer as \`charge_lines\`, recomputes the bill and answers the cart (RAD-717). Every line write already does this; call it when nothing about the lines changed and the answer may have: before checkout, after a login changed who is buying, or after a provider could not answer (\`charges_status.complete\` false). Each provider is asked at \`POST /v1/{provider}/charges/quote\` with the cart's lines (contract \`charges/1\`). A provider that fails does not fail the call: its charges are left out and \`charges_status\` names it. A market with no charge type switched on asks nobody and changes nothing. Only an active cart: an ordered cart keeps the charges it was booked with.`)
+  .option(`--id <id>`, `The cart, by its id — the \`id\` every cart answer carries. A uuid: the data plane casts the segment, so a code or a slug is refused before the cart is looked up.`)
+  .option(`--session-key <session-key>`, `For a call acting for a contact: the session key of a cart owned by no contact — a guest's, or a punchout visit's pSid. Such a cart answers 404 to a buyer who does not present its key. A contact's cart is never reached by a key. Ignored on a call acting for no contact.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, sessionKey, idempotencyKey } = await promptForMissing(
+          _options,
+          chargesSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/carts\/{id}\/charges".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        if (sessionKey !== undefined) {
+          appendQuery(_query, "session_key", sessionKey, "form", true, false);
+        }
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(carts.commands.at(-1)!, chargesSpecs, { method: "post" });
 const mergeIntoSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The SOURCE cart — the one whose lines move and which becomes status merged.", type: "string", required: true, resource: { listPath: "/carts", hasLimit: true } },
   { key: "targetCartId", option: "--target-cart-id <target-cart-id>", name: "target_cart_id", description: "Receiving cart (must be active). The cart in the path is the source and becomes status merged.", type: "string", required: true },

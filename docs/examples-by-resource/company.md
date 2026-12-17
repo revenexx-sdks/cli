@@ -75,8 +75,8 @@ Upload a logo, a symbol or a favicon
 revenexx company put-brand-asset \
     --key '' \
     --slot logo_light \
-    --body '' \
-    --if-match ''
+    --if-match '' \
+    --body ''
 ```
 
 ## set-default-brand-profile
@@ -179,8 +179,8 @@ Keep a PDF with a certificate
 ```bash
 revenexx company put-certificate-document \
     --key '' \
-    --body 'path/to/file.png' \
-    --if-match ''
+    --if-match '' \
+    --body 'path/to/file.png'
 ```
 
 ## list-entities

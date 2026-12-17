@@ -200,9 +200,9 @@ const createSpecs: PromptSpec[] = [
   { key: "reason", option: "--reason <reason>", name: "reason", description: "What the quote is about.", type: "string", required: false },
   { key: "sellerNote", option: "--seller-note <seller-note>", name: "seller_note", description: "What the merchant wants the customer to read.", type: "string", required: false },
   { key: "shippingAddress", option: "--shipping-address <shipping-address>", name: "shipping_address", description: "Where the goods would go, in the platform address type (customers app). The old flat shape (`street`, `zip`, `city`, `country`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.", type: "object", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this quote was last confirmed against its source.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
 ];
 quotesQuotes
   .command(`create`)
@@ -220,17 +220,17 @@ quotesQuotes
   .option(`--reason <reason>`, `What the quote is about.`)
   .option(`--seller-note <seller-note>`, `What the merchant wants the customer to read.`)
   .option(`--shipping-address <shipping-address>`, `Where the goods would go, in the platform address type (customers app). The old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.`)
-  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this quote was last confirmed against its source.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { currency, items, billingAddress, buyer, contactId, externalId, externalRefs, metadata, organizationId, ownerId, reason, sellerNote, shippingAddress, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
+        const { currency, items, billingAddress, buyer, contactId, externalId, externalRefs, metadata, organizationId, ownerId, reason, sellerNote, shippingAddress, sourceSyncedAt, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -492,9 +492,9 @@ const requestSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "Which company they buy for.", type: "string", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why a quote is being asked for — too heavy to ship, price on request, a volume the list does not cover.", type: "string", required: false },
   { key: "shippingAddress", option: "--shipping-address <shipping-address>", name: "shipping_address", description: "Where the goods would go, in the platform address type (customers app). The old flat shape (`street`, `zip`, `city`, `country`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.", type: "object", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this quote was last confirmed against its source.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
 ];
 quotesQuotes
   .command(`request`)
@@ -512,17 +512,17 @@ quotesQuotes
   .option(`--organization-id <organization-id>`, `Which company they buy for.`)
   .option(`--reason <reason>`, `Why a quote is being asked for — too heavy to ship, price on request, a volume the list does not cover.`)
   .option(`--shipping-address <shipping-address>`, `Where the goods would go, in the platform address type (customers app). The old flat shape (\`street\`, \`zip\`, \`city\`, \`country\`, …) is accepted and mapped first. An address read back may be sent again: the old keys beside the type are dropped. Checked against the country's rules; an invalid one answers 400 naming the field.`)
-  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this quote was last confirmed against its source.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { currency, items, billingAddress, buyer, buyerNote, cartId, contactId, externalId, externalRefs, metadata, organizationId, reason, shippingAddress, sourceData, sourceSyncedAt, idempotencyKey } = await promptForMissing(
+        const { currency, items, billingAddress, buyer, buyerNote, cartId, contactId, externalId, externalRefs, metadata, organizationId, reason, shippingAddress, sourceSyncedAt, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           requestSpecs,
           _command,

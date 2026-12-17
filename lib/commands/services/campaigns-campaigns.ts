@@ -219,13 +219,13 @@ const createSpecs: PromptSpec[] = [
   { key: "goalValue", option: "--goal-value <goal-value>", name: "goal_value", description: "The target for `goal_metric`. Needs a metric.", type: "number", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "ownerId", option: "--owner-id <owner-id>", name: "owner_id", description: "Who is responsible: a sales-rep code or a platform user.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "startsAt", option: "--starts-at <starts-at>", name: "starts_at", description: "When the campaign window opens. Empty means it runs from its release.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "What the marketer set: `draft`, `active` (released), `completed` or `archived`. What the campaign is doing right now also depends on its window — read `effective_state`.", type: "string", required: false, enum: ["draft","active","completed","archived"] },
   { key: "tags", option: "--tags <tags>", name: "tags", description: "Free labels a marketer groups campaigns by, as a list of words.", type: "object", required: false },
   { key: "utmCampaign", option: "--utm-campaign <utm-campaign>", name: "utm_campaign", description: "The value a tracked link carries as utm_campaign, lower case. Unique per tenant; an order arriving with it is credited to this campaign. Filter `?utm_campaign=` to resolve a campaign from a landing.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 campaignsCampaigns
   .command(`create`)
@@ -244,7 +244,6 @@ campaignsCampaigns
   .option(`--goal-value <goal-value>`, `The target for \`goal_metric\`. Needs a metric.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--owner-id <owner-id>`, `Who is responsible: a sales-rep code or a platform user.`)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--starts-at <starts-at>`, `When the campaign window opens. Empty means it runs from its release.`)
   .option(`--status <status>`, `What the marketer set: \`draft\`, \`active\` (released), \`completed\` or \`archived\`. What the campaign is doing right now also depends on its window — read \`effective_state\`.`)
@@ -255,10 +254,11 @@ campaignsCampaigns
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { name, attributionModel, audienceIds, code, compareCampaignId, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, ownerId, sourceData, sourceSyncedAt, startsAt, status, tags, utmCampaign, idempotencyKey } = await promptForMissing(
+        const { name, attributionModel, audienceIds, code, compareCampaignId, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, ownerId, sourceSyncedAt, startsAt, status, tags, utmCampaign, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -534,13 +534,13 @@ const updateSpecs: PromptSpec[] = [
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the campaign is called, e.g. Black Week 2026.", type: "string", required: false },
   { key: "ownerId", option: "--owner-id <owner-id>", name: "owner_id", description: "Who is responsible: a sales-rep code or a platform user.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "startsAt", option: "--starts-at <starts-at>", name: "starts_at", description: "When the campaign window opens. Empty means it runs from its release.", type: "string", required: false },
   { key: "status", option: "--status <status>", name: "status", description: "What the marketer set: `draft`, `active` (released), `completed` or `archived`. What the campaign is doing right now also depends on its window — read `effective_state`.", type: "string", required: false, enum: ["draft","active","completed","archived"] },
   { key: "tags", option: "--tags <tags>", name: "tags", description: "Free labels a marketer groups campaigns by, as a list of words.", type: "object", required: false },
   { key: "utmCampaign", option: "--utm-campaign <utm-campaign>", name: "utm_campaign", description: "The value a tracked link carries as utm_campaign, lower case. Unique per tenant; an order arriving with it is credited to this campaign. Filter `?utm_campaign=` to resolve a campaign from a landing.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 campaignsCampaigns
   .command(`update`)
@@ -560,7 +560,6 @@ campaignsCampaigns
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--name <name>`, `What the campaign is called, e.g. Black Week 2026.`)
   .option(`--owner-id <owner-id>`, `Who is responsible: a sales-rep code or a platform user.`)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--starts-at <starts-at>`, `When the campaign window opens. Empty means it runs from its release.`)
   .option(`--status <status>`, `What the marketer set: \`draft\`, \`active\` (released), \`completed\` or \`archived\`. What the campaign is doing right now also depends on its window — read \`effective_state\`.`)
@@ -571,10 +570,11 @@ campaignsCampaigns
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, attributionModel, audienceIds, code, compareCampaignId, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, name, ownerId, sourceData, sourceSyncedAt, startsAt, status, tags, utmCampaign, idempotencyKey } = await promptForMissing(
+        const { id, attributionModel, audienceIds, code, compareCampaignId, currency, description, endsAt, externalId, externalRefs, goalMetric, goalValue, metadata, name, ownerId, sourceSyncedAt, startsAt, status, tags, utmCampaign, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           updateSpecs,
           _command,

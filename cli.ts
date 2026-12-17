@@ -63,6 +63,16 @@ import { carts as cartsService } from './lib/commands/services/carts.js';
 import { cartsIo as cartsIoService } from './lib/commands/services/carts-io.js';
 import { cartsItems as cartsItemsService } from './lib/commands/services/carts-items.js';
 import { channels as channelsService } from './lib/commands/services/channels.js';
+import { classificationsCustomClasses as classificationsCustomClassesService } from './lib/commands/services/classifications-custom-classes.js';
+import { classificationsCustomFeatures as classificationsCustomFeaturesService } from './lib/commands/services/classifications-custom-features.js';
+import { classificationsDelivery as classificationsDeliveryService } from './lib/commands/services/classifications-delivery.js';
+import { classificationsStandards as classificationsStandardsService } from './lib/commands/services/classifications-standards.js';
+import { classificationsHidden as classificationsHiddenService } from './lib/commands/services/classifications-hidden.js';
+import { classificationsLabelOverrides as classificationsLabelOverridesService } from './lib/commands/services/classifications-label-overrides.js';
+import { classificationsMappings as classificationsMappingsService } from './lib/commands/services/classifications-mappings.js';
+import { classificationsReleases as classificationsReleasesService } from './lib/commands/services/classifications-releases.js';
+import { classificationsSystems as classificationsSystemsService } from './lib/commands/services/classifications-systems.js';
+import { classificationsUsedValues as classificationsUsedValuesService } from './lib/commands/services/classifications-used-values.js';
 import { company as companyService } from './lib/commands/services/company.js';
 import { connect as connectService } from './lib/commands/services/connect.js';
 import { consentManagerPolicy as consentManagerPolicyService } from './lib/commands/services/consent-manager-policy.js';
@@ -79,8 +89,10 @@ import { customersContacts as customersContactsService } from './lib/commands/se
 import { customersFollowUps as customersFollowUpsService } from './lib/commands/services/customers-follow-ups.js';
 import { customersRoles as customersRolesService } from './lib/commands/services/customers-roles.js';
 import { customersSegments as customersSegmentsService } from './lib/commands/services/customers-segments.js';
+import { documentsCatalogs as documentsCatalogsService } from './lib/commands/services/documents-catalogs.js';
 import { documentsRegister as documentsRegisterService } from './lib/commands/services/documents-register.js';
 import { documentsKinds as documentsKindsService } from './lib/commands/services/documents-kinds.js';
+import { documentsMaterials as documentsMaterialsService } from './lib/commands/services/documents-materials.js';
 import { events as eventsService } from './lib/commands/services/events.js';
 import { forms as formsService } from './lib/commands/services/forms.js';
 import { integrations as integrationsService } from './lib/commands/services/integrations.js';
@@ -124,6 +136,11 @@ import { marketingConsentsTypes as marketingConsentsTypesService } from './lib/c
 import { marketplace as marketplaceService } from './lib/commands/services/marketplace.js';
 import { markets as marketsService } from './lib/commands/services/markets.js';
 import { messaging as messagingService } from './lib/commands/services/messaging.js';
+import { newsAnnouncements as newsAnnouncementsService } from './lib/commands/services/news-announcements.js';
+import { newsAudiences as newsAudiencesService } from './lib/commands/services/news-audiences.js';
+import { newsMessages as newsMessagesService } from './lib/commands/services/news-messages.js';
+import { newsFeed as newsFeedService } from './lib/commands/services/news-feed.js';
+import { newsPreferences as newsPreferencesService } from './lib/commands/services/news-preferences.js';
 import { orderlists as orderlistsService } from './lib/commands/services/orderlists.js';
 import { orders as ordersService } from './lib/commands/services/orders.js';
 import { pagesDelivery as pagesDeliveryService } from './lib/commands/services/pages-delivery.js';
@@ -133,6 +150,12 @@ import { pages as pagesService } from './lib/commands/services/pages.js';
 import { paymentsLedger as paymentsLedgerService } from './lib/commands/services/payments-ledger.js';
 import { paymentsProviders as paymentsProvidersService } from './lib/commands/services/payments-providers.js';
 import { paymentsMethods as paymentsMethodsService } from './lib/commands/services/payments-methods.js';
+import { pipelinePipelines as pipelinePipelinesService } from './lib/commands/services/pipeline-pipelines.js';
+import { pipelineForecast as pipelineForecastService } from './lib/commands/services/pipeline-forecast.js';
+import { pipelineOpportunities as pipelineOpportunitiesService } from './lib/commands/services/pipeline-opportunities.js';
+import { pipelineStages as pipelineStagesService } from './lib/commands/services/pipeline-stages.js';
+import { pipelineVocabularies as pipelineVocabulariesService } from './lib/commands/services/pipeline-vocabularies.js';
+import { pipelineVocabularyValues as pipelineVocabularyValuesService } from './lib/commands/services/pipeline-vocabulary-values.js';
 import { prices as pricesService } from './lib/commands/services/prices.js';
 import { procurement as procurementService } from './lib/commands/services/procurement.js';
 import { products as productsService } from './lib/commands/services/products.js';
@@ -172,11 +195,24 @@ import { settings as settingsService } from './lib/commands/services/settings.js
 import { shippingCarriers as shippingCarriersService } from './lib/commands/services/shipping-carriers.js';
 import { shippingMethods as shippingMethodsService } from './lib/commands/services/shipping-methods.js';
 import { shippingValueLists as shippingValueListsService } from './lib/commands/services/shipping-value-lists.js';
+import { signals as signalsService } from './lib/commands/services/signals.js';
 import { sites as sitesService } from './lib/commands/services/sites.js';
 import { storage as storageService } from './lib/commands/services/storage.js';
 import { tagManagerContainer as tagManagerContainerService } from './lib/commands/services/tag-manager-container.js';
 import { tagManagerDelivery as tagManagerDeliveryService } from './lib/commands/services/tag-manager-delivery.js';
 import { tagManagerTags as tagManagerTagsService } from './lib/commands/services/tag-manager-tags.js';
+import { visitsActivities as visitsActivitiesService } from './lib/commands/services/visits-activities.js';
+import { visitsMy as visitsMyService } from './lib/commands/services/visits-my.js';
+import { visitsAppointments as visitsAppointmentsService } from './lib/commands/services/visits-appointments.js';
+import { visitsCalendar as visitsCalendarService } from './lib/commands/services/visits-calendar.js';
+import { visitsTemplates as visitsTemplatesService } from './lib/commands/services/visits-templates.js';
+import { visitsOffline as visitsOfflineService } from './lib/commands/services/visits-offline.js';
+import { visitsRecording as visitsRecordingService } from './lib/commands/services/visits-recording.js';
+import { visitsReports as visitsReportsService } from './lib/commands/services/visits-reports.js';
+import { visitsTasks as visitsTasksService } from './lib/commands/services/visits-tasks.js';
+import { visitsTeam as visitsTeamService } from './lib/commands/services/visits-team.js';
+import { visitsVisits as visitsVisitsService } from './lib/commands/services/visits-visits.js';
+import { visitsVoice as visitsVoiceService } from './lib/commands/services/visits-voice.js';
 import { about } from './lib/commands/about.js';
 import { create } from "./lib/commands/create.js";
 import { deploy, preview, release } from "./lib/commands/deploy.js";
@@ -396,6 +432,16 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(cartsIoService)
         .addCommand(cartsItemsService)
         .addCommand(channelsService)
+        .addCommand(classificationsCustomClassesService)
+        .addCommand(classificationsCustomFeaturesService)
+        .addCommand(classificationsDeliveryService)
+        .addCommand(classificationsStandardsService)
+        .addCommand(classificationsHiddenService)
+        .addCommand(classificationsLabelOverridesService)
+        .addCommand(classificationsMappingsService)
+        .addCommand(classificationsReleasesService)
+        .addCommand(classificationsSystemsService)
+        .addCommand(classificationsUsedValuesService)
         .addCommand(companyService)
         .addCommand(connectService)
         .addCommand(consentManagerPolicyService)
@@ -412,8 +458,10 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(customersFollowUpsService)
         .addCommand(customersRolesService)
         .addCommand(customersSegmentsService)
+        .addCommand(documentsCatalogsService)
         .addCommand(documentsRegisterService)
         .addCommand(documentsKindsService)
+        .addCommand(documentsMaterialsService)
         .addCommand(eventsService)
         .addCommand(formsService)
         .addCommand(integrationsService)
@@ -457,6 +505,11 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(marketplaceService)
         .addCommand(marketsService)
         .addCommand(messagingService)
+        .addCommand(newsAnnouncementsService)
+        .addCommand(newsAudiencesService)
+        .addCommand(newsMessagesService)
+        .addCommand(newsFeedService)
+        .addCommand(newsPreferencesService)
         .addCommand(orderlistsService)
         .addCommand(ordersService)
         .addCommand(pagesDeliveryService)
@@ -466,6 +519,12 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(paymentsLedgerService)
         .addCommand(paymentsProvidersService)
         .addCommand(paymentsMethodsService)
+        .addCommand(pipelinePipelinesService)
+        .addCommand(pipelineForecastService)
+        .addCommand(pipelineOpportunitiesService)
+        .addCommand(pipelineStagesService)
+        .addCommand(pipelineVocabulariesService)
+        .addCommand(pipelineVocabularyValuesService)
         .addCommand(pricesService)
         .addCommand(procurementService)
         .addCommand(productsService)
@@ -505,11 +564,24 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(shippingCarriersService)
         .addCommand(shippingMethodsService)
         .addCommand(shippingValueListsService)
+        .addCommand(signalsService)
         .addCommand(sitesService)
         .addCommand(storageService)
         .addCommand(tagManagerContainerService)
         .addCommand(tagManagerDeliveryService)
         .addCommand(tagManagerTagsService)
+        .addCommand(visitsActivitiesService)
+        .addCommand(visitsMyService)
+        .addCommand(visitsAppointmentsService)
+        .addCommand(visitsCalendarService)
+        .addCommand(visitsTemplatesService)
+        .addCommand(visitsOfflineService)
+        .addCommand(visitsRecordingService)
+        .addCommand(visitsReportsService)
+        .addCommand(visitsTasksService)
+        .addCommand(visitsTeamService)
+        .addCommand(visitsVisitsService)
+        .addCommand(visitsVoiceService)
         .addCommand(about)
         .addCommand(create)
         .addCommand(deploy)

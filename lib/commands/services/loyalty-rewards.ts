@@ -328,10 +328,10 @@ const createSpecs: PromptSpec[] = [
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Every OTHER system that knows this record, keyed by system name. `external_id` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.", type: "object", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "minTierId", option: "--min-tier-id <min-tier-id>", name: "min_tier_id", description: "The lowest tier allowed to redeem it. Empty: every member.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "voucherBatchId", option: "--voucher-batch-id <voucher-batch-id>", name: "voucher_batch_id", description: "The voucher series the code is drawn from. Empty: the oldest series of the promotion that can still issue codes.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 loyaltyRewards
   .command(`create`)
@@ -352,7 +352,6 @@ loyaltyRewards
   .option(`--external-refs <external-refs>`, `Every OTHER system that knows this record, keyed by system name. \`external_id\` is the leading system; this is the rest. Not a query parameter: a jsonb column is compared as a whole document.`)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--min-tier-id <min-tier-id>`, `The lowest tier allowed to redeem it. Empty: every member.`)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--voucher-batch-id <voucher-batch-id>`, `The voucher series the code is drawn from. Empty: the oldest series of the promotion that can still issue codes.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -360,10 +359,11 @@ loyaltyRewards
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { code, labels, pointsCost, programId, promotionId, active, description, externalId, externalRefs, metadata, minTierId, sourceData, sourceSyncedAt, voucherBatchId, idempotencyKey } = await promptForMissing(
+        const { code, labels, pointsCost, programId, promotionId, active, description, externalId, externalRefs, metadata, minTierId, sourceSyncedAt, voucherBatchId, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -618,10 +618,10 @@ const updateSpecs: PromptSpec[] = [
   { key: "pointsCost", option: "--points-cost <points-cost>", name: "points_cost", description: "How many points the reward costs.", type: "integer", required: false },
   { key: "programId", option: "--program-id <program-id>", name: "program_id", description: "The programme this row belongs to.", type: "string", required: false },
   { key: "promotionId", option: "--promotion-id <promotion-id>", name: "promotion_id", description: "The promotion whose voucher the member receives.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "voucherBatchId", option: "--voucher-batch-id <voucher-batch-id>", name: "voucher_batch_id", description: "The voucher series the code is drawn from. Empty: the oldest series of the promotion that can still issue codes.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 loyaltyRewards
   .command(`update`)
@@ -643,7 +643,6 @@ loyaltyRewards
   .option(`--points-cost <points-cost>`, `How many points the reward costs.`, parseInteger)
   .option(`--program-id <program-id>`, `The programme this row belongs to.`)
   .option(`--promotion-id <promotion-id>`, `The promotion whose voucher the member receives.`)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--voucher-batch-id <voucher-batch-id>`, `The voucher series the code is drawn from. Empty: the oldest series of the promotion that can still issue codes.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -651,10 +650,11 @@ loyaltyRewards
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, code, description, externalId, externalRefs, labels, metadata, minTierId, pointsCost, programId, promotionId, sourceData, sourceSyncedAt, voucherBatchId, idempotencyKey } = await promptForMissing(
+        const { id, active, code, description, externalId, externalRefs, labels, metadata, minTierId, pointsCost, programId, promotionId, sourceSyncedAt, voucherBatchId, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           updateSpecs,
           _command,

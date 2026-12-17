@@ -52,9 +52,9 @@ const listSpecs: PromptSpec[] = [
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact-match filter on `external_id`. The key this row has in the system that OWNS it.", type: "string", required: false },
   { key: "externalRefs", option: "--external-refs <external-refs>", name: "external_refs", description: "Exact-match filter on `external_refs`. Every OTHER system that knows this row, keyed by system name. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "Exact-match filter on `source_synced_at`. When this row was last confirmed against its source.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "Exact-match filter on `source_data`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact-match filter on `created_at`. When the row was created.", type: "string", required: false },
   { key: "updatedAt", option: "--updated-at <updated-at>", name: "updated_at", description: "Exact-match filter on `updated_at`. When the row was last written.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "Exact-match filter on `source_data`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 inventoriesLocations
@@ -89,9 +89,9 @@ inventoriesLocations
   .option(`--external-id <external-id>`, `Exact-match filter on \`external_id\`. The key this row has in the system that OWNS it.`)
   .option(`--external-refs <external-refs>`, `Exact-match filter on \`external_refs\`. Every OTHER system that knows this row, keyed by system name. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
   .option(`--source-synced-at <source-synced-at>`, `Exact-match filter on \`source_synced_at\`. When this row was last confirmed against its source.`)
-  .option(`--source-data <source-data>`, `Exact-match filter on \`source_data\`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
   .option(`--created-at <created-at>`, `Exact-match filter on \`created_at\`. When the row was created.`)
   .option(`--updated-at <updated-at>`, `Exact-match filter on \`updated_at\`. When the row was last written.`)
+  .option(`--source-data <source-data>`, `Exact-match filter on \`source_data\`. What the source said about this row, kept as it said it. The WHOLE jsonb document is compared, serialized as JSON — this is equality, not a key lookup or a containment query, and a value that does not parse is answered 400.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -101,7 +101,7 @@ inventoriesLocations
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, code, name, labels, type, priority, enabled, address, public: xPublic, openingHours, phone, email, metadata, externalId, externalRefs, sourceSyncedAt, sourceData, createdAt, updatedAt, filter } = await promptForMissing(
+        const { limit, offset, order, id, code, name, labels, type, priority, enabled, address, public: xPublic, openingHours, phone, email, metadata, externalId, externalRefs, sourceSyncedAt, createdAt, updatedAt, sourceData, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,

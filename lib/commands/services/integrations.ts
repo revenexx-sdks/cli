@@ -2510,8 +2510,8 @@ integrations
   );
 registerPromptSpecs(integrations.commands.at(-1)!, listWorkflowsSpecs, { method: "get" });
 const createWorkflowSpecs: PromptSpec[] = [
-  { key: "blobDefinitionVersion", option: "--blob-definition-version <blob-definition-version>", name: "blob_definition_version", description: "Identifier of the blob schema version. See `GET /v1/schemas/workflow`.", type: "string", required: true, enum: ["v0-draft"] },
   { key: "name", option: "--name <name>", name: "name", description: "Human-readable workflow name (unique per tenant). Must not be greater than 255 characters.", type: "string", required: true },
+  { key: "blobDefinitionVersion", option: "--blob-definition-version <blob-definition-version>", name: "blob_definition_version", description: "Identifier of the blob schema version. See `GET /v1/schemas/workflow`.", type: "string", required: true, enum: ["v0-draft"] },
   { key: "active", option: "--active <active>", name: "active", description: "Whether the workflow is active. Defaults to true when omitted.", type: "boolean", required: false },
   { key: "blob", option: "--blob <blob>", name: "blob", description: "The workflow definition payload. Must match the schema for the supplied version.", type: "object", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Optional free-text description.", type: "string", required: false },
@@ -2523,8 +2523,8 @@ integrations
   .description(`Persists a new workflow under the current tenant. The \`name\` must be
 unique within the tenant. The \`blob\` is validated against the schema
 registered for the supplied \`blob_definition_version\`.`)
-  .option(`--blob-definition-version <blob-definition-version>`, `Identifier of the blob schema version. See \`GET /v1/schemas/workflow\`.`)
   .option(`--name <name>`, `Human-readable workflow name (unique per tenant). Must not be greater than 255 characters.`)
+  .option(`--blob-definition-version <blob-definition-version>`, `Identifier of the blob schema version. See \`GET /v1/schemas/workflow\`.`)
   .option(
     `--active [value]`,
     `Whether the workflow is active. Defaults to true when omitted.`,
@@ -2538,7 +2538,7 @@ registered for the supplied \`blob_definition_version\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { blobDefinitionVersion, name, active, blob, description, executionMode, triggers } = await promptForMissing(
+        const { name, blobDefinitionVersion, active, blob, description, executionMode, triggers } = await promptForMissing(
           _options,
           createWorkflowSpecs,
           _command,
@@ -2667,9 +2667,9 @@ registerPromptSpecs(integrations.commands.at(-1)!, getWorkflowSpecs, { method: "
 const updateWorkflowSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "active", option: "--active <active>", name: "active", description: "Whether the workflow is active.", type: "boolean", required: true },
-  { key: "blobDefinitionVersion", option: "--blob-definition-version <blob-definition-version>", name: "blob_definition_version", description: "Identifier of the blob schema version. See `GET /v1/schemas/workflow`.", type: "string", required: true, enum: ["v0-draft"] },
   { key: "executionMode", option: "--execution-mode <execution-mode>", name: "execution_mode", description: "Execution policy for run mode resolution. One of: async_only, sync_only, caller_decides.", type: "string", required: true, enum: ["async_only","sync_only","caller_decides"] },
   { key: "name", option: "--name <name>", name: "name", description: "Human-readable workflow name (unique per tenant). Must not be greater than 255 characters.", type: "string", required: true },
+  { key: "blobDefinitionVersion", option: "--blob-definition-version <blob-definition-version>", name: "blob_definition_version", description: "Identifier of the blob schema version. See `GET /v1/schemas/workflow`.", type: "string", required: true, enum: ["v0-draft"] },
   { key: "blob", option: "--blob <blob>", name: "blob", description: "The workflow definition payload. Must match the schema for the supplied version.", type: "object", required: false },
   { key: "description", option: "--description <description>", name: "description", description: "Optional free-text description.", type: "string", required: false },
   { key: "triggers", option: "--triggers <triggers>", name: "triggers", description: "Optional set of trigger rows to sync alongside the workflow.", type: "object", required: false },
@@ -2682,16 +2682,16 @@ exactly when the supplied \`blob\` differs from the stored one, in which
 case the previous revision is snapshotted into the workflow history.`)
   .option(`--id <id>`, `The workflow id.`)
   .option(`--active <active>`, `Whether the workflow is active.`, parseBool)
-  .option(`--blob-definition-version <blob-definition-version>`, `Identifier of the blob schema version. See \`GET /v1/schemas/workflow\`.`)
   .option(`--execution-mode <execution-mode>`, `Execution policy for run mode resolution. One of: async_only, sync_only, caller_decides.`)
   .option(`--name <name>`, `Human-readable workflow name (unique per tenant). Must not be greater than 255 characters.`)
+  .option(`--blob-definition-version <blob-definition-version>`, `Identifier of the blob schema version. See \`GET /v1/schemas/workflow\`.`)
   .option(`--blob <blob>`, `The workflow definition payload. Must match the schema for the supplied version.`)
   .option(`--description <description>`, `Optional free-text description.`)
   .option(`--triggers <triggers>`, `Optional set of trigger rows to sync alongside the workflow.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, blobDefinitionVersion, executionMode, name, blob, description, triggers } = await promptForMissing(
+        const { id, active, executionMode, name, blobDefinitionVersion, blob, description, triggers } = await promptForMissing(
           _options,
           updateWorkflowSpecs,
           _command,
@@ -3111,8 +3111,8 @@ registerPromptSpecs(integrations.commands.at(-1)!, getRunDetailsSpecs, { method:
 const getRunHistorySpecs: PromptSpec[] = [
   { key: "workflowId", option: "--workflow-id <workflow-id>", name: "workflowId", description: "The workflow id.", type: "string", required: true, resource: { listPath: "/integrations/workflows", hasLimit: false } },
   { key: "runId", option: "--run-id <run-id>", name: "runId", description: "The run id.", type: "string", required: true, resource: { listPath: "/integrations/workflows/{workflowId}/runs", hasLimit: false, search: true } },
-  { key: "pageToken", option: "--page-token <page-token>", name: "page_token", description: "Opaque continuation token returned by the previous page. Omit for the first page. Must not be greater than 8192 characters.", type: "string", required: false, secret: true },
   { key: "pageSize", option: "--page-size <page-size>", name: "page_size", description: "Maximum number of history events per page (1–1000). Defaults to the server-configured value. Must be at least 1. Must not be greater than 1000.", type: "integer", required: false },
+  { key: "pageToken", option: "--page-token <page-token>", name: "page_token", description: "Opaque continuation token returned by the previous page. Omit for the first page. Must not be greater than 8192 characters.", type: "string", required: false, secret: true },
 ];
 integrations
   .command(`get-run-history`)
@@ -3125,12 +3125,12 @@ switching sources mid-pagination resets to page 1 (the response's
 pagination.`)
   .option(`--workflow-id <workflow-id>`, `The workflow id.`)
   .option(`--run-id <run-id>`, `The run id.`)
-  .option(`--page-token <page-token>`, `Opaque continuation token returned by the previous page. Omit for the first page. Must not be greater than 8192 characters.`)
   .option(`--page-size <page-size>`, `Maximum number of history events per page (1–1000). Defaults to the server-configured value. Must be at least 1. Must not be greater than 1000.`, parseInteger)
+  .option(`--page-token <page-token>`, `Opaque continuation token returned by the previous page. Omit for the first page. Must not be greater than 8192 characters.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { workflowId, runId, pageToken, pageSize } = await promptForMissing(
+        const { workflowId, runId, pageSize, pageToken } = await promptForMissing(
           _options,
           getRunHistorySpecs,
           _command,

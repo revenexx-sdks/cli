@@ -381,8 +381,8 @@ registerPromptSpecs(company.commands.at(-1)!, deleteBrandAssetSpecs, { method: "
 const putBrandAssetSpecs: PromptSpec[] = [
   { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
   { key: "slot", option: "--slot <slot>", name: "slot", type: "string", required: true, enum: ["logo_light","logo_on_color","symbol","favicon"] },
-  { key: "body", option: "--body <body>", name: "data", description: "The picture itself. A logo is at most 1 MB, a symbol or favicon 512 KB.", type: "string", required: true },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
+  { key: "body", option: "--body <body>", name: "data", description: "The picture itself. A logo is at most 1 MB, a symbol or favicon 512 KB.", type: "string", required: true },
 ];
 company
   .command(`put-brand-asset`)
@@ -391,8 +391,8 @@ company
 An API key needs the scope \`company.brands.write\`.`)
   .option(`--key <key>`, ``)
   .option(`--slot <slot>`, ``)
-  .option(`--body <body>`, `The picture itself. A logo is at most 1 MB, a symbol or favicon 512 KB.`)
   .option(`--if-match <if-match>`, `The version you read.`)
+  .option(`--body <body>`, `The picture itself. A logo is at most 1 MB, a symbol or favicon 512 KB.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -401,7 +401,7 @@ An API key needs the scope \`company.brands.write\`.`)
         if (cliConfig.data !== undefined) {
           (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { key, slot, body, ifMatch } = await promptForMissing(
+        const { key, slot, ifMatch, body } = await promptForMissing(
           _options,
           putBrandAssetSpecs,
           _command,
@@ -972,8 +972,8 @@ An API key needs the scope \`company.entities.read\`.`)
 registerPromptSpecs(company.commands.at(-1)!, getCertificateDocumentSpecs, { method: "get" });
 const putCertificateDocumentSpecs: PromptSpec[] = [
   { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
-  { key: "body", option: "--body <body>", name: "data", description: "The PDF itself, at most 5 MB.", type: "file", required: true },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
+  { key: "body", option: "--body <body>", name: "data", description: "The PDF itself, at most 5 MB.", type: "file", required: true },
 ];
 company
   .command(`put-certificate-document`)
@@ -981,8 +981,8 @@ company
 
 An API key needs the scope \`company.entities.write\`.`)
   .option(`--key <key>`, ``)
-  .option(`--body <body>`, `The PDF itself, at most 5 MB.`)
   .option(`--if-match <if-match>`, `The version you read.`)
+  .option(`--body <body>`, `The PDF itself, at most 5 MB.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -991,7 +991,7 @@ An API key needs the scope \`company.entities.write\`.`)
         if (cliConfig.data !== undefined) {
           (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
         }
-        const { key, body, ifMatch } = await promptForMissing(
+        const { key, ifMatch, body } = await promptForMissing(
           _options,
           putCertificateDocumentSpecs,
           _command,

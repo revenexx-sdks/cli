@@ -52,3 +52,22 @@ Edit one rep, or deactivate them
 revenexx sales-reps-roster reps-update \
     --id ''
 ```
+
+## reps-photo-delete
+
+Remove any rep's photo
+
+```bash
+revenexx sales-reps-roster reps-photo-delete \
+    --id ''
+```
+
+## reps-photo-set
+
+Upload or replace any rep's photo
+
+```bash
+revenexx sales-reps-roster reps-photo-set \
+    --id '' \
+    --content ''
+```

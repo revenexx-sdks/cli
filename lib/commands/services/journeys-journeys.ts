@@ -52,11 +52,11 @@ const listSpecs: PromptSpec[] = [
   { key: "reenrolGapDays", option: "--reenrol-gap-days <reenrol-gap-days>", name: "reenrol_gap_days", description: "Keep only rows whose `reenrol_gap_days` equals this.", type: "string", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "Keep only rows whose `campaign_ref` equals this.", type: "string", required: false },
   { key: "templateCode", option: "--template-code <template-code>", name: "template_code", description: "Keep only rows whose `template_code` equals this.", type: "string", required: false },
-  { key: "currentVersion", option: "--current-version <current-version>", name: "current_version", description: "Keep only rows whose `current_version` equals this.", type: "string", required: false },
-  { key: "draftVersion", option: "--draft-version <draft-version>", name: "draft_version", description: "Keep only rows whose `draft_version` equals this.", type: "string", required: false },
   { key: "triggerRanOn", option: "--trigger-ran-on <trigger-ran-on>", name: "trigger_ran_on", description: "Keep only rows whose `trigger_ran_on` equals this.", type: "string", required: false },
   { key: "enrolledCount", option: "--enrolled-count <enrolled-count>", name: "enrolled_count", description: "Keep only rows whose `enrolled_count` equals this.", type: "string", required: false },
   { key: "activeCount", option: "--active-count <active-count>", name: "active_count", description: "Keep only rows whose `active_count` equals this.", type: "string", required: false },
+  { key: "currentVersion", option: "--current-version <current-version>", name: "current_version", description: "Keep only rows whose `current_version` equals this.", type: "string", required: false },
+  { key: "draftVersion", option: "--draft-version <draft-version>", name: "draft_version", description: "Keep only rows whose `draft_version` equals this.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 journeysJourneys
@@ -81,11 +81,11 @@ journeysJourneys
   .option(`--reenrol-gap-days <reenrol-gap-days>`, `Keep only rows whose \`reenrol_gap_days\` equals this.`)
   .option(`--campaign-ref <campaign-ref>`, `Keep only rows whose \`campaign_ref\` equals this.`)
   .option(`--template-code <template-code>`, `Keep only rows whose \`template_code\` equals this.`)
-  .option(`--current-version <current-version>`, `Keep only rows whose \`current_version\` equals this.`)
-  .option(`--draft-version <draft-version>`, `Keep only rows whose \`draft_version\` equals this.`)
   .option(`--trigger-ran-on <trigger-ran-on>`, `Keep only rows whose \`trigger_ran_on\` equals this.`)
   .option(`--enrolled-count <enrolled-count>`, `Keep only rows whose \`enrolled_count\` equals this.`)
   .option(`--active-count <active-count>`, `Keep only rows whose \`active_count\` equals this.`)
+  .option(`--current-version <current-version>`, `Keep only rows whose \`current_version\` equals this.`)
+  .option(`--draft-version <draft-version>`, `Keep only rows whose \`draft_version\` equals this.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -95,7 +95,7 @@ journeysJourneys
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, trashed, runningFrom, runningTo, createdFrom, createdTo, audienceId, audienceCode, id, name, description, status, triggerKind, reenrol, reenrolGapDays, campaignRef, templateCode, currentVersion, draftVersion, triggerRanOn, enrolledCount, activeCount, filter } = await promptForMissing(
+        const { limit, offset, order, trashed, runningFrom, runningTo, createdFrom, createdTo, audienceId, audienceCode, id, name, description, status, triggerKind, reenrol, reenrolGapDays, campaignRef, templateCode, triggerRanOn, enrolledCount, activeCount, currentVersion, draftVersion, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,

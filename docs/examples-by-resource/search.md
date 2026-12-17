@@ -14,7 +14,7 @@ Get a collection's schema
 
 ```bash
 revenexx search get-collection \
-    --collection categories
+    --collection ''
 ```
 
 ## search-documents-get
@@ -23,7 +23,7 @@ Search a collection (query parameters)
 
 ```bash
 revenexx search search-documents-get \
-    --collection categories
+    --collection ''
 ```
 
 ## search-documents
@@ -32,7 +32,7 @@ Search a collection
 
 ```bash
 revenexx search search-documents \
-    --collection categories
+    --collection ''
 ```
 
 ## get-document
@@ -41,7 +41,7 @@ Get a document
 
 ```bash
 revenexx search get-document \
-    --collection categories \
+    --collection '' \
     --document-id ''
 ```
 

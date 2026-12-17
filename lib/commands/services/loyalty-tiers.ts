@@ -166,11 +166,11 @@ const createSpecs: PromptSpec[] = [
   { key: "perks", option: "--perks <perks>", name: "perks", description: "What the tier stands for, as a list of `{ de, en }` texts the storefront shows. The perk itself is a promotion.", type: "object", required: false },
   { key: "pointsMultiplier", option: "--points-multiplier <points-multiplier>", name: "points_multiplier", description: "Points programme: earnings are multiplied by this while a member holds the tier.", type: "number", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among tiers with the same threshold.", type: "integer", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "thresholdKind", option: "--threshold-kind <threshold-kind>", name: "threshold_kind", description: "`absolute`: points earned in the period, or turnover in the programme currency. `relative_to_base`: a percentage of an agreement base turnover (100 = last year reached).", type: "string", required: false, enum: ["absolute","relative_to_base"] },
   { key: "thresholdValue", option: "--threshold-value <threshold-value>", name: "threshold_value", description: "The threshold. 0 makes an entry tier every member holds.", type: "number", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 loyaltyTiers
   .command(`create`)
@@ -191,7 +191,6 @@ loyaltyTiers
   .option(`--perks <perks>`, `What the tier stands for, as a list of \`{ de, en }\` texts the storefront shows. The perk itself is a promotion.`)
   .option(`--points-multiplier <points-multiplier>`, `Points programme: earnings are multiplied by this while a member holds the tier.`, parseNumber)
   .option(`--position <position>`, `Order among tiers with the same threshold.`, parseInteger)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--threshold-kind <threshold-kind>`, `\`absolute\`: points earned in the period, or turnover in the programme currency. \`relative_to_base\`: a percentage of an agreement base turnover (100 = last year reached).`)
   .option(`--threshold-value <threshold-value>`, `The threshold. 0 makes an entry tier every member holds.`, parseNumber)
@@ -200,10 +199,11 @@ loyaltyTiers
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { labels, programId, active, bonusPercent, code, externalId, externalRefs, metadata, perks, pointsMultiplier, position, sourceData, sourceSyncedAt, thresholdKind, thresholdValue, idempotencyKey } = await promptForMissing(
+        const { labels, programId, active, bonusPercent, code, externalId, externalRefs, metadata, perks, pointsMultiplier, position, sourceSyncedAt, thresholdKind, thresholdValue, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -461,11 +461,11 @@ const updateSpecs: PromptSpec[] = [
   { key: "pointsMultiplier", option: "--points-multiplier <points-multiplier>", name: "points_multiplier", description: "Points programme: earnings are multiplied by this while a member holds the tier.", type: "number", required: false },
   { key: "position", option: "--position <position>", name: "position", description: "Order among tiers with the same threshold.", type: "integer", required: false },
   { key: "programId", option: "--program-id <program-id>", name: "program_id", description: "The programme this row belongs to.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "thresholdKind", option: "--threshold-kind <threshold-kind>", name: "threshold_kind", description: "`absolute`: points earned in the period, or turnover in the programme currency. `relative_to_base`: a percentage of an agreement base turnover (100 = last year reached).", type: "string", required: false, enum: ["absolute","relative_to_base"] },
   { key: "thresholdValue", option: "--threshold-value <threshold-value>", name: "threshold_value", description: "The threshold. 0 makes an entry tier every member holds.", type: "number", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 loyaltyTiers
   .command(`update`)
@@ -487,7 +487,6 @@ loyaltyTiers
   .option(`--points-multiplier <points-multiplier>`, `Points programme: earnings are multiplied by this while a member holds the tier.`, parseNumber)
   .option(`--position <position>`, `Order among tiers with the same threshold.`, parseInteger)
   .option(`--program-id <program-id>`, `The programme this row belongs to.`)
-  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .option(`--source-synced-at <source-synced-at>`, `When a sync last wrote this record from its source system. Null for a record only ever kept here.`)
   .option(`--threshold-kind <threshold-kind>`, `\`absolute\`: points earned in the period, or turnover in the programme currency. \`relative_to_base\`: a percentage of an agreement base turnover (100 = last year reached).`)
   .option(`--threshold-value <threshold-value>`, `The threshold. 0 makes an entry tier every member holds.`, parseNumber)
@@ -496,10 +495,11 @@ loyaltyTiers
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, active, bonusPercent, code, externalId, externalRefs, labels, metadata, perks, pointsMultiplier, position, programId, sourceData, sourceSyncedAt, thresholdKind, thresholdValue, idempotencyKey } = await promptForMissing(
+        const { id, active, bonusPercent, code, externalId, externalRefs, labels, metadata, perks, pointsMultiplier, position, programId, sourceSyncedAt, thresholdKind, thresholdValue, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           updateSpecs,
           _command,

@@ -912,9 +912,9 @@ const customEffectTypesListSpecs: PromptSpec[] = [
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.", type: "string", required: false },
   { key: "id", option: "--id <id>", name: "id", description: "Keep only rows whose `id` equals this.", type: "string", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "Keep only rows whose `name` equals this.", type: "string", required: false },
-  { key: "shapeVersion", option: "--shape-version <shape-version>", name: "shape_version", description: "Keep only rows whose `shape_version` equals this.", type: "string", required: false },
   { key: "carriesAmount", option: "--carries-amount <carries-amount>", name: "carries_amount", description: "Keep only rows whose `carries_amount` equals this.", type: "string", required: false },
   { key: "active", option: "--active <active>", name: "active", description: "Keep only rows whose `active` equals this.", type: "string", required: false },
+  { key: "shapeVersion", option: "--shape-version <shape-version>", name: "shape_version", description: "Keep only rows whose `shape_version` equals this.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 promotionsPromotions
@@ -926,9 +926,9 @@ promotionsPromotions
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. The column has to be one this entity has.`)
   .option(`--id <id>`, `Keep only rows whose \`id\` equals this.`)
   .option(`--name <name>`, `Keep only rows whose \`name\` equals this.`)
-  .option(`--shape-version <shape-version>`, `Keep only rows whose \`shape_version\` equals this.`)
   .option(`--carries-amount <carries-amount>`, `Keep only rows whose \`carries_amount\` equals this.`)
   .option(`--active <active>`, `Keep only rows whose \`active\` equals this.`)
+  .option(`--shape-version <shape-version>`, `Keep only rows whose \`shape_version\` equals this.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -938,7 +938,7 @@ promotionsPromotions
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, name, shapeVersion, carriesAmount, active, filter } = await promptForMissing(
+        const { limit, offset, order, id, name, carriesAmount, active, shapeVersion, filter } = await promptForMissing(
           _options,
           customEffectTypesListSpecs,
           _command,
@@ -1399,7 +1399,6 @@ const effectsCreateSpecs: PromptSpec[] = [
   { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "object", required: false },
   { key: "bundleId", option: "--bundle-id <bundle-id>", name: "bundle_id", description: "The bundle a bundle effect discounts.", type: "string", required: false },
   { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "object", required: false },
-  { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
   { key: "customTypeId", option: "--custom-type-id <custom-type-id>", name: "custom_type_id", description: "The registered type a custom effect is of.", type: "string", required: false },
   { key: "freeItemQuantity", option: "--free-item-quantity <free-item-quantity>", name: "free_item_quantity", description: "How many of the free item.", type: "integer", required: false },
   { key: "freeItems", option: "--free-items <free-items>", name: "free_items", description: "The items a free-item effect adds, or offers a choice between.", type: "object", required: false },
@@ -1415,6 +1414,7 @@ const effectsCreateSpecs: PromptSpec[] = [
   { key: "unitPosition", option: "--unit-position <unit-position>", name: "unit_position", description: "Which unit, when unit_choice is `position`.", type: "integer", required: false },
   { key: "valueType", option: "--value-type <value-type>", name: "value_type", description: "How the amount is stated: `percentage`, `amount`, or `fixed_price` (charge this instead).", type: "string", required: false, enum: ["percentage","amount","fixed_price"] },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
 ];
 promotionsPromotions
   .command(`effects-create`)
@@ -1425,7 +1425,6 @@ promotionsPromotions
   .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line. \`exclude: {skus, product_ids, categories, attribute}\` (or the flat \`exclude_skus\`, \`exclude_product_ids\`, \`exclude_categories\`, \`exclude_attribute\` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both \`name\` and \`value\`, and \`exclude\` takes no other keys; anything else is refused with 400.`)
   .option(`--bundle-id <bundle-id>`, `The bundle a bundle effect discounts.`)
   .option(`--custom-payload <custom-payload>`, `What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.`)
-  .option(`--custom-shape-version <custom-shape-version>`, `The shape version the payload was checked against.`, parseInteger)
   .option(`--custom-type-id <custom-type-id>`, `The registered type a custom effect is of.`)
   .option(`--free-item-quantity <free-item-quantity>`, `How many of the free item.`, parseInteger)
   .option(`--free-items <free-items>`, `The items a free-item effect adds, or offers a choice between.`)
@@ -1455,10 +1454,11 @@ promotionsPromotions
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--custom-shape-version <custom-shape-version>`, `The shape version the payload was checked against.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { promotionId, amount, appliesTo, bundleId, customPayload, customShapeVersion, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType, idempotencyKey } = await promptForMissing(
+        const { promotionId, amount, appliesTo, bundleId, customPayload, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType, idempotencyKey, customShapeVersion } = await promptForMissing(
           _options,
           effectsCreateSpecs,
           _command,
@@ -1642,7 +1642,6 @@ const effectsUpdateSpecs: PromptSpec[] = [
   { key: "appliesTo", option: "--applies-to <applies-to>", name: "applies_to", description: "Which goods the effect touches, as `{skus, product_ids, categories, attribute}`. Empty touches every line. `exclude: {skus, product_ids, categories, attribute}` (or the flat `exclude_skus`, `exclude_product_ids`, `exclude_categories`, `exclude_attribute` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both `name` and `value`, and `exclude` takes no other keys; anything else is refused with 400.", type: "object", required: false },
   { key: "bundleId", option: "--bundle-id <bundle-id>", name: "bundle_id", description: "The bundle a bundle effect discounts.", type: "string", required: false },
   { key: "customPayload", option: "--custom-payload <custom-payload>", name: "custom_payload", description: "What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.", type: "object", required: false },
-  { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
   { key: "customTypeId", option: "--custom-type-id <custom-type-id>", name: "custom_type_id", description: "The registered type a custom effect is of.", type: "string", required: false },
   { key: "freeItemQuantity", option: "--free-item-quantity <free-item-quantity>", name: "free_item_quantity", description: "How many of the free item.", type: "integer", required: false },
   { key: "freeItems", option: "--free-items <free-items>", name: "free_items", description: "The items a free-item effect adds, or offers a choice between.", type: "object", required: false },
@@ -1659,6 +1658,7 @@ const effectsUpdateSpecs: PromptSpec[] = [
   { key: "unitPosition", option: "--unit-position <unit-position>", name: "unit_position", description: "Which unit, when unit_choice is `position`.", type: "integer", required: false },
   { key: "valueType", option: "--value-type <value-type>", name: "value_type", description: "How the amount is stated: `percentage`, `amount`, or `fixed_price` (charge this instead).", type: "string", required: false, enum: ["percentage","amount","fixed_price"] },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "customShapeVersion", option: "--custom-shape-version <custom-shape-version>", name: "custom_shape_version", description: "The shape version the payload was checked against.", type: "integer", required: false },
 ];
 promotionsPromotions
   .command(`effects-update`)
@@ -1669,7 +1669,6 @@ promotionsPromotions
   .option(`--applies-to <applies-to>`, `Which goods the effect touches, as \`{skus, product_ids, categories, attribute}\`. Empty touches every line. \`exclude: {skus, product_ids, categories, attribute}\` (or the flat \`exclude_skus\`, \`exclude_product_ids\`, \`exclude_categories\`, \`exclude_attribute\` the Cockpit writes) takes lines back out: any one criterion is enough, and an excluded line is neither reduced nor counted into the amount a cart-wide effect is measured on. An excluded attribute names both \`name\` and \`value\`, and \`exclude\` takes no other keys; anything else is refused with 400.`)
   .option(`--bundle-id <bundle-id>`, `The bundle a bundle effect discounts.`)
   .option(`--custom-payload <custom-payload>`, `What a custom effect carries. Checked against the type shape when the promotion is written, and handed back unchanged when it applies.`)
-  .option(`--custom-shape-version <custom-shape-version>`, `The shape version the payload was checked against.`, parseInteger)
   .option(`--custom-type-id <custom-type-id>`, `The registered type a custom effect is of.`)
   .option(`--free-item-quantity <free-item-quantity>`, `How many of the free item.`, parseInteger)
   .option(`--free-items <free-items>`, `The items a free-item effect adds, or offers a choice between.`)
@@ -1700,10 +1699,11 @@ promotionsPromotions
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--custom-shape-version <custom-shape-version>`, `The shape version the payload was checked against.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, amount, appliesTo, bundleId, customPayload, customShapeVersion, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, promotionId, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType, idempotencyKey } = await promptForMissing(
+        const { id, amount, appliesTo, bundleId, customPayload, customTypeId, freeItemQuantity, freeItems, kind, maxDiscount, message, metadata, position, promotionId, requiresChoice, spread, targetScope, unitChoice, unitPosition, valueType, idempotencyKey, customShapeVersion } = await promptForMissing(
           _options,
           effectsUpdateSpecs,
           _command,
@@ -3473,6 +3473,110 @@ promotionsPromotions
     ),
   );
 registerPromptSpecs(promotionsPromotions.commands.at(-1)!, timelineSpecs, { method: "get" });
+const salesListSpecs: PromptSpec[] = [
+  { key: "state", option: "--state <state>", name: "state", description: "`running`, `scheduled`, or both comma-separated (default both).", type: "string", required: false },
+  { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "Only the promotions this customer fits and has not used.", type: "string", required: false },
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+  { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
+];
+promotionsPromotions
+  .command(`sales-list`)
+  .description(`For the Sales Portal and the Sales Companion: the released promotions running now or starting later, running first (the one ending soonest on top), then the coming ones (the next first), the whole list in one answer. Each with its title, window, state, what it gives and what it asks in words (\`lang\` or Accept-Language, de unless en), the segments, roles and channels it is limited to, its markets, and whether it needs a code — with a code meant to be passed on when there is one (not from a batch, not issued or held for a buyer, needing no reservation). Never a budget, a counter, a result, the description, a draft, a paused, ended or archived promotion, or one whose budget is used up. With \`organization_id\`: only the promotions that customer fits and has not used, with a code issued to it, if any; an organization outside a sales user's data scope fits none. A SALES USER (a caller the Sales Portal or the Sales Companion asserts) needs revenexx.promotions.read.`)
+  .alias("promotions-sales-list")
+  .option(`--state <state>`, `\`running\`, \`scheduled\`, or both comma-separated (default both).`)
+  .option(`--organization-id <organization-id>`, `Only the promotions this customer fits and has not used.`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .option(
+    `--filter <column=value>`,
+    `Filter rows by column equality (repeatable).`,
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { state, organizationId, lang, filter } = await promptForMissing(
+          _options,
+          salesListSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/promotions\/sales\/promotions";
+        const _query: QueryPair[] = [];
+        if (state !== undefined) {
+          appendQuery(_query, "state", state, "form", true, false);
+        }
+        if (organizationId !== undefined) {
+          appendQuery(_query, "organization_id", organizationId, "form", true, false);
+        }
+        if (lang !== undefined) {
+          appendQuery(_query, "lang", lang, "form", true, false);
+        }
+        const _payload: RequestParams = {};
+        for (const _filter of filter as string[]) {
+          const _eq = _filter.indexOf("=");
+          if (_eq <= 0) {
+            throw new Error(`--filter expects column=value, got "${_filter}"`);
+          }
+          _query.push([_filter.slice(0, _eq), _filter.slice(_eq + 1)]);
+        }
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(promotionsPromotions.commands.at(-1)!, salesListSpecs, { method: "get" });
+const salesCustomersSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/promotions/sales/promotions", hasLimit: false } },
+  { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
+];
+promotionsPromotions
+  .command(`sales-customers`)
+  .description(`The organizations in the caller's data scope (for revenexx.promotions.read) that fit a running or coming promotion and have not used it. Fits: the segments, figures (revenue, order count, first order) and loyalty tiers the promotion asks about hold for the organization; what only the order decides — the cart, the market, the channel, the role of the contact who orders — counts as still possible and is named in \`decided_at_order\`. Used: a committed redemption, or a hold still live. An organization whose figures customers or loyalty could not tell is counted in \`undetermined\`, never listed. At most 500 organizations are judged; \`complete\` is false when the scope held more. A code issued to the organization comes along. A promotion a sales user may not see (draft, paused, ended, archived, budget used up, in the trash) is a 404. A SALES USER needs revenexx.promotions.read.`)
+  .alias("promotions-sales-customers")
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--lang <lang>`, `Language of the texts; Accept-Language otherwise.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, lang } = await promptForMissing(
+          _options,
+          salesCustomersSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/promotions\/sales\/promotions\/{id}\/customers".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        if (lang !== undefined) {
+          appendQuery(_query, "lang", lang, "form", true, false);
+        }
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(promotionsPromotions.commands.at(-1)!, salesCustomersSpecs, { method: "get" });
 const summarySpecs: PromptSpec[] = [
   { key: "lang", option: "--lang <lang>", name: "lang", description: "Language of the texts; Accept-Language otherwise.", type: "string", required: false, enum: ["de","en"] },
   { key: "from", option: "--from <from>", name: "from", description: "Start of the start page's window; today when left out.", type: "string", required: false },

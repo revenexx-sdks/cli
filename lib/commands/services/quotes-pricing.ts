@@ -272,11 +272,11 @@ const addItemSpecs: PromptSpec[] = [
   { key: "quantity", option: "--quantity <quantity>", name: "quantity", description: "How many units. 1 when left out.", type: "number", required: false },
   { key: "quotedPrice", option: "--quoted-price <quoted-price>", name: "quoted_price", description: "A negotiated price, when the caller already knows one. Normally set later, by pricing.", type: "number", required: false },
   { key: "sku", option: "--sku <sku>", name: "sku", description: "The article number. Free text.", type: "string", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this position was last confirmed against its source.", type: "string", required: false },
   { key: "taxRate", option: "--tax-rate <tax-rate>", name: "tax_rate", description: "The rate in percent.", type: "number", required: false },
   { key: "unit", option: "--unit <unit>", name: "unit", description: "The unit the quantity is counted in.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
 ];
 quotesPricing
   .command(`add-item`)
@@ -296,7 +296,6 @@ quotesPricing
   .option(`--quantity <quantity>`, `How many units. 1 when left out.`, parseNumber)
   .option(`--quoted-price <quoted-price>`, `A negotiated price, when the caller already knows one. Normally set later, by pricing.`, parseNumber)
   .option(`--sku <sku>`, `The article number. Free text.`)
-  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this position was last confirmed against its source.`)
   .option(`--tax-rate <tax-rate>`, `The rate in percent.`, parseNumber)
   .option(`--unit <unit>`, `The unit the quantity is counted in.`)
@@ -305,10 +304,11 @@ quotesPricing
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, configuration, discountPercent, externalId, externalRefs, leadTimeDays, listPrice, metadata, name, position, priceReason, productId, quantity, quotedPrice, sku, sourceData, sourceSyncedAt, taxRate, unit, idempotencyKey } = await promptForMissing(
+        const { id, configuration, discountPercent, externalId, externalRefs, leadTimeDays, listPrice, metadata, name, position, priceReason, productId, quantity, quotedPrice, sku, sourceSyncedAt, taxRate, unit, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           addItemSpecs,
           _command,
@@ -496,10 +496,10 @@ const priceSpecs: PromptSpec[] = [
   { key: "senderCountry", option: "--sender-country <sender-country>", name: "sender_country", description: "The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the address lines frozen on this send print in capitals: a destination's capitalised fields when the quote goes abroad, none at home. Omit it and the request's market counts when its code is a country's code (de, at); otherwise nothing but the country line is in capitals. Used to print, never stored. Anything that is not a country's code is a 400.", type: "string", required: false },
   { key: "shippingAmount", option: "--shipping-amount <shipping-amount>", name: "shipping_amount", description: "Carriage quoted alongside the goods, net. It enters `grand_total` and the first order out of the quote.", type: "number", required: false },
   { key: "shippingTaxRate", option: "--shipping-tax-rate <shipping-tax-rate>", name: "shipping_tax_rate", description: "The rate carriage is taxed at, in percent (0–100).", type: "number", required: false },
-  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When this quote was last confirmed against its source.", type: "string", required: false },
   { key: "validUntil", option: "--valid-until <valid-until>", name: "valid_until", description: "When the offer stops standing. Left out, the configured default validity is used.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "What the source said, kept as it said it: `{\"system\": …, \"etag\": …, \"raw\": {…}}`. The `etag` is what a write-back has to hand back in `If-Match`.", type: "object", required: false },
 ];
 quotesPricing
   .command(`price`)
@@ -512,7 +512,6 @@ quotesPricing
   .option(`--sender-country <sender-country>`, `The country the goods are sent from, ISO 3166-1 alpha-2 (DE). It decides what the address lines frozen on this send print in capitals: a destination's capitalised fields when the quote goes abroad, none at home. Omit it and the request's market counts when its code is a country's code (de, at); otherwise nothing but the country line is in capitals. Used to print, never stored. Anything that is not a country's code is a 400.`)
   .option(`--shipping-amount <shipping-amount>`, `Carriage quoted alongside the goods, net. It enters \`grand_total\` and the first order out of the quote.`, parseNumber)
   .option(`--shipping-tax-rate <shipping-tax-rate>`, `The rate carriage is taxed at, in percent (0–100).`, parseNumber)
-  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .option(`--source-synced-at <source-synced-at>`, `When this quote was last confirmed against its source.`)
   .option(`--valid-until <valid-until>`, `When the offer stops standing. Left out, the configured default validity is used.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -520,10 +519,11 @@ quotesPricing
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--source-data <source-data>`, `What the source said, kept as it said it: \`{"system": …, "etag": …, "raw": {…}}\`. The \`etag\` is what a write-back has to hand back in \`If-Match\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, externalId, externalRefs, items, sellerNote, senderCountry, shippingAmount, shippingTaxRate, sourceData, sourceSyncedAt, validUntil, idempotencyKey } = await promptForMissing(
+        const { id, externalId, externalRefs, items, sellerNote, senderCountry, shippingAmount, shippingTaxRate, sourceSyncedAt, validUntil, idempotencyKey, sourceData } = await promptForMissing(
           _options,
           priceSpecs,
           _command,
