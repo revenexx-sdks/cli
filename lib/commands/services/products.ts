@@ -3505,6 +3505,73 @@ products
     ),
   );
 registerPromptSpecs(products.commands.at(-1)!, highlightOptionsSpecs, { method: "get" });
+const imageAltSetSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
+  { key: "alt", option: "--alt <alt>", name: "alt", description: "The alt text. Null or an empty text clears it.", type: "string", required: true },
+  { key: "image", option: "--image <image>", name: "image", description: "The code the product holds the image under, as it stands in `images`.", type: "string", required: true },
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "A language key the tenant writes. `all` is refused: an alt text is written per language.", type: "string", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+products
+  .command(`image-alt-set`)
+  .description(`Sets the alt text of one image of one product in one language (PE-1858). The image is named by the code the product holds it under; the images themselves are not touched. Alt texts are kept in the product's values under the localizable attribute \`image_alts\`, one map per language keyed by image code (\`attribute_values.locale_specific.<locale>.image_alts\`), which the tenant's first alt text creates and no family carries. The language is re-keyed to the tenant's write key before the text goes in. Whitespace is collapsed; null or an empty text clears the alt text. Every product write through this app drops the alt texts of images the product no longer holds; an import straight into the store does not.`)
+  .option(`--id <id>`, `The \`products\` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from \`GET /v1/products\`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.`)
+  .option(`--alt <alt>`, `The alt text. Null or an empty text clears it.`)
+  .option(`--image <image>`, `The code the product holds the image under, as it stands in \`images\`.`)
+  .option(`--locale <locale>`, `A language key the tenant writes. \`all\` is refused: an alt text is written per language.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, alt, image, locale, idempotencyKey } = await promptForMissing(
+          _options,
+          imageAltSetSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/products\/{id}\/image-alt".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (alt !== undefined) {
+          _payload["alt"] = alt;
+        }
+        if (image !== undefined) {
+          _payload["image"] = image;
+        }
+        if (locale !== undefined) {
+          _payload["locale"] = locale;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(products.commands.at(-1)!, imageAltSetSpecs, { method: "post" });
 const manufacturerAssignSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The `products` row to address, by id. It names a row THIS TENANT holds, so no example is published — a uuid this app invented would document a call that answers 404, and a real one would be another tenant's data. Read one from `GET /v1/products`. An id no product of this tenant carries answers 404; a malformed one answers 400 before the route is reached.", type: "string", required: true, resource: { listPath: "/products", hasLimit: true } },
   { key: "manufacturerId", option: "--manufacturer-id <manufacturer-id>", name: "manufacturer_id", description: "The manufacturer to link.", type: "string", required: true },

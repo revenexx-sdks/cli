@@ -336,7 +336,6 @@ pipelineOpportunities
 registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, getSpecs, { method: "get" });
 const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person; their customer is taken when none is named.", type: "string", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "ISO 4217; default the pipeline's.", type: "string", required: false },
   { key: "estimate", option: "--estimate <estimate>", name: "estimate", description: "The estimated value.", type: "number", required: false },
@@ -348,12 +347,12 @@ const updateSpecs: PromptSpec[] = [
   { key: "stageId", option: "--stage-id <stage-id>", name: "stage_id", description: "An open stage of it; default its first.", type: "string", required: false },
   { key: "title", option: "--title <title>", name: "title", description: "What might be sold.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`update`)
   .description(`Changes the title, estimate, currency, expected close date, next step or source, based on a version. A won or lost opportunity changes only its next step. The probability, the owner and the stage change elsewhere.`)
   .option(`--id <id>`, `The opportunity.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--contact-id <contact-id>`, `The person; their customer is taken when none is named.`)
   .option(`--currency <currency>`, `ISO 4217; default the pipeline's.`)
   .option(`--estimate <estimate>`, `The estimated value.`, parseNumber)
@@ -369,10 +368,11 @@ pipelineOpportunities
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, baseVersion, contactId, currency, estimate, expectedCloseOn, nextStep, organizationId, pipelineId, source, stageId, title, idempotencyKey } = await promptForMissing(
+        const { id, contactId, currency, estimate, expectedCloseOn, nextStep, organizationId, pipelineId, source, stageId, title, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -444,26 +444,26 @@ registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, updateSpecs, { metho
 const assignSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
   { key: "owner", option: "--owner <owner>", name: "owner", description: "The new owner.", type: "string", required: true },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "ownerName", option: "--owner-name <owner-name>", name: "owner_name", description: "Their name.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`assign`)
   .description(`Sets the owner (or null for nobody), takes it out of the queue owner inactive and tells the new owner when somebody else gave it. Publishes opportunity.owner_changed.`)
   .option(`--id <id>`, `The opportunity.`)
   .option(`--owner <owner>`, `The new owner.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--owner-name <owner-name>`, `Their name.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, owner, baseVersion, ownerName, idempotencyKey } = await promptForMissing(
+        const { id, owner, ownerName, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           assignSpecs,
           _command,
@@ -581,24 +581,24 @@ registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, interestsSpecs, { me
 const interestsSaveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
   { key: "items", option: "--items <items>", name: "items", description: "The whole list.", type: "object", required: true },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`interests-save`)
   .description(`Replaces the list (at most 100): each names a product or a category with a positive quantity, never a price. The list never changes the value.`)
   .option(`--id <id>`, `The opportunity.`)
   .option(`--items <items>`, `The whole list.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, items, baseVersion, idempotencyKey } = await promptForMissing(
+        const { id, items, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           interestsSaveSpecs,
           _command,
@@ -642,17 +642,16 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
 registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, interestsSaveSpecs, { method: "put" });
 const loseSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "lostNote", option: "--lost-note <lost-note>", name: "lost_note", description: "A note.", type: "string", required: false },
   { key: "lostReason", option: "--lost-reason <lost-reason>", name: "lost_reason", description: "A code of the loss reasons.", type: "string", required: false },
   { key: "stageId", option: "--stage-id <stage-id>", name: "stage_id", description: "The target stage.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`lose`)
   .description(`Puts it in its pipeline's lost stage with a reason from the list (required while the tenant asks for one) and a note. A lost one is answered unchanged.`)
   .option(`--id <id>`, `The opportunity.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--lost-note <lost-note>`, `A note.`)
   .option(`--lost-reason <lost-reason>`, `A code of the loss reasons.`)
   .option(`--stage-id <stage-id>`, `The target stage.`)
@@ -661,10 +660,11 @@ pipelineOpportunities
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, baseVersion, lostNote, lostReason, stageId, idempotencyKey } = await promptForMissing(
+        const { id, lostNote, lostReason, stageId, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           loseSpecs,
           _command,
@@ -715,24 +715,24 @@ registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, loseSpecs, { method:
 const moveSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
   { key: "stageId", option: "--stage-id <stage-id>", name: "stage_id", description: "The target stage.", type: "string", required: true },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`move`)
   .description(`Moves an open opportunity between open stages, forward or back, also into another pipeline (cause pipeline_changed). A move never closes: won and lost go through win and lose. A move to the stage it stands in changes nothing.`)
   .option(`--id <id>`, `The opportunity.`)
   .option(`--stage-id <stage-id>`, `The target stage.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, stageId, baseVersion, idempotencyKey } = await promptForMissing(
+        const { id, stageId, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           moveSpecs,
           _command,
@@ -812,24 +812,24 @@ registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, quotesSpecs, { metho
 const quoteLinkSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
   { key: "quoteId", option: "--quote-id <quote-id>", name: "quote_id", description: "The quote.", type: "string", required: true },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`quote-link`)
   .description(`Links a quote of the same customer (or, for a person alone, the same person) that the caller can read. A quote belongs to at most one opportunity. The first link is primary. Clears the flag quote_ended.`)
   .option(`--id <id>`, `The opportunity.`)
   .option(`--quote-id <quote-id>`, `The quote.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, quoteId, baseVersion, idempotencyKey } = await promptForMissing(
+        const { id, quoteId, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           quoteLinkSpecs,
           _command,
@@ -921,24 +921,24 @@ registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, quoteUnlinkSpecs, { 
 const quotePrimarySpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
   { key: "quoteId", option: "--quote-id <quote-id>", name: "quote_id", description: "The quote.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities/{id}/quotes", hasLimit: false } },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`quote-primary`)
   .description(`Makes the linked quote primary; the value follows it.`)
   .option(`--id <id>`, `The opportunity.`)
   .option(`--quote-id <quote-id>`, `The quote.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, quoteId, baseVersion, idempotencyKey } = await promptForMissing(
+        const { id, quoteId, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           quotePrimarySpecs,
           _command,
@@ -979,25 +979,25 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
 registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, quotePrimarySpecs, { method: "post" });
 const reopenSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "stageId", option: "--stage-id <stage-id>", name: "stage_id", description: "An open stage of its pipeline.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`reopen`)
   .description(`Opens it again in the stage it was closed from, or in the open stage named. An open one is answered unchanged.`)
   .option(`--id <id>`, `The opportunity.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--stage-id <stage-id>`, `An open stage of its pipeline.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, baseVersion, stageId, idempotencyKey } = await promptForMissing(
+        const { id, stageId, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           reopenSpecs,
           _command,
@@ -1085,25 +1085,25 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
 registerPromptSpecs(pipelineOpportunities.commands.at(-1)!, restoreSpecs, { method: "post" });
 const winSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The opportunity.", type: "string", required: true, resource: { listPath: "/pipeline/opportunities", hasLimit: true } },
-  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
   { key: "stageId", option: "--stage-id <stage-id>", name: "stage_id", description: "The target stage.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "baseVersion", option: "--base-version <base-version>", name: "base_version", description: "The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.", type: "integer", required: false },
 ];
 pipelineOpportunities
   .command(`win`)
   .description(`Puts it in its pipeline's won stage, whatever the won rule, with the cause manual. A won one is answered unchanged. Files a timeline line, moves the person's funnel stage to customer, publishes opportunity.won.`)
   .option(`--id <id>`, `The opportunity.`)
-  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .option(`--stage-id <stage-id>`, `The target stage.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(`--base-version <base-version>`, `The version this change was based on; an outdated one answers 409 version_conflict with the opportunity as it is. Without it the change applies to the opportunity as it is now.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, baseVersion, stageId, idempotencyKey } = await promptForMissing(
+        const { id, stageId, idempotencyKey, baseVersion } = await promptForMissing(
           _options,
           winSpecs,
           _command,

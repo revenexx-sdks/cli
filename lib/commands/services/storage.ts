@@ -94,7 +94,7 @@ Records only: no file content is returned — fetch bytes with
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetIndexSpecs, { method: "get" });
 const assetStoreSpecs: PromptSpec[] = [
-  { key: "file", option: "--file <file>", name: "file", type: "file", required: true },
+  { key: "file", option: "--file <file>", name: "file", description: "Maximum file size: 98304 kilobytes.", type: "file", required: true },
   { key: "altText", option: "--alt-text <alt-text>", name: "alt_text", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", type: "string", required: false },
   { key: "displayName", option: "--display-name <display-name>", name: "display_name", type: "string", required: false },
@@ -119,7 +119,7 @@ members for ingestion.
 Every call creates a new asset — this never replaces the content of an
 existing one — and it takes exactly one file. Use \`POST /assets/bulk\` for
 several.`)
-  .option(`--file <file>`, ``)
+  .option(`--file <file>`, `Maximum file size: 98304 kilobytes.`)
   .option(`--alt-text <alt-text>`, ``)
   .option(`--description <description>`, ``)
   .option(`--display-name <display-name>`, ``)
@@ -428,6 +428,85 @@ upload a new asset.`)
     ),
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetUpdateSpecs, { method: "patch" });
+const documentShowSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+];
+storage
+  .command(`document-show`)
+  .description(`Report how far the rendering of a PDF asset is: \`pages_done\` of
+\`page_count\` while the status is \`rendering\`, then \`ready\` or \`failed\`.
+\`revision\` names the render that is delivered; pass it as \`v\` with the
+delivery parameters \`d=manifest|outline|page|thumb|text\`.`)
+  .option(`--id <id>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          documentShowSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/assets\/{id}\/document".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, documentShowSpecs, { method: "get" });
+const documentStoreSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+];
+storage
+  .command(`document-store`)
+  .description(`Turn a PDF asset into page images, thumbnails, the words of each page
+with their position, and the table of contents. Runs in the background;
+a catalogue of 600 pages takes minutes. Poll \`GET /assets/{id}/document\`
+or listen for \`revenexx.storage.asset.document_rendered\`. Calling this
+for a rendered asset renders it again: the old pages are delivered until
+the new ones are complete. While a render is running, that one is
+answered and no second one starts.`)
+  .option(`--id <id>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          documentStoreSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/assets\/{id}\/document".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, documentStoreSpecs, { method: "post" });
 const assetDownloadSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
@@ -454,17 +533,18 @@ credential, mint a link with \`POST /assets/{id}/sign\` instead.`)
         const _query: QueryPair[] = [];
         const _payload: RequestParams = {};
         const _headers: Record<string, string> = {
-          "accept": "application/json",
+          "accept": "application/octet-stream",
         };
         const _response = await _client.call(
           `get`,
           _apiPath,
           _headers,
           _payload,
-          "json",
+          "arraybuffer",
           _query,
         );
-        parse(_response as Record<string, unknown>);
+        // Raw bytes go to stdout as they are: redirect them into a file.
+        process.stdout.write(Buffer.from(_response as ArrayBuffer));
       },
     ),
   );
@@ -1441,6 +1521,85 @@ nothing leaves one too. To read a single run whole instead, group by
   );
 registerPromptSpecs(storage.commands.at(-1)!, syncRuleHistorySpecs, { method: "get" });
 storage
+  .command(`tenant-settings-show`)
+  .description(`Return the settings this tenant's merchants maintain in storage.
+\`external_media_hosts\` lists the external hosts the delivery plane may
+read images from: \`/cdn/_ext/<host>/<path>\` serves an image from such a
+host, resized on request, without storing a copy. An empty list allows no
+host. \`updated_at\` is null while nothing was ever set.`)
+  .action(
+    actionRunner(
+      async () => {
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/tenant\/settings";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+const tenantSettingsUpdateSpecs: PromptSpec[] = [
+  { key: "externalMediaHosts", option: "--external-media-hosts [external-media-hosts...]", name: "external_media_hosts", type: "array", required: true },
+];
+storage
+  .command(`tenant-settings-update`)
+  .description(`Replace \`external_media_hosts\`, the external hosts the delivery plane may
+read images from. Each entry is a host name (\`cdn.example.com\`): no
+scheme, path, port or IP address. Names are stored lower case, without
+duplicates. The list applies to delivery at once. Requires the elevated
+(admin) tier.`)
+  .option(`--external-media-hosts [external-media-hosts...]`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { externalMediaHosts } = await promptForMissing(
+          _options,
+          tenantSettingsUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/tenant\/settings";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (externalMediaHosts !== undefined) {
+          _payload["external_media_hosts"] = externalMediaHosts;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `patch`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, tenantSettingsUpdateSpecs, { method: "patch" });
+storage
   .command(`tenant-stats`)
   .description(`Break this tenant's library down by asset kind — \`image\`, \`video\`,
 \`audio\`, \`pdf\`, \`document\`, \`archive\`, \`model3d\`, \`other\` — with a count
@@ -1505,3 +1664,246 @@ the breakdown by asset kind, see \`GET /tenant/stats\`.`)
       },
     ),
   );
+const uploadStoreSpecs: PromptSpec[] = [
+  { key: "fileName", option: "--file-name <file-name>", name: "file_name", type: "string", required: true },
+  { key: "sizeBytes", option: "--size-bytes <size-bytes>", name: "size_bytes", type: "integer", required: true },
+  { key: "altText", option: "--alt-text <alt-text>", name: "alt_text", type: "string", required: false },
+  { key: "description", option: "--description <description>", name: "description", type: "string", required: false },
+  { key: "displayName", option: "--display-name <display-name>", name: "display_name", type: "string", required: false },
+  { key: "folderId", option: "--folder-id <folder-id>", name: "folder_id", type: "string", required: false },
+  { key: "tags", option: "--tags [tags...]", name: "tags", type: "array", required: false },
+  { key: "visibility", option: "--visibility <visibility>", name: "visibility", type: "string", required: false, enum: ["public","private"] },
+];
+storage
+  .command(`upload-store`)
+  .description(`Announce a file that is too large for \`POST /assets\`. The name, the size
+and the remaining storage quota are checked here, before any byte is
+sent. The answer says how to cut the file: \`part_count\` parts of
+\`part_size\` bytes, the last one shorter. Send them with
+\`PUT /uploads/{id}/parts/{number}\`, part 1 first, then call
+\`POST /uploads/{id}/complete\`. An upload that receives nothing until
+\`expires_at\` is removed. \`folder_id\`, \`visibility\`, \`alt_text\`,
+\`description\`, \`display_name\` and \`tags\` are applied to the asset.`)
+  .option(`--file-name <file-name>`, ``)
+  .option(`--size-bytes <size-bytes>`, ``, parseInteger)
+  .option(`--alt-text <alt-text>`, ``)
+  .option(`--description <description>`, ``)
+  .option(`--display-name <display-name>`, ``)
+  .option(`--folder-id <folder-id>`, ``)
+  .option(`--tags [tags...]`, ``)
+  .option(`--visibility <visibility>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { fileName, sizeBytes, altText, description, displayName, folderId, tags, visibility } = await promptForMissing(
+          _options,
+          uploadStoreSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/uploads";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (altText !== undefined) {
+          _payload["alt_text"] = altText;
+        }
+        if (description !== undefined) {
+          _payload["description"] = description;
+        }
+        if (displayName !== undefined) {
+          _payload["display_name"] = displayName;
+        }
+        if (fileName !== undefined) {
+          _payload["file_name"] = fileName;
+        }
+        if (folderId !== undefined) {
+          _payload["folder_id"] = folderId;
+        }
+        if (sizeBytes !== undefined) {
+          _payload["size_bytes"] = sizeBytes;
+        }
+        if (tags !== undefined) {
+          _payload["tags"] = tags;
+        }
+        if (visibility !== undefined) {
+          _payload["visibility"] = visibility;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, uploadStoreSpecs, { method: "post" });
+const uploadDestroySpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
+];
+storage
+  .command(`upload-destroy`)
+  .description(`Give up an upload and remove the parts stored so far. Possible while it
+is \`open\` or \`failed\`.`)
+  .option(`--id <id>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          uploadDestroySpecs,
+          _command,
+        );
+        await confirmDestructive(`storage upload-destroy`);
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/uploads\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+        };
+        const _response = await _client.call(
+          `delete`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, uploadDestroySpecs, { method: "delete", destructive: true });
+const uploadShowSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
+];
+storage
+  .command(`upload-show`)
+  .description(`Report the state of an upload in parts. While it is \`open\`,
+\`received_parts\` lists what is stored, so a client that lost its
+connection sends only the rest. \`scanning\` means the file is complete and
+being checked for viruses. \`completed\` carries the \`asset_id\`.
+\`infected\` and \`failed\` carry an \`error_code\`.`)
+  .option(`--id <id>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          uploadShowSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/uploads\/{id}".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, uploadShowSpecs, { method: "get" });
+const uploadCompleteSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
+];
+storage
+  .command(`upload-complete`)
+  .description(`Put the parts together and start the virus scan. The answer comes at
+once with status \`scanning\`; a large file takes minutes. Poll
+\`GET /uploads/{id}\` until it is \`completed\`, \`infected\` or \`failed\`. The
+file is in the media library only after it passed the scan. Calling this
+again is safe, and on a \`failed\` upload it starts the scan again.`)
+  .option(`--id <id>`, ``)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id } = await promptForMissing(
+          _options,
+          uploadCompleteSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/uploads\/{id}\/complete".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, uploadCompleteSpecs, { method: "post" });
+const uploadPartSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
+  { key: "number", option: "--number <number>", name: "number", type: "integer", required: true },
+];
+storage
+  .command(`upload-part`)
+  .description(`Store one part of the file. The body is the raw bytes of the part, as
+\`application/octet-stream\`, exactly as long as the upload says. The media
+type of the file is read from part 1, so part 1 goes first; the others
+may follow in any order and side by side. Sending a part again replaces
+it.`)
+  .option(`--id <id>`, ``)
+  .option(`--number <number>`, ``, parseInteger)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { id, number } = await promptForMissing(
+          _options,
+          uploadPartSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/storage\/uploads\/{id}\/parts\/{number}".replace("{id}", encodeURIComponent(simpleValue(id, false, false))).replace("{number}", encodeURIComponent(simpleValue(number, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `put`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(storage.commands.at(-1)!, uploadPartSpecs, { method: "put" });

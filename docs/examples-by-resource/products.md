@@ -426,6 +426,18 @@ revenexx products highlight-options \
     --id ''
 ```
 
+## image-alt-set
+
+Set one product image's alt text in one language
+
+```bash
+revenexx products image-alt-set \
+    --id '' \
+    --alt 'Karteikarten A6, Vorderseite' \
+    --image S1_front \
+    --locale de
+```
+
 ## manufacturer-assign
 
 Link a product to a manufacturer

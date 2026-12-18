@@ -1,3 +1,7 @@
+## v0.8.5
+
+No breaking changes. 10 new commands, 1 compatible type change.
+
 ## v0.8.4
 
 Adds 36 command groups for APIs that were already live when 0.8.3 shipped but missing from it

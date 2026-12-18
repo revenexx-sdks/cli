@@ -52,6 +52,24 @@ revenexx storage asset-update \
     --id ''
 ```
 
+## document-show
+
+Get the page render of a PDF
+
+```bash
+revenexx storage document-show \
+    --id ''
+```
+
+## document-store
+
+Render the pages of a PDF
+
+```bash
+revenexx storage document-store \
+    --id ''
+```
+
 ## asset-download
 
 Download an asset
@@ -222,6 +240,23 @@ List SFTP sync history
 revenexx storage sync-rule-history
 ```
 
+## tenant-settings-show
+
+Get tenant settings
+
+```bash
+revenexx storage tenant-settings-show
+```
+
+## tenant-settings-update
+
+Change tenant settings
+
+```bash
+revenexx storage tenant-settings-update \
+    --external-media-hosts one two three
+```
+
 ## tenant-stats
 
 Get storage statistics
@@ -236,4 +271,51 @@ Get storage usage
 
 ```bash
 revenexx storage tenant-usage
+```
+
+## upload-store
+
+Start an upload in parts
+
+```bash
+revenexx storage upload-store \
+    --file-name '' \
+    --size-bytes 1
+```
+
+## upload-destroy
+
+Abort an upload
+
+```bash
+revenexx storage upload-destroy \
+    --id ''
+```
+
+## upload-show
+
+Get an upload
+
+```bash
+revenexx storage upload-show \
+    --id ''
+```
+
+## upload-complete
+
+Complete an upload
+
+```bash
+revenexx storage upload-complete \
+    --id ''
+```
+
+## upload-part
+
+Send one part
+
+```bash
+revenexx storage upload-part \
+    --id '' \
+    --number 1
 ```

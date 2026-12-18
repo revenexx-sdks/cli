@@ -602,7 +602,7 @@ documentsKinds
   );
 registerPromptSpecs(documentsKinds.commands.at(-1)!, vocabulariesListSpecs, { method: "get" });
 const vocabulariesGetSpecs: PromptSpec[] = [
-  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary to read, as GET /documents/vocabularies names it.", type: "string", required: true, enum: ["kinds","material-categories","visibilities"], resource: { listPath: "/documents/vocabularies", hasLimit: false } },
+  { key: "name", option: "--name <name>", name: "name", description: "The vocabulary to read, as GET /documents/vocabularies names it.", type: "string", required: true, enum: ["catalog-access","kinds","material-categories","visibilities"], resource: { listPath: "/documents/vocabularies", hasLimit: false } },
 ];
 documentsKinds
   .command(`vocabularies-get`)

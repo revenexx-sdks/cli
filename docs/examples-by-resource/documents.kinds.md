@@ -77,5 +77,5 @@ Read one vocabulary with its values
 
 ```bash
 revenexx documents-kinds vocabularies-get \
-    --name kinds
+    --name catalog-access
 ```
