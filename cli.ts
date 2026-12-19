@@ -95,6 +95,13 @@ import { documentsKinds as documentsKindsService } from './lib/commands/services
 import { documentsMaterials as documentsMaterialsService } from './lib/commands/services/documents-materials.js';
 import { events as eventsService } from './lib/commands/services/events.js';
 import { forms as formsService } from './lib/commands/services/forms.js';
+import { helpAnchors as helpAnchorsService } from './lib/commands/services/help-anchors.js';
+import { helpArticles as helpArticlesService } from './lib/commands/services/help-articles.js';
+import { helpChecklists as helpChecklistsService } from './lib/commands/services/help-checklists.js';
+import { helpOnboarding as helpOnboardingService } from './lib/commands/services/help-onboarding.js';
+import { helpContent as helpContentService } from './lib/commands/services/help-content.js';
+import { helpMy as helpMyService } from './lib/commands/services/help-my.js';
+import { helpTours as helpToursService } from './lib/commands/services/help-tours.js';
 import { integrations as integrationsService } from './lib/commands/services/integrations.js';
 import { inventoriesStock as inventoriesStockService } from './lib/commands/services/inventories-stock.js';
 import { inventoriesReservations as inventoriesReservationsService } from './lib/commands/services/inventories-reservations.js';
@@ -464,6 +471,13 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(documentsMaterialsService)
         .addCommand(eventsService)
         .addCommand(formsService)
+        .addCommand(helpAnchorsService)
+        .addCommand(helpArticlesService)
+        .addCommand(helpChecklistsService)
+        .addCommand(helpOnboardingService)
+        .addCommand(helpContentService)
+        .addCommand(helpMyService)
+        .addCommand(helpToursService)
         .addCommand(integrationsService)
         .addCommand(inventoriesStockService)
         .addCommand(inventoriesReservationsService)

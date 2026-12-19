@@ -15,4 +15,3 @@ spec:
   type: library
   lifecycle: production
   owner: group:default/developer-experience
-  system: revenue-cloud

@@ -1,3 +1,7 @@
+## v0.8.6
+
+No breaking changes. 7 new command groups, 48 new commands.
+
 ## v0.8.5
 
 No breaking changes. 10 new commands, 1 compatible type change.
