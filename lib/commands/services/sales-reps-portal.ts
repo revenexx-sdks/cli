@@ -295,15 +295,24 @@ const myCustomersContactsActSpecs: PromptSpec[] = [
   { key: "organizationId", option: "--organization-id <organization-id>", name: "organization_id", description: "The customer, as the customers app knows the organization. It has to be one the signed-in rep carries.", type: "string", required: true, resource: { listPath: "/sales-reps/my/customers", hasLimit: true } },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person to act as. It has to belong to the customer in the path.", type: "string", required: true, resource: { listPath: "/sales-reps/my/customers/{organization_id}/contacts", hasLimit: true } },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Why the rep acts for this buyer, recorded in the log.", type: "string", required: false },
+  { key: "tour", option: "--tour <tour>", name: "tour", description: "The key of a tour of the help app to start in the shop. It has to be one this buyer can see. Left out or null, the handover starts none and the help app is not asked.", type: "string", required: false },
+  { key: "tourCounts", option: "--tour-counts <tour-counts>", name: "tour_counts", description: "Whether the tour counts as the buyer's own progress. Off by default: the rep is showing it. Without `tour` it has no effect.", type: "boolean", required: false, default: "false" },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 salesRepsPortal
   .command(`my-customers-contacts-act`)
-  .description(`Hand the signed-in rep a buyer session for one person of a customer they carry, and answer the shop address that opens it. In this order: one of the sales user's roles has to grant \`revenexx.sales_reps.act_for_buyer\`, the customer has to be within that key's reach (the customers they carry, their team's, or all), and the person has to belong to it; then the log entry is recorded (rep, customer, person, start, reason), and only then is the buyer session minted through the customers app's hand-off — so a session nobody can attribute never exists. A refused mint closes the entry at once. One handover per rep is open at a time: a new one ends the one before. The answer's \`url\` is the sign-in link page of the storefront serving the buyer's market (the tenant's storefronts in Experience Studio, at the page their theme declares; the setting \`act_link_url\` overrides it) carrying the sign-in secret, the landing the tenant chose (\`act_landing\`: \`home\` or \`quick_order\`), the entry's id as \`acting\`, and the market, locale and currency matching the buyer's language and country. ⚠ \`url\` is a credential for one hour and one use: hand it to the rep's browser, never log it.`)
+  .description(`Hand the signed-in rep a buyer session for one person of a customer they carry, and answer the shop address that opens it. In this order: one of the sales user's roles has to grant \`revenexx.sales_reps.act_for_buyer\`, the customer has to be within that key's reach (the customers they carry, their team's, or all), and the person has to belong to it; then the log entry is recorded (rep, customer, person, start, reason), and only then is the buyer session minted through the customers app's hand-off — so a session nobody can attribute never exists. A refused mint closes the entry at once. One handover per rep is open at a time: a new one ends the one before. The answer's \`url\` is the sign-in link page of the storefront serving the buyer's market (the tenant's storefronts in Experience Studio, at the page their theme declares; the setting \`act_link_url\` overrides it) carrying the sign-in secret, the landing the tenant chose (\`act_landing\`: \`home\` or \`quick_order\`), the entry's id as \`acting\`, and the market, locale and currency matching the buyer's language and country. With \`tour\` the shop starts that tour of the help app: it is checked as the buyer before anything is recorded, and the link carries \`tour\` and \`tour_counts\` (\`0\` or \`1\`). ⚠ \`url\` is a credential for one hour and one use: hand it to the rep's browser, never log it.`)
   .alias("sales-reps-my-customers-contacts-act")
   .option(`--organization-id <organization-id>`, `The customer, as the customers app knows the organization. It has to be one the signed-in rep carries.`)
   .option(`--contact-id <contact-id>`, `The person to act as. It has to belong to the customer in the path.`)
   .option(`--reason <reason>`, `Why the rep acts for this buyer, recorded in the log.`)
+  .option(`--tour <tour>`, `The key of a tour of the help app to start in the shop. It has to be one this buyer can see. Left out or null, the handover starts none and the help app is not asked.`)
+  .option(
+    `--tour-counts [value]`,
+    `Whether the tour counts as the buyer's own progress. Off by default: the rep is showing it. Without \`tour\` it has no effect.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
@@ -312,7 +321,7 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { organizationId, contactId, reason, idempotencyKey } = await promptForMissing(
+        const { organizationId, contactId, reason, tour, tourCounts, idempotencyKey } = await promptForMissing(
           _options,
           myCustomersContactsActSpecs,
           _command,
@@ -330,6 +339,12 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
         }
         if (reason !== undefined) {
           _payload["reason"] = reason;
+        }
+        if (tour !== undefined) {
+          _payload["tour"] = tour;
+        }
+        if (tourCounts !== undefined) {
+          _payload["tour_counts"] = tourCounts;
         }
         const _headers: Record<string, string> = {
           "content-type": "application/json",

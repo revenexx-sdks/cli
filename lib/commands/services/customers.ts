@@ -480,7 +480,7 @@ const authMfaChallengeConfirmSpecs: PromptSpec[] = [
 ];
 customers
   .command(`auth-mfa-challenge-confirm`)
-  .description(`The code the buyer typed, against the challenge it was sent for. The session becomes fully authenticated when this answers.`)
+  .description(`The code the buyer typed, against the challenge it was sent for. The session becomes fully authenticated when this answers, and the answer is the one every completed sign-in gives: the session (without its secret, which the caller already holds) and the contact.`)
   .option(`--challenge-id <challenge-id>`, `The \`\$id\` the send answered with.`)
   .option(`--code <code>`, `What the buyer typed.`)
   .option(`--session-secret <session-secret>`, `The same session the challenge was created with.`)

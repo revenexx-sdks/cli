@@ -40,6 +40,8 @@ const impersonationsListSpecs: PromptSpec[] = [
   { key: "startedAt", option: "--started-at <started-at>", name: "started_at", description: "Exact equality — this API has no range filter. To bound a period, sort with `order` and page. When the rep began acting for the buyer. Written when the entry is recorded, and it may be sent explicitly by whatever recorded it — a system that noticed afterwards must be able to say WHEN rather than when it got round to writing it down. Defaults to the moment of the write.", type: "string", required: false },
   { key: "endedAt", option: "--ended-at <ended-at>", name: "ended_at", description: "Exact equality — this API has no range filter. To bound a period, sort with `order` and page. When the rep stopped. Nullable, and a null is a FACT rather than a gap: a handover still open, or a session nobody closed — the tab was shut, the tablet went flat. It is the one value the log fills in after the write, and only once: when the rep leaves (POST /sales-reps/my/acting/leave), starts the next handover, or the shop ends the handed-over session (POST /sales-reps/acting/{id}/end). Nothing else edits an entry.", type: "string", required: false },
   { key: "reason", option: "--reason <reason>", name: "reason", description: "Filter by the exact reason recorded. An equality over free text, so it is useful for a value a system writes and not for one a person typed.", type: "string", required: false },
+  { key: "tour", option: "--tour <tour>", name: "tour", description: "Filter to rows whose `tour` is exactly this value. The tour of the help app the handover started in the shop, by its key, or null for none. Only the handover writes it, after the help app confirmed that this buyer can see the tour.", type: "string", required: false },
+  { key: "tourCounts", option: "--tour-counts <tour-counts>", name: "tour_counts", description: "Filter to rows whose `tour_counts` is exactly this value. Whether that tour counts as the buyer's own progress (`true`) or was only shown to them (`false`). Null on an entry without a tour.", type: "boolean", required: false },
   { key: "createdAt", option: "--created-at <created-at>", name: "created_at", description: "Exact equality — this API has no range filter. To bound a period, sort with `order` and page. When the row was created. Server-set: it is in no request body, and a value sent for it is ignored.", type: "string", required: false },
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped rather than refused.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0). Page with `page.total` and `page.hasMore`.", type: "integer", required: false },
@@ -57,6 +59,13 @@ salesRepsActingFor
   .option(`--started-at <started-at>`, `Exact equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the rep began acting for the buyer. Written when the entry is recorded, and it may be sent explicitly by whatever recorded it — a system that noticed afterwards must be able to say WHEN rather than when it got round to writing it down. Defaults to the moment of the write.`)
   .option(`--ended-at <ended-at>`, `Exact equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the rep stopped. Nullable, and a null is a FACT rather than a gap: a handover still open, or a session nobody closed — the tab was shut, the tablet went flat. It is the one value the log fills in after the write, and only once: when the rep leaves (POST /sales-reps/my/acting/leave), starts the next handover, or the shop ends the handed-over session (POST /sales-reps/acting/{id}/end). Nothing else edits an entry.`)
   .option(`--reason <reason>`, `Filter by the exact reason recorded. An equality over free text, so it is useful for a value a system writes and not for one a person typed.`)
+  .option(`--tour <tour>`, `Filter to rows whose \`tour\` is exactly this value. The tour of the help app the handover started in the shop, by its key, or null for none. Only the handover writes it, after the help app confirmed that this buyer can see the tour.`)
+  .option(
+    `--tour-counts [value]`,
+    `Filter to rows whose \`tour_counts\` is exactly this value. Whether that tour counts as the buyer's own progress (\`true\`) or was only shown to them (\`false\`). Null on an entry without a tour.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--created-at <created-at>`, `Exact equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the row was created. Server-set: it is in no request body, and a value sent for it is ignored.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200). A larger value is clamped rather than refused.`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0). Page with \`page.total\` and \`page.hasMore\`.`, parseInteger)
@@ -70,7 +79,7 @@ salesRepsActingFor
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, repCode, organizationId, contactId, startedAt, endedAt, reason, createdAt, limit, offset, order, filter } = await promptForMissing(
+        const { id, repCode, organizationId, contactId, startedAt, endedAt, reason, tour, tourCounts, createdAt, limit, offset, order, filter } = await promptForMissing(
           _options,
           impersonationsListSpecs,
           _command,
@@ -98,6 +107,12 @@ salesRepsActingFor
         }
         if (reason !== undefined) {
           appendQuery(_query, "reason", reason, "form", true, false);
+        }
+        if (tour !== undefined) {
+          appendQuery(_query, "tour", tour, "form", true, false);
+        }
+        if (tourCounts !== undefined) {
+          appendQuery(_query, "tour_counts", tourCounts, "form", true, false);
         }
         if (createdAt !== undefined) {
           appendQuery(_query, "created_at", createdAt, "form", true, false);
