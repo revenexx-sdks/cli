@@ -1,3 +1,7 @@
+## v0.8.8
+
+No breaking changes. 2 new commands.
+
 ## v0.8.7
 
 No breaking changes. 4 new optional flags.

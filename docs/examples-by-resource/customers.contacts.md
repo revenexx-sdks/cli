@@ -34,6 +34,15 @@ revenexx customers-contacts create \
     --email einkauf@example.com
 ```
 
+## set-passwords
+
+Set the passwords of many people
+
+```bash
+revenexx customers-contacts set-passwords \
+    --items one two three
+```
+
 ## trash-empty
 
 Empty the contact trash
@@ -67,6 +76,15 @@ Invite a contact into their company
 
 ```bash
 revenexx customers-contacts invite \
+    --contact-id ''
+```
+
+## set-password
+
+Set a person's password
+
+```bash
+revenexx customers-contacts set-password \
     --contact-id ''
 ```
 

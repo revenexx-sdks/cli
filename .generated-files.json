@@ -636,6 +636,8 @@
     "docs/examples/customers.contacts/restore-access.md",
     "docs/examples/customers.contacts/restore.md",
     "docs/examples/customers.contacts/revoke-access.md",
+    "docs/examples/customers.contacts/set-password.md",
+    "docs/examples/customers.contacts/set-passwords.md",
     "docs/examples/customers.contacts/trash-empty.md",
     "docs/examples/customers.contacts/update.md",
     "docs/examples/customers.follow-ups/contact-events-done.md",

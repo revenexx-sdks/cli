@@ -608,6 +608,66 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(customersContacts.commands.at(-1)!, createSpecs, { method: "post" });
+const setPasswordsSpecs: PromptSpec[] = [
+  { key: "items", option: "--items <items>", name: "items", description: "One entry per person.", type: "object", required: true },
+  { key: "actor", option: "--actor <actor>", name: "actor", description: "Who set them, for the timeline.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+customersContacts
+  .command(`set-passwords`)
+  .description(`What \`POST /customers/contacts/{contact_id}/password\` does, for up to 50 people in one call: a move from another shop, or a list of test logins. Each entry names one person by \`contact_id\`, \`external_id\`, \`email\` or \`username\` and carries \`password\` or \`password_hash\`. Each entry succeeds or fails on its own and the answer says which, in the order sent. Nobody is mailed. Merchant only.`)
+  .option(`--items <items>`, `One entry per person.`)
+  .option(`--actor <actor>`, `Who set them, for the timeline.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { items, actor, idempotencyKey } = await promptForMissing(
+          _options,
+          setPasswordsSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/customers\/contacts\/passwords";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (actor !== undefined) {
+          _payload["actor"] = actor;
+        }
+        if (items !== undefined) {
+          _payload["items"] = resolveBodyParam(items);
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(customersContacts.commands.at(-1)!, setPasswordsSpecs, { method: "post" });
 const trashEmptySpecs: PromptSpec[] = [
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
@@ -856,6 +916,83 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(customersContacts.commands.at(-1)!, inviteSpecs, { method: "post" });
+const setPasswordSpecs: PromptSpec[] = [
+  { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person whose password is set.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
+  { key: "actor", option: "--actor <actor>", name: "actor", description: "Who set it, for the timeline. A signed-in operator is named by the platform instead.", type: "string", required: false },
+  { key: "notify", option: "--notify <notify>", name: "notify", description: "Mail the person that their password was changed. Only a person with an email address.", type: "boolean", required: false, default: "false" },
+  { key: "password", option: "--password <password>", name: "password", description: "The new password, 8 to 256 characters. Exactly one of `password` and `password_hash`.", type: "string", required: false, secret: true },
+  { key: "passwordHash", option: "--password-hash <password-hash>", name: "password_hash", description: "A bcrypt hash from the shop the person comes from (`$2y$`, `$2a$` or `$2b$`). Taken only for a login that has no password yet.", type: "string", required: false, secret: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+customersContacts
+  .command(`set-password`)
+  .description(`For a person a mailed reset does not reach: a login by customer number without an address, a shop whose mail is not switched on yet, a move from another shop. A person without a login gets one first. \`password\` sets or replaces the password and ends every session of the login. \`password_hash\` takes over a bcrypt hash: only for a login that has no password, so an import run twice never brings back a password its owner changed since. The state is mirrored: a blocked person can sign in with it once they are let in again. The password is never answered or written on the timeline; the timeline says who set it and when. Nobody is mailed unless \`notify\` is true, and that mail does not carry the password. Merchant only.`)
+  .option(`--contact-id <contact-id>`, `The person whose password is set.`)
+  .option(`--actor <actor>`, `Who set it, for the timeline. A signed-in operator is named by the platform instead.`)
+  .option(
+    `--notify [value]`,
+    `Mail the person that their password was changed. Only a person with an email address.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--password <password>`, `The new password, 8 to 256 characters. Exactly one of \`password\` and \`password_hash\`.`)
+  .option(`--password-hash <password-hash>`, `A bcrypt hash from the shop the person comes from (\`\$2y\$\`, \`\$2a\$\` or \`\$2b\$\`). Taken only for a login that has no password yet.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { contactId, actor, notify, password, passwordHash, idempotencyKey } = await promptForMissing(
+          _options,
+          setPasswordSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/customers\/contacts\/{contact_id}\/password".replace("{contact_id}", encodeURIComponent(simpleValue(contactId, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (actor !== undefined) {
+          _payload["actor"] = actor;
+        }
+        if (notify !== undefined) {
+          _payload["notify"] = notify;
+        }
+        if (password !== undefined) {
+          _payload["password"] = password;
+        }
+        if (passwordHash !== undefined) {
+          _payload["password_hash"] = passwordHash;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(customersContacts.commands.at(-1)!, setPasswordSpecs, { method: "post" });
 const permissionsSpecs: PromptSpec[] = [
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The person whose grants are being read.", type: "string", required: true, resource: { listPath: "/customers/contacts", hasLimit: true } },
 ];
