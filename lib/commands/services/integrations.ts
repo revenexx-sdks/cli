@@ -513,7 +513,7 @@ const listDeadLettersSpecs: PromptSpec[] = [
   { key: "until", option: "--until <until>", name: "until", description: "Only firings captured at or before this instant. Must not precede `since`. Must be a valid date. Must be a date after or equal to <code>since</code>.", type: "string", required: false },
   { key: "page", option: "--page <page>", name: "page", description: "Page number to retrieve (1-based). Defaults to 1. Must be at least 1.", type: "integer", required: false },
   { key: "perPage", option: "--per-page <per-page>", name: "per_page", description: "Firings per page. Clamped to the configured maximum (100) rather than rejected.", type: "integer", required: false },
-  { key: "search", option: "--search <search>", name: "search", type: "string", required: false },
+  { key: "search", option: "--search <search>", name: "search", description: "Not accepted: missed firings are not searched by text. A request that sends a value is refused with 422.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 integrations
@@ -535,7 +535,7 @@ including the count of those still waiting.`)
   .option(`--until <until>`, `Only firings captured at or before this instant. Must not precede \`since\`. Must be a valid date. Must be a date after or equal to <code>since</code>.`)
   .option(`--page <page>`, `Page number to retrieve (1-based). Defaults to 1. Must be at least 1.`, parseInteger)
   .option(`--per-page <per-page>`, `Firings per page. Clamped to the configured maximum (100) rather than rejected.`, parseInteger)
-  .option(`--search <search>`, ``)
+  .option(`--search <search>`, `Not accepted: missed firings are not searched by text. A request that sends a value is refused with 422.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -605,7 +605,7 @@ const getDeadLettersSummarySpecs: PromptSpec[] = [
   { key: "until", option: "--until <until>", name: "until", description: "Only firings captured at or before this instant. Must not precede `since`. Must be a valid date. Must be a date after or equal to <code>since</code>.", type: "string", required: false },
   { key: "page", option: "--page <page>", name: "page", description: "Page number to retrieve (1-based). Defaults to 1. Must be at least 1.", type: "integer", required: false },
   { key: "perPage", option: "--per-page <per-page>", name: "per_page", description: "Firings per page. Clamped to the configured maximum (100) rather than rejected.", type: "integer", required: false },
-  { key: "search", option: "--search <search>", name: "search", type: "string", required: false },
+  { key: "search", option: "--search <search>", name: "search", description: "Not accepted: missed firings are not searched by text. A request that sends a value is refused with 422.", type: "string", required: false },
 ];
 integrations
   .command(`get-dead-letters-summary`)
@@ -622,7 +622,7 @@ as "not loaded yet".`)
   .option(`--until <until>`, `Only firings captured at or before this instant. Must not precede \`since\`. Must be a valid date. Must be a date after or equal to <code>since</code>.`)
   .option(`--page <page>`, `Page number to retrieve (1-based). Defaults to 1. Must be at least 1.`, parseInteger)
   .option(`--per-page <per-page>`, `Firings per page. Clamped to the configured maximum (100) rather than rejected.`, parseInteger)
-  .option(`--search <search>`, ``)
+  .option(`--search <search>`, `Not accepted: missed firings are not searched by text. A request that sends a value is refused with 422.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2813,10 +2813,10 @@ const listRunsSpecs: PromptSpec[] = [
   { key: "triggerType", option: "--trigger-type <trigger-type>", name: "trigger_type", description: "Restrict to runs started by this kind of trigger (manual, schedule, webhook, event).", type: "string", required: false, enum: ["manual","schedule","webhook","event"] },
   { key: "sort", option: "--sort <sort>", name: "sort", description: "Which order to read the list in (created_at, started_at, duration). Defaults to `created_at`. `duration` is the time between a run starting and finishing. A run the chosen column cannot describe — one that never started, or one still running — is listed last whichever direction is asked for. Ordering is always broken by the run id, so paging never repeats or loses a row.", type: "string", required: false, enum: ["created_at","started_at","duration"] },
   { key: "direction", option: "--direction <direction>", name: "direction", description: "Which way to read the order: `desc` (the default) or `asc`.", type: "string", required: false, enum: ["asc","desc"] },
-  { key: "workflowIdQuery", option: "--workflow-id-query <workflow-id-query>", name: "workflow_id_query", type: "string", required: false },
-  { key: "since", option: "--since <since>", name: "since", type: "string", required: false },
-  { key: "until", option: "--until <until>", name: "until", type: "string", required: false },
-  { key: "search", option: "--search <search>", name: "search", type: "string", required: false },
+  { key: "workflowIdQuery", option: "--workflow-id-query <workflow-id-query>", name: "workflow_id_query", description: "Not accepted here: the path already names the workflow. A request that sends a value is refused with 422.", type: "string", required: false },
+  { key: "since", option: "--since <since>", name: "since", description: "Not accepted here. A request that sends a value is refused with 422. To narrow by time, use the tenant-wide run list and set its `workflow_id`.", type: "string", required: false },
+  { key: "until", option: "--until <until>", name: "until", description: "Not accepted here. A request that sends a value is refused with 422. To narrow by time, use the tenant-wide run list and set its `workflow_id`.", type: "string", required: false },
+  { key: "search", option: "--search <search>", name: "search", description: "Not accepted here. A request that sends a value is refused with 422. The tenant-wide run list searches by workflow name.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 integrations
@@ -2835,10 +2835,10 @@ and the total counts what the narrowing leaves.`)
   .option(`--trigger-type <trigger-type>`, `Restrict to runs started by this kind of trigger (manual, schedule, webhook, event).`)
   .option(`--sort <sort>`, `Which order to read the list in (created_at, started_at, duration). Defaults to \`created_at\`. \`duration\` is the time between a run starting and finishing. A run the chosen column cannot describe — one that never started, or one still running — is listed last whichever direction is asked for. Ordering is always broken by the run id, so paging never repeats or loses a row.`)
   .option(`--direction <direction>`, `Which way to read the order: \`desc\` (the default) or \`asc\`.`)
-  .option(`--workflow-id-query <workflow-id-query>`, ``)
-  .option(`--since <since>`, ``)
-  .option(`--until <until>`, ``)
-  .option(`--search <search>`, ``)
+  .option(`--workflow-id-query <workflow-id-query>`, `Not accepted here: the path already names the workflow. A request that sends a value is refused with 422.`)
+  .option(`--since <since>`, `Not accepted here. A request that sends a value is refused with 422. To narrow by time, use the tenant-wide run list and set its \`workflow_id\`.`)
+  .option(`--until <until>`, `Not accepted here. A request that sends a value is refused with 422. To narrow by time, use the tenant-wide run list and set its \`workflow_id\`.`)
+  .option(`--search <search>`, `Not accepted here. A request that sends a value is refused with 422. The tenant-wide run list searches by workflow name.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,

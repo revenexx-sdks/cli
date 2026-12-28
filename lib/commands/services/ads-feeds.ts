@@ -141,7 +141,7 @@ const createSpecs: PromptSpec[] = [
 ];
 adsFeeds
   .command(`create`)
-  .description(`Name the seo feed of a market for a destination`)
+  .description(`Names the product feed a market hands to a destination. \`market\`, \`destination\` and either \`feed_id\` or an http(s) \`feed_url\` are required, each refused with its own 400 code when missing or wrong. A market that already has a feed for the destination is refused with 409 \`feed_exists\`. The reference starts active, and the feed itself is not built or checked here.`)
   .option(`--destination <destination>`, `\`google_merchant_center\`, \`meta_catalog\`, \`linkedin\` or \`other\`.`)
   .option(`--market <market>`, `The market code.`)
   .option(
@@ -225,7 +225,7 @@ const deleteSpecs: PromptSpec[] = [
 ];
 adsFeeds
   .command(`delete`)
-  .description(`Remove a feed reference`)
+  .description(`Removes the feed reference for good; the feed itself is not touched. To switch a reference off and keep it, set \`active: false\`. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -269,7 +269,7 @@ const getSpecs: PromptSpec[] = [
 ];
 adsFeeds
   .command(`get`)
-  .description(`Read one feed reference`)
+  .description(`Returns one feed reference. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -312,7 +312,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 adsFeeds
   .command(`update`)
-  .description(`Change a feed reference`)
+  .description(`Changes the fields the body names. Another \`market\` or \`destination\` is refused with 400 \`feed_fixed\`. The result must still name the feed by \`feed_id\` or \`feed_url\` (400 \`feed_source_required\`), and a \`feed_url\` must be an http(s) address (400 \`feed_url_invalid\`).`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
     `--active [value]`,

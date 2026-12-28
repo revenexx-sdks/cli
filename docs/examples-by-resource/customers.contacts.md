@@ -189,6 +189,15 @@ revenexx customers-contacts restore \
     --id ''
 ```
 
+## my-account-close
+
+Close the signed-in buyer's own account
+
+```bash
+revenexx customers-contacts my-account-close \
+    --confirm true
+```
+
 ## my-preferences-get
 
 Read the signed-in buyer's order preferences

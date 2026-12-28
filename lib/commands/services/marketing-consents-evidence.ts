@@ -36,7 +36,7 @@ const consentEventsListSpecs: PromptSpec[] = [
   { key: "subscriptionId", option: "--subscription-id <subscription-id>", name: "subscription_id", description: "Filter to rows whose `subscription_id` is exactly this value. The subscription this fact belongs to.", type: "string", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "Filter to rows whose `contact_id` is exactly this value. The `customers` contact holding the address. Null until one exists — a sign-up creates one at lifecycle stage `subscriber` — and after an erasure.", type: "string", required: false },
   { key: "subscriptionTypeId", option: "--subscription-type-id <subscription-type-id>", name: "subscription_type_id", description: "Filter to rows whose `subscription_type_id` is exactly this value. The subscription type this row belongs to.", type: "string", required: false },
-  { key: "channel", option: "--channel <channel>", name: "channel", description: "Filter to rows whose `channel` is exactly this value. How the address is reached: email, sms or whatsapp.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Filter to rows whose `channel` is exactly this value. How the address is reached: email, sms or whatsapp.", type: "string", required: false, enum: ["email","sms","whatsapp","push"] },
   { key: "addressHash", option: "--address-hash <address-hash>", name: "address_hash", description: "Filter to rows whose `address_hash` is exactly this value. SHA-256 of the normalised address, hex. Every lookup goes through it, and it is the only part of the address an erasure keeps.", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", description: "Filter to rows whose `kind` is exactly this value. What happened: requested, confirmation_sent, confirmed, withdrawn, lapsed, imported, basis_changed or erased.", type: "string", required: false, enum: ["requested","confirmation_sent","confirmed","withdrawn","lapsed","imported","basis_changed","erased"] },
   { key: "source", option: "--source <source>", name: "source", description: "Filter to rows whose `source` is exactly this value. Where it came from: form, storefront (a shop sign-up box), import, admin, unsubscribe_header (RFC 8058 one-click), preference_centre, order, complaint (a spam report) — and, on events only, system (the lapse job).", type: "string", required: false, enum: ["form","storefront","import","admin","unsubscribe_header","preference_centre","order","complaint","system"] },
@@ -263,7 +263,7 @@ const contactsEraseSpecs: PromptSpec[] = [
 ];
 marketingConsentsEvidence
   .command(`contacts-erase`)
-  .description(`An erasure request (Art. 17 GDPR). Withdraws every open subscription first (so the sequencer suppresses), then removes address, contact, IP, browser and page from every row and keeps type, basis, times and the address hash — so eligibility answers \`erased\` and an import cannot bring the address back. Publishes \`consents.erased\` per address.`)
+  .description(`An erasure request (Art. 17 GDPR). Withdraws every open subscription first (so the sequencer suppresses), then removes address, contact, IP, browser and page from every row and keeps type, basis, times and the address hash — so eligibility answers \`erased\` and an import cannot bring the address back. A push consent's withdrawal is reported to the sequencer's push consent register; its row keeps the \`contact:<id>\` address only until the register confirmed it. Publishes \`consents.erased\` per address.`)
   .alias("marketing-consents-contacts-erase")
   .option(`--contact-id <contact-id>`, `The contact.`)
   .option(`--body <body>`, `Request body`)
@@ -481,7 +481,7 @@ const importsCreateSpecs: PromptSpec[] = [
   { key: "proofNote", option: "--proof-note <proof-note>", name: "proof_note", description: "Where the consent of these addresses is documented: system, period, form. Required, because an import without it is a claim without proof.", type: "string", required: true },
   { key: "rows", option: "--rows <rows>", name: "rows", description: "Up to 1000 rows.", type: "object", required: true },
   { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The code of the type.", type: "string", required: true },
-  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp","push"] },
   { key: "fileRef", option: "--file-ref <file-ref>", name: "file_ref", description: "Which file the rows came from, in the uploader's words.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
@@ -653,7 +653,7 @@ const lapseRunSpecs: PromptSpec[] = [
 ];
 marketingConsentsEvidence
   .command(`lapse-run`)
-  .description(`Turns every pending subscription whose link expired into lapsed — no reminder is sent — and retries suppressions the sequencer did not receive. Bounded per call; the hourly \`lapse-pending\` schedule runs it.`)
+  .description(`Turns every pending subscription whose link expired into lapsed — no reminder is sent — retries suppressions the sequencer did not receive, and reports to the sequencer's push consent register every buyer whose push change it has not confirmed or whose push state changed without a change of their own (the channel switched, a type archived). Bounded per call; the hourly \`lapse-pending\` schedule runs it.`)
   .alias("marketing-consents-lapse-run")
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -701,6 +701,60 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(marketingConsentsEvidence.commands.at(-1)!, lapseRunSpecs, { method: "post" });
+const pushRegisterRunSpecs: PromptSpec[] = [
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+marketingConsentsEvidence
+  .command(`push-register-run`)
+  .description(`The backfill for marketing by push: sends every buyer's push state — granted while the channel is switched on and an active type offered by push allows the buyer — to the sequencer's push consent register, with the time of the buyer's latest consent change, whether or not it changed. Idempotent: the register keeps the newer change and ignores one it holds. The hourly \`lapse-pending\` schedule sends only what changed.`)
+  .alias("marketing-consents-push-register-run")
+  .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
+        }
+        const { body, idempotencyKey } = await promptForMissing(
+          _options,
+          pushRegisterRunSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/marketing-consents\/push-register\/run";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsEvidence.commands.at(-1)!, pushRegisterRunSpecs, { method: "post" });
 const sweepRunSpecs: PromptSpec[] = [
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },

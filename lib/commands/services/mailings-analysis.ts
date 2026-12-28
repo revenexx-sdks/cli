@@ -113,7 +113,7 @@ const getClickSpecs: PromptSpec[] = [
 ];
 mailingsAnalysis
   .command(`get-click`)
-  .description(`Read one clicked link`)
+  .description(`Returns one clicked link of one mailing with its clicks, unique clickers and the first and latest click. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -245,7 +245,7 @@ const getEngagementSpecs: PromptSpec[] = [
 ];
 mailingsAnalysis
   .command(`get-engagement`)
-  .description(`Read one recorded reaction`)
+  .description(`Returns one recorded reaction to a mailing, such as a delivery, an open or a click, with the address and the time. An open by a machine has \`is_machine\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -510,7 +510,7 @@ const getStatsSpecs: PromptSpec[] = [
 ];
 mailingsAnalysis
   .command(`get-stats`)
-  .description(`Read one figures row`)
+  .description(`Returns one figures row, the stored counters of a mailing: delivered, bounced, opened, clicked, unsubscribed, complained and revenue. The id is that of the row, not of the mailing. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

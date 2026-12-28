@@ -1,3 +1,8 @@
+## v0.8.9
+
+No breaking changes. 1 new command group, 16 new commands, 22 new optional flags, 12 compatible type
+changes.
+
 ## v0.8.8
 
 No breaking changes. 2 new commands.

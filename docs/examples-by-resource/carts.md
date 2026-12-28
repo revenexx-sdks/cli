@@ -168,3 +168,12 @@ Reopen an abandoned cart
 revenexx carts reopen \
     --id ''
 ```
+
+## reprice
+
+Bring a cart to today's prices
+
+```bash
+revenexx carts reprice \
+    --id ''
+```

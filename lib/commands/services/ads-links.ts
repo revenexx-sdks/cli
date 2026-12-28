@@ -132,7 +132,7 @@ const createSpecs: PromptSpec[] = [
 ];
 adsLinks
   .command(`create`)
-  .description(`List an ad campaign`)
+  .description(`Lists an ad campaign of an ad account, mapped to a campaign when \`campaign_id\` is given. \`ad_account_id\` and \`external_campaign_id\` are required. An ad campaign already listed for the account is refused with 409 \`link_exists\`, and an account in the trash with 409 \`in_trash\`. A spend import also lists ad campaigns it has not seen before.`)
   .option(`--ad-account-id <ad-account-id>`, `The ad account this row belongs to.`)
   .option(`--external-campaign-id <external-campaign-id>`, `The ad campaign id on the platform.`)
   .option(`--campaign-id <campaign-id>`, `The campaign, as the campaigns app knows it.`)
@@ -215,7 +215,7 @@ const deleteSpecs: PromptSpec[] = [
 ];
 adsLinks
   .command(`delete`)
-  .description(`Remove an ad campaign without spend`)
+  .description(`Removes the link for good. A link with imported spend is refused with 409 \`link_in_use\`. A later spend import of the same ad campaign lists it again.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -259,7 +259,7 @@ const getSpecs: PromptSpec[] = [
 ];
 adsLinks
   .command(`get`)
-  .description(`Read one ad campaign link`)
+  .description(`Returns one ad campaign link with the campaign it is mapped to, if any. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -303,7 +303,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 adsLinks
   .command(`update`)
-  .description(`Map an ad campaign to a campaign`)
+  .description(`Changes \`campaign_id\`, \`external_name\` or \`metadata\`; other fields are ignored. A new campaign moves the imported spend of the ad campaign to it, books it there and books the previous campaign again without it; the answer then carries \`rebooked\`. An empty or null \`campaign_id\` removes the mapping. A link of an account in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--ad-account-id <ad-account-id>`, `The ad account this row belongs to.`)
   .option(`--campaign-id <campaign-id>`, `The campaign, as the campaigns app knows it.`)

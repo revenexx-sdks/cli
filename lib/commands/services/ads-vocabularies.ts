@@ -35,7 +35,7 @@ const listSpecs: PromptSpec[] = [
 ];
 adsVocabularies
   .command(`list`)
-  .description(`List the closed vocabularies this app enforces`)
+  .description(`Lists the closed value sets this app uses, such as platforms and conversion states, with their titles in English and German. Read one by name for its values.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -82,7 +82,7 @@ const getSpecs: PromptSpec[] = [
 ];
 adsVocabularies
   .command(`get`)
-  .description(`Read one vocabulary with its values and labels`)
+  .description(`Returns every value of one set with its title in English and German, a tone and whether the value is final. An unknown name answers 404.`)
   .option(`--name <name>`, `e.g. conversion-states`)
   .action(
     actionRunner(

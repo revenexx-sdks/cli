@@ -1,5 +1,13 @@
 # auth
 
+## get-app-config
+
+Read an app's published configuration
+
+```bash
+revenexx auth get-app-config
+```
+
 ## register-device
 
 Register a push device

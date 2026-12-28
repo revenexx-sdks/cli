@@ -25,7 +25,7 @@ import {
 export const adsAccounts = commandGroup("ads-accounts")
   .description(
     commandDescriptions["adsAccounts"] ??
-      `Ad accounts on Meta, Google Ads and LinkedIn, each backed by an Integration Studio connection. Platform and account id are fixed once added.`,
+      `Ad accounts on Meta, Google Ads and LinkedIn, used with the merchant's own login or served by a partner's workflow. Platform and account id are fixed once added.`,
   )
   .configureHelp({
     ...hiddenAliasHelp,
@@ -51,6 +51,11 @@ const listSpecs: PromptSpec[] = [
   { key: "deletedById", option: "--deleted-by-id <deleted-by-id>", name: "deleted_by_id", description: "Keep only rows whose `deleted_by_id` equals this.", type: "string", required: false },
   { key: "trashBatch", option: "--trash-batch <trash-batch>", name: "trash_batch", description: "Keep only rows whose `trash_batch` equals this.", type: "string", required: false },
   { key: "purgeBlockedReason", option: "--purge-blocked-reason <purge-blocked-reason>", name: "purge_blocked_reason", description: "Keep only rows whose `purge_blocked_reason` equals this.", type: "string", required: false },
+  { key: "connectionSource", option: "--connection-source <connection-source>", name: "connection_source", description: "Keep only rows whose `connection_source` equals this.", type: "string", required: false },
+  { key: "managerAccountId", option: "--manager-account-id <manager-account-id>", name: "manager_account_id", description: "Keep only rows whose `manager_account_id` equals this.", type: "string", required: false },
+  { key: "customerTermsAccepted", option: "--customer-terms-accepted <customer-terms-accepted>", name: "customer_terms_accepted", description: "Keep only rows whose `customer_terms_accepted` equals this.", type: "string", required: false },
+  { key: "problem", option: "--problem <problem>", name: "problem", description: "Keep only rows whose `problem` equals this.", type: "string", required: false },
+  { key: "spendThrough", option: "--spend-through <spend-through>", name: "spend_through", description: "Keep only rows whose `spend_through` equals this.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 adsAccounts
@@ -74,6 +79,11 @@ adsAccounts
   .option(`--deleted-by-id <deleted-by-id>`, `Keep only rows whose \`deleted_by_id\` equals this.`)
   .option(`--trash-batch <trash-batch>`, `Keep only rows whose \`trash_batch\` equals this.`)
   .option(`--purge-blocked-reason <purge-blocked-reason>`, `Keep only rows whose \`purge_blocked_reason\` equals this.`)
+  .option(`--connection-source <connection-source>`, `Keep only rows whose \`connection_source\` equals this.`)
+  .option(`--manager-account-id <manager-account-id>`, `Keep only rows whose \`manager_account_id\` equals this.`)
+  .option(`--customer-terms-accepted <customer-terms-accepted>`, `Keep only rows whose \`customer_terms_accepted\` equals this.`)
+  .option(`--problem <problem>`, `Keep only rows whose \`problem\` equals this.`)
+  .option(`--spend-through <spend-through>`, `Keep only rows whose \`spend_through\` equals this.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -83,7 +93,7 @@ adsAccounts
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, trashed, id, platform, externalAccountId, name, connectionRef, status, currency, lastError, clicksTotal, conversionsTotal, deletedBy, deletedById, trashBatch, purgeBlockedReason, filter } = await promptForMissing(
+        const { limit, offset, order, trashed, id, platform, externalAccountId, name, connectionRef, status, currency, lastError, clicksTotal, conversionsTotal, deletedBy, deletedById, trashBatch, purgeBlockedReason, connectionSource, managerAccountId, customerTermsAccepted, problem, spendThrough, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -118,6 +128,15 @@ adsAccounts
         if (connectionRef !== undefined) {
           appendQuery(_query, "connection_ref", connectionRef, "form", true, false);
         }
+        if (connectionSource !== undefined) {
+          appendQuery(_query, "connection_source", connectionSource, "form", true, false);
+        }
+        if (managerAccountId !== undefined) {
+          appendQuery(_query, "manager_account_id", managerAccountId, "form", true, false);
+        }
+        if (customerTermsAccepted !== undefined) {
+          appendQuery(_query, "customer_terms_accepted", customerTermsAccepted, "form", true, false);
+        }
         if (status !== undefined) {
           appendQuery(_query, "status", status, "form", true, false);
         }
@@ -126,6 +145,12 @@ adsAccounts
         }
         if (lastError !== undefined) {
           appendQuery(_query, "last_error", lastError, "form", true, false);
+        }
+        if (problem !== undefined) {
+          appendQuery(_query, "problem", problem, "form", true, false);
+        }
+        if (spendThrough !== undefined) {
+          appendQuery(_query, "spend_through", spendThrough, "form", true, false);
         }
         if (clicksTotal !== undefined) {
           appendQuery(_query, "clicks_total", clicksTotal, "form", true, false);
@@ -174,7 +199,7 @@ const createSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "What the merchant calls the account.", type: "string", required: true },
   { key: "platform", option: "--platform <platform>", name: "platform", description: "`meta`, `google_ads` or `linkedin`.", type: "string", required: true, enum: ["meta","google_ads","linkedin"] },
   { key: "clicksTotal", option: "--clicks-total <clicks-total>", name: "clicks_total", description: "All clicks the spend imports reported. Recounted with spend_total.", type: "integer", required: false },
-  { key: "connectionRef", option: "--connection-ref <connection-ref>", name: "connection_ref", description: "The Integration Studio connection that holds the platform login. Without one the account is not connected.", type: "string", required: false },
+  { key: "connectionRef", option: "--connection-ref <connection-ref>", name: "connection_ref", description: "The connection a partner's workflow uses. Empty for an account used with the merchant's own login.", type: "string", required: false },
   { key: "conversionValueTotal", option: "--conversion-value-total <conversion-value-total>", name: "conversion_value_total", description: "The value of those conversions in the account's currency. Recounted with spend_total.", type: "number", required: false },
   { key: "conversionsTotal", option: "--conversions-total <conversions-total>", name: "conversions_total", description: "Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.", type: "integer", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Three-letter currency code, e.g. EUR.", type: "string", required: false },
@@ -185,16 +210,17 @@ const createSpecs: PromptSpec[] = [
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "spendTotal", option: "--spend-total <spend-total>", name: "spend_total", description: "All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.", type: "number", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "customerTermsAccepted", option: "--customer-terms-accepted <customer-terms-accepted>", name: "customer_terms_accepted", description: "Google Ads: the merchant confirmed Google's customer data terms. Without it no audience is uploaded with the own login.", type: "boolean", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 adsAccounts
   .command(`create`)
-  .description(`Add an ad account`)
+  .description(`Adds an ad account. \`platform\`, \`external_account_id\` and \`name\` are required, and \`currency\` defaults to EUR. With a \`connection_ref\` the account starts as \`connected\`, without one as \`disconnected\`; status and totals sent in the body are ignored. An account that already exists is refused with 409 \`account_exists\`, or 409 \`in_trash\` when it is in the trash.`)
   .option(`--external-account-id <external-account-id>`, `The account id on the platform (ad account, customer id, LinkedIn account).`)
   .option(`--name <name>`, `What the merchant calls the account.`)
   .option(`--platform <platform>`, `\`meta\`, \`google_ads\` or \`linkedin\`.`)
   .option(`--clicks-total <clicks-total>`, `All clicks the spend imports reported. Recounted with spend_total.`, parseInteger)
-  .option(`--connection-ref <connection-ref>`, `The Integration Studio connection that holds the platform login. Without one the account is not connected.`)
+  .option(`--connection-ref <connection-ref>`, `The connection a partner's workflow uses. Empty for an account used with the merchant's own login.`)
   .option(`--conversion-value-total <conversion-value-total>`, `The value of those conversions in the account's currency. Recounted with spend_total.`, parseNumber)
   .option(`--conversions-total <conversions-total>`, `Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.`, parseInteger)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
@@ -209,11 +235,17 @@ adsAccounts
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(
+    `--customer-terms-accepted [value]`,
+    `Google Ads: the merchant confirmed Google's customer data terms. Without it no audience is uploaded with the own login.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { externalAccountId, name, platform, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalRefs, figuresAt, metadata, roas, sourceSyncedAt, spendTotal, idempotencyKey, sourceData } = await promptForMissing(
+        const { externalAccountId, name, platform, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalRefs, figuresAt, metadata, roas, sourceSyncedAt, spendTotal, idempotencyKey, customerTermsAccepted, sourceData } = await promptForMissing(
           _options,
           createSpecs,
           _command,
@@ -243,6 +275,9 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
         }
         if (currency !== undefined) {
           _payload["currency"] = currency;
+        }
+        if (customerTermsAccepted !== undefined) {
+          _payload["customer_terms_accepted"] = customerTermsAccepted;
         }
         if (externalAccountId !== undefined) {
           _payload["external_account_id"] = externalAccountId;
@@ -428,7 +463,7 @@ const getSpecs: PromptSpec[] = [
 ];
 adsAccounts
   .command(`get`)
-  .description(`Read one ad account`)
+  .description(`Returns one ad account with its connection state and its spend, click and conversion totals. The totals are recounted by the hourly run and after a spend import. An account in the trash is still returned, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -461,7 +496,7 @@ registerPromptSpecs(adsAccounts.commands.at(-1)!, getSpecs, { method: "get" });
 const updateSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
   { key: "clicksTotal", option: "--clicks-total <clicks-total>", name: "clicks_total", description: "All clicks the spend imports reported. Recounted with spend_total.", type: "integer", required: false },
-  { key: "connectionRef", option: "--connection-ref <connection-ref>", name: "connection_ref", description: "The Integration Studio connection that holds the platform login. Without one the account is not connected.", type: "string", required: false },
+  { key: "connectionRef", option: "--connection-ref <connection-ref>", name: "connection_ref", description: "The connection a partner's workflow uses. Empty for an account used with the merchant's own login.", type: "string", required: false },
   { key: "conversionValueTotal", option: "--conversion-value-total <conversion-value-total>", name: "conversion_value_total", description: "The value of those conversions in the account's currency. Recounted with spend_total.", type: "number", required: false },
   { key: "conversionsTotal", option: "--conversions-total <conversions-total>", name: "conversions_total", description: "Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.", type: "integer", required: false },
   { key: "currency", option: "--currency <currency>", name: "currency", description: "Three-letter currency code, e.g. EUR.", type: "string", required: false },
@@ -475,14 +510,15 @@ const updateSpecs: PromptSpec[] = [
   { key: "sourceSyncedAt", option: "--source-synced-at <source-synced-at>", name: "source_synced_at", description: "When a sync last wrote this record from its source system. Null for a record only ever kept here.", type: "string", required: false },
   { key: "spendTotal", option: "--spend-total <spend-total>", name: "spend_total", description: "All spend imported for the account, in its currency. Recounted by the hourly run and after each spend import; never written by a caller.", type: "number", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+  { key: "customerTermsAccepted", option: "--customer-terms-accepted <customer-terms-accepted>", name: "customer_terms_accepted", description: "Google Ads: the merchant confirmed Google's customer data terms. Without it no audience is uploaded with the own login.", type: "boolean", required: false },
   { key: "sourceData", option: "--source-data <source-data>", name: "source_data", description: "The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.", type: "object", required: false },
 ];
 adsAccounts
   .command(`update`)
-  .description(`Rename an ad account or change its connection`)
+  .description(`Changes the fields the body names; status and totals are ignored. Another \`platform\` or \`external_account_id\` is refused with 400 \`account_fixed\`. A new \`connection_ref\` sets the status to \`connected\`, or \`disconnected\` when it is empty, and clears \`last_error\`; the same value leaves both as they are. An account in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--clicks-total <clicks-total>`, `All clicks the spend imports reported. Recounted with spend_total.`, parseInteger)
-  .option(`--connection-ref <connection-ref>`, `The Integration Studio connection that holds the platform login. Without one the account is not connected.`)
+  .option(`--connection-ref <connection-ref>`, `The connection a partner's workflow uses. Empty for an account used with the merchant's own login.`)
   .option(`--conversion-value-total <conversion-value-total>`, `The value of those conversions in the account's currency. Recounted with spend_total.`, parseNumber)
   .option(`--conversions-total <conversions-total>`, `Conversions recorded with consent — skipped ones not counted. Recounted with spend_total.`, parseInteger)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
@@ -500,11 +536,17 @@ adsAccounts
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
 
 Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .option(
+    `--customer-terms-accepted [value]`,
+    `Google Ads: the merchant confirmed Google's customer data terms. Without it no audience is uploaded with the own login.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
   .option(`--source-data <source-data>`, `The source system's own view of the record as the last sync saw it, kept for reconciliation. Nothing in this app reads it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalAccountId, externalRefs, figuresAt, metadata, name, platform, roas, sourceSyncedAt, spendTotal, idempotencyKey, sourceData } = await promptForMissing(
+        const { id, clicksTotal, connectionRef, conversionValueTotal, conversionsTotal, currency, externalAccountId, externalRefs, figuresAt, metadata, name, platform, roas, sourceSyncedAt, spendTotal, idempotencyKey, customerTermsAccepted, sourceData } = await promptForMissing(
           _options,
           updateSpecs,
           _command,
@@ -534,6 +576,9 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
         }
         if (currency !== undefined) {
           _payload["currency"] = currency;
+        }
+        if (customerTermsAccepted !== undefined) {
+          _payload["customer_terms_accepted"] = customerTermsAccepted;
         }
         if (externalAccountId !== undefined) {
           _payload["external_account_id"] = externalAccountId;
@@ -585,6 +630,61 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(adsAccounts.commands.at(-1)!, updateSpecs, { method: "put" });
+const connectSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+adsAccounts
+  .command(`connect`)
+  .description(`Checks that the login reaches the account and clears its problem. An account a partner served is served by this app from then on, and nothing is announced for it any more.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
+        }
+        const { id, body, idempotencyKey } = await promptForMissing(
+          _options,
+          connectSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/ads\/accounts\/{id}\/connect".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(adsAccounts.commands.at(-1)!, connectSpecs, { method: "post" });
 const restoreSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
@@ -629,6 +729,61 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(adsAccounts.commands.at(-1)!, restoreSpecs, { method: "post" });
+const importSpendSpecs: PromptSpec[] = [
+  { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
+  { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+adsAccounts
+  .command(`import-spend`)
+  .description(`The first import reads 30 days, a later one the last week again. \`finished\` is false when it needs longer than one call: the next run continues.`)
+  .option(`--id <id>`, `The row id, as it came back from the list.`)
+  .option(`--body <body>`, `Request body`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        // The global --data is the documented body flag: let it satisfy the
+        // required --body before promptForMissing() asks for it.
+        if (cliConfig.data !== undefined) {
+          (_options as Record<string, unknown>)["body"] ??= cliConfig.data;
+        }
+        const { id, body, idempotencyKey } = await promptForMissing(
+          _options,
+          importSpendSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/ads\/accounts\/{id}\/spend\/import".replace("{id}", encodeURIComponent(simpleValue(id, false, false)));
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (body !== undefined || cliConfig.data !== undefined) {
+          Object.assign(_payload, resolveBodyParam(body ?? cliConfig.data));
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(adsAccounts.commands.at(-1)!, importSpendSpecs, { method: "post" });
 const statusSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "The row id, as it came back from the list.", type: "string", required: true, resource: { listPath: "/ads/accounts", hasLimit: true } },
   { key: "status", option: "--status <status>", name: "status", type: "string", required: true, enum: ["connected","error","disconnected"] },

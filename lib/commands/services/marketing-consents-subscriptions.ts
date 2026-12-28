@@ -154,17 +154,17 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, contactsLinkRunSpecs, { method: "post" });
 const eligibilityCheckSpecs: PromptSpec[] = [
   { key: "recipients", option: "--recipients <recipients>", name: "recipients", description: "Up to 500 recipients.", type: "object", required: true },
-  { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The code of the type the send is under.", type: "string", required: true },
-  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp","push"] },
+  { key: "subscriptionType", option: "--subscription-type <subscription-type>", name: "subscription_type", description: "The code of the type the send is under. Required except on push.", type: "string", required: false },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
   .command(`eligibility-check`)
-  .description(`The one call \`mailings\` and \`journeys\` make before every batch. Per recipient: allowed or not, with the legal basis or the reason. Only a confirmed subscription allows; \`contract\` never does; \`existing_customer\` only on a type that allows it; an erased address answers \`erased\`. At most 500 recipients per call. The sequencer's suppression stays the last refusal at send time.`)
+  .description(`The one call \`mailings\` and \`journeys\` make before every batch, and the messaging service before every marketing push to a person. Per recipient: allowed or not, with the legal basis or the reason. Only a confirmed subscription allows; \`contract\` never does; \`existing_customer\` only on a type that allows it; an erased address answers \`erased\`. At most 500 recipients per call. The sequencer's suppression stays the last refusal at send time. On \`channel: push\` a recipient is the person \`contact:<id>\` (or \`contact_id\`), the type is optional — without one, any active type offered by push whose consent allows answers yes, and the item names it — and while the tenant has marketing by push switched off every recipient is refused for \`push_channel_disabled\`.`)
   .alias("marketing-consents-eligibility-check")
   .option(`--recipients <recipients>`, `Up to 500 recipients.`)
-  .option(`--subscription-type <subscription-type>`, `The code of the type the send is under.`)
   .option(`--channel <channel>`, `Defaults to email.`)
+  .option(`--subscription-type <subscription-type>`, `The code of the type the send is under. Required except on push.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
@@ -173,7 +173,7 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { recipients, subscriptionType, channel, idempotencyKey } = await promptForMissing(
+        const { recipients, channel, subscriptionType, idempotencyKey } = await promptForMissing(
           _options,
           eligibilityCheckSpecs,
           _command,
@@ -259,7 +259,7 @@ marketingConsentsSubscriptions
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, setupOverviewSpecs, { method: "get" });
 const preferencesLinksSpecs: PromptSpec[] = [
   { key: "recipients", option: "--recipients <recipients>", name: "recipients", description: "Up to 500.", type: "object", required: true },
-  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email.", type: "string", required: false, enum: ["email","sms","whatsapp","push"] },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
@@ -442,10 +442,130 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, preferencesUpdateSpecs, { method: "post" });
+const pushConsentGetSpecs: PromptSpec[] = [
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "The language for labels and wording (default de).", type: "string", required: false },
+];
+marketingConsentsSubscriptions
+  .command(`push-consent-get`)
+  .description(`For the shop's and the app's push toggles: every active type offered by push, where the signed-in buyer stands on each, the wording to show, and whether the tenant has the channel switched on. The buyer is the contact the gateway named; nobody reads another buyer's push consent here.`)
+  .alias("marketing-consents-push-consent-get")
+  .option(`--locale <locale>`, `The language for labels and wording (default de).`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { locale } = await promptForMissing(
+          _options,
+          pushConsentGetSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/marketing-consents\/push-consent";
+        const _query: QueryPair[] = [];
+        if (locale !== undefined) {
+          appendQuery(_query, "locale", locale, "form", true, false);
+        }
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, pushConsentGetSpecs, { method: "get" });
+const pushConsentUpdateSpecs: PromptSpec[] = [
+  { key: "choices", option: "--choices <choices>", name: "choices", description: "The choices.", type: "object", required: false },
+  { key: "ip", option: "--ip <ip>", name: "ip", description: "The buyer's IP address, as the shop or app saw it.", type: "string", required: false },
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "The language of the screen.", type: "string", required: false },
+  { key: "unsubscribeAll", option: "--unsubscribe-all <unsubscribe-all>", name: "unsubscribe_all", description: "Withdraw every push consent.", type: "boolean", required: false },
+  { key: "userAgent", option: "--user-agent <user-agent>", name: "user_agent", description: "The buyer's browser or app.", type: "string", required: false },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+marketingConsentsSubscriptions
+  .command(`push-consent-update`)
+  .description(`Per type: \`subscribed: true\` gives the buyer's consent to marketing by push, confirmed at once on \`consent_single\` with the proof (source storefront, the wording version, IP and browser when sent); \`subscribed: false\` withdraws at once. \`unsubscribe_all: true\` withdraws every push consent. Consent for push is kept apart from e-mail, SMS and WhatsApp. While the tenant has marketing by push switched off, a yes is refused and a no still works: a no in the same request is applied, and the yes is answered as \`refused\` with reason \`push_channel_disabled\`.`)
+  .alias("marketing-consents-push-consent-update")
+  .option(`--choices <choices>`, `The choices.`)
+  .option(`--ip <ip>`, `The buyer's IP address, as the shop or app saw it.`)
+  .option(`--locale <locale>`, `The language of the screen.`)
+  .option(
+    `--unsubscribe-all [value]`,
+    `Withdraw every push consent.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(`--user-agent <user-agent>`, `The buyer's browser or app.`)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { choices, ip, locale, unsubscribeAll, userAgent, idempotencyKey } = await promptForMissing(
+          _options,
+          pushConsentUpdateSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/marketing-consents\/push-consent";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (choices !== undefined) {
+          _payload["choices"] = resolveBodyParam(choices);
+        }
+        if (ip !== undefined) {
+          _payload["ip"] = ip;
+        }
+        if (locale !== undefined) {
+          _payload["locale"] = locale;
+        }
+        if (unsubscribeAll !== undefined) {
+          _payload["unsubscribe_all"] = unsubscribeAll;
+        }
+        if (userAgent !== undefined) {
+          _payload["user_agent"] = userAgent;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(marketingConsentsSubscriptions.commands.at(-1)!, pushConsentUpdateSpecs, { method: "post" });
 const listSpecs: PromptSpec[] = [
   { key: "id", option: "--id <id>", name: "id", description: "Filter to rows whose `id` is exactly this value. The row's own id, generated by the database. A caller never sends one; it reads one back and puts it in the path of later calls.", type: "string", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "Filter to rows whose `contact_id` is exactly this value. The `customers` contact holding the address. Null until one exists — a sign-up creates one at lifecycle stage `subscriber` — and after an erasure.", type: "string", required: false },
-  { key: "channel", option: "--channel <channel>", name: "channel", description: "Filter to rows whose `channel` is exactly this value. How the address is reached: email, sms or whatsapp.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Filter to rows whose `channel` is exactly this value. How the address is reached: email, sms or whatsapp.", type: "string", required: false, enum: ["email","sms","whatsapp","push"] },
   { key: "address", option: "--address <address>", name: "address", description: "Filter to rows whose `address` is exactly this value. The address: a lower-cased email or an E.164 phone number. Null after an erasure.", type: "string", required: false },
   { key: "addressHash", option: "--address-hash <address-hash>", name: "address_hash", description: "Filter to rows whose `address_hash` is exactly this value. SHA-256 of the normalised address, hex. Every lookup goes through it, and it is the only part of the address an erasure keeps.", type: "string", required: false },
   { key: "subscriptionTypeId", option: "--subscription-type-id <subscription-type-id>", name: "subscription_type_id", description: "Filter to rows whose `subscription_type_id` is exactly this value. The subscription type this row belongs to.", type: "string", required: false },
@@ -472,6 +592,7 @@ const listSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200). A larger value is clamped.", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset (default 0).", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column', 'column.asc' or 'column.desc'.", type: "string", required: false },
+  { key: "registerGranted", option: "--register-granted <register-granted>", name: "register_granted", description: "Filter to rows whose `register_granted` is exactly this value. Push only: whether the sequencer's push consent register holds a yes for this person, as it last confirmed. Null means a change waits to be reported; the hourly job sends it again until the register confirms it. Empty on other channels.", type: "boolean", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 marketingConsentsSubscriptions
@@ -507,6 +628,12 @@ marketingConsentsSubscriptions
   .option(`--offset <offset>`, `Row offset (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column', 'column.asc' or 'column.desc'.`)
   .option(
+    `--register-granted [value]`,
+    `Filter to rows whose \`register_granted\` is exactly this value. Push only: whether the sequencer's push consent register holds a yes for this person, as it last confirmed. Null means a change waits to be reported; the hourly job sends it again until the register confirms it. Empty on other channels.`,
+    (value: string | undefined) =>
+      value === undefined ? true : parseBool(value),
+  )
+  .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
     (value: string, previous: string[]) => [...previous, value],
@@ -515,7 +642,7 @@ marketingConsentsSubscriptions
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, contactId, channel, address, addressHash, subscriptionTypeId, state, legalBasis, consentTextId, locale, market, campaignRef, source, sourceRef, requestedAt, confirmationSentAt, confirmedAt, withdrawnAt, lapseAt, erasedAt, suppressionWrittenAt, suppressionRef, externalId, sourceSyncedAt, createdAt, updatedAt, limit, offset, order, filter } = await promptForMissing(
+        const { id, contactId, channel, address, addressHash, subscriptionTypeId, state, legalBasis, consentTextId, locale, market, campaignRef, source, sourceRef, requestedAt, confirmationSentAt, confirmedAt, withdrawnAt, lapseAt, erasedAt, suppressionWrittenAt, suppressionRef, externalId, sourceSyncedAt, createdAt, updatedAt, limit, offset, order, registerGranted, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -589,6 +716,9 @@ marketingConsentsSubscriptions
         if (suppressionRef !== undefined) {
           appendQuery(_query, "suppression_ref", suppressionRef, "form", true, false);
         }
+        if (registerGranted !== undefined) {
+          appendQuery(_query, "register_granted", registerGranted, "form", true, false);
+        }
         if (externalId !== undefined) {
           appendQuery(_query, "external_id", externalId, "form", true, false);
         }
@@ -639,7 +769,7 @@ const requestSpecs: PromptSpec[] = [
   { key: "address", option: "--address <address>", name: "address", description: "Alias for `email` or `phone`, whichever the channel takes.", type: "string", required: false },
   { key: "attribution", option: "--attribution <attribution>", name: "attribution", description: "Where the latest sign-up came from, as its caller sent it: UTM values, the ad click id and its kind (gclid, fbclid, li_fat_id, msclkid), landing page, referrer and the visitor's consent-banner state { ads, analytics, policy_version, purposes? } — the same object an order carries. Every subscription.* announcement carries it, so an ad platform can be told about a confirmed sign-up when the visitor allowed it. Null for imports, the back office and the existing-customer basis, when none was sent, and after an erasure. Optional. A malformed one is refused with 400 (`invalid_attribution`, `unknown_attribution_field`) naming the field in `details.field`.", type: "object", required: false },
   { key: "campaignRef", option: "--campaign-ref <campaign-ref>", name: "campaign_ref", description: "The campaign the sign-up came from, as the caller named it (a campaigns id). Attribution only.", type: "string", required: false },
-  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email, or sms when only `phone` is sent.", type: "string", required: false, enum: ["email","sms","whatsapp"] },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Defaults to email, or sms when only `phone` is sent.", type: "string", required: false, enum: ["email","sms","whatsapp","push"] },
   { key: "consentTextId", option: "--consent-text-id <consent-text-id>", name: "consent_text_id", description: "The published wording the person saw. Without it the newest published version of the type in `locale` is recorded.", type: "string", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", description: "The contact, when the caller knows it (a signed-in buyer). Skips the lookup.", type: "string", required: false },
   { key: "email", option: "--email <email>", name: "email", description: "The email address (email channel).", type: "string", required: false },
@@ -656,7 +786,7 @@ const requestSpecs: PromptSpec[] = [
 ];
 marketingConsentsSubscriptions
   .command(`request`)
-  .description(`Used by the forms listener and the storefront. Opens (or reopens) a pending subscription, creates the \`customers\` contact when the address has none (stage \`subscriber\`), writes the \`requested\` proof and asks the sequencer for the advertising-free confirmation. The token is in that message only — never in this answer. A confirmed address is answered as it is; a pending one asked again within ten minutes gets no second mail. A type without double opt-in is confirmed at once on the single-opt-in basis.`)
+  .description(`Used by the forms listener and the storefront. Opens (or reopens) a pending subscription, creates the \`customers\` contact when the address has none (stage \`subscriber\`), writes the \`requested\` proof and asks the sequencer for the advertising-free confirmation. The token is in that message only — never in this answer. A confirmed address is answered as it is; a pending one asked again within ten minutes gets no second mail. A type without double opt-in is confirmed at once on the single-opt-in basis. On \`channel: push\` only the signed-in buyer signs up, for themselves (the address is \`contact:<id>\` of the contact the gateway named), confirmed at once on \`consent_single\`, and only while the tenant has marketing by push switched on.`)
   .option(`--subscription-type <subscription-type>`, `The code of the subscription type.`)
   .option(`--address <address>`, `Alias for \`email\` or \`phone\`, whichever the channel takes.`)
   .option(`--attribution <attribution>`, `Where the latest sign-up came from, as its caller sent it: UTM values, the ad click id and its kind (gclid, fbclid, li_fat_id, msclkid), landing page, referrer and the visitor's consent-banner state { ads, analytics, policy_version, purposes? } — the same object an order carries. Every subscription.* announcement carries it, so an ad platform can be told about a confirmed sign-up when the visitor allowed it. Null for imports, the back office and the existing-customer basis, when none was sent, and after an erasure. Optional. A malformed one is refused with 400 (\`invalid_attribution\`, \`unknown_attribution_field\`) naming the field in \`details.field\`.`)

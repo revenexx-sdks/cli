@@ -136,7 +136,7 @@ const bundlesCreateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`bundles-create`)
-  .description(`Define a bundle`)
+  .description(`Adds a bundle to a promotion. It discounts through an effect of kind \`bundle\` that names it. \`units_required\` is 2 unless the body says otherwise. A \`promotion_id\` that names no promotion is refused with 400 \`foreign_key_violation\`.`)
   .alias("promotions-bundles-create")
   .option(`--name <name>`, `What the bundle is called, and what every discount it produces is attributed to.`)
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
@@ -212,7 +212,7 @@ const bundlesDeleteSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`bundles-delete`)
-  .description(`Remove a bundle`)
+  .description(`Removes the bundle for good, together with the effects that name it. An unknown id answers 404.`)
   .alias("promotions-bundles-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -257,7 +257,7 @@ const bundlesGetSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`bundles-get`)
-  .description(`Read one bundle`)
+  .description(`Returns one bundle with its selectors and limits. An unknown id answers 404.`)
   .alias("promotions-bundles-get")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
@@ -300,7 +300,7 @@ const bundlesUpdateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`bundles-update`)
-  .description(`Correct a bundle`)
+  .description(`Changes the fields the body names and leaves the rest as they are. An empty body is refused with 400 \`empty_update\`, and an unknown id answers 404.`)
   .alias("promotions-bundles-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--allocation <allocation>`, `How the units that form a bundle are picked: \`best_for_buyer\` ranks them by price so whichever unit the effect discounts is worth as much as the cart permits, \`cart_order\` takes the first it finds. Empty follows the tenant default.`)
@@ -507,7 +507,7 @@ const conditionsCreateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`conditions-create`)
-  .description(`Add a condition`)
+  .description(`Adds a group or a question to the condition tree of a promotion and rewrites the summary texts. A question with an unknown \`subject\` or \`comparison\`, a \`between\` without both values, or a place deeper than the tenant allows is refused with 400. For \`in\` and \`not_in\` a comma, semicolon or line separated string is stored as a list, and numeric text for a number comparison is stored as a number. The \`summary\` fields are written by the app.`)
   .alias("promotions-conditions-create")
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
   .option(`--addend <addend>`, `Added to the right-hand subject after the factor.`, parseNumber)
@@ -707,7 +707,7 @@ const conditionsDeleteSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`conditions-delete`)
-  .description(`Remove a condition`)
+  .description(`Removes the condition for good. Deleting a group also deletes everything inside it. The summary texts of the promotion are written again. An unknown id answers 404.`)
   .alias("promotions-conditions-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -752,7 +752,7 @@ const conditionsGetSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`conditions-get`)
-  .description(`Read one condition`)
+  .description(`Returns one row of a condition tree, either a group or a question, with its sentence in \`summary\`. An unknown id answers 404.`)
   .alias("promotions-conditions-get")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
@@ -802,7 +802,7 @@ const conditionsUpdateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`conditions-update`)
-  .description(`Correct a condition`)
+  .description(`Changes the fields the body names. The resulting row is checked and normalised as on create, and its sentence and the summary texts of the promotion are written again. An unknown id answers 404.`)
   .alias("promotions-conditions-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--addend <addend>`, `Added to the right-hand subject after the factor.`, parseNumber)
@@ -1006,7 +1006,7 @@ const customEffectTypesCreateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`custom-effect-types-create`)
-  .description(`Register an effect type`)
+  .description(`Registers an effect type of the tenant with \`shape_version\` 1, active unless the body says otherwise. \`name\` is required, and a name already in use is refused with 409 \`conflict\`. In \`payload_shape.properties\` a plain string is stored as the description of that field.`)
   .alias("promotions-custom-effect-types-create")
   .option(`--name <name>`, `The identifier whatever consumes this effect dispatches on. Unique per tenant.`)
   .option(
@@ -1096,7 +1096,7 @@ const customEffectTypesDeleteSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`custom-effect-types-delete`)
-  .description(`Delete an effect type nothing uses`)
+  .description(`Removes the type for good. A type that any effect uses is refused with 409 \`conflict\`, which names the promotions; set \`active\` to false to stop new use. An unknown id answers 404.`)
   .alias("promotions-custom-effect-types-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -1141,7 +1141,7 @@ const customEffectTypesGetSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`custom-effect-types-get`)
-  .description(`Read one effect type`)
+  .description(`Returns one registered effect type with its payload shape and \`shape_version\`. An unknown id answers 404.`)
   .alias("promotions-custom-effect-types-get")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
@@ -1185,7 +1185,7 @@ const customEffectTypesUpdateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`custom-effect-types-update`)
-  .description(`Change an effect type`)
+  .description(`Changes the fields the body names. A \`payload_shape\` that differs from the stored one raises \`shape_version\` by one. While effects use the type, removing a property or requiring a new one is refused with 409 \`conflict\`, which names the promotions. An unknown id answers 404.`)
   .alias("promotions-custom-effect-types-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
@@ -1418,7 +1418,7 @@ const effectsCreateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`effects-create`)
-  .description(`Add an effect`)
+  .description(`Adds an effect to a promotion. \`kind\` is required: \`discount\`, \`surcharge\` and \`bundle\` need \`value_type\` and \`amount\`, a discount also \`target_scope\`, a bundle effect \`bundle_id\`, a free item \`free_items\` and a custom effect \`custom_type_id\`. A surcharge is refused with 400 while the tenant has surcharges switched off, and an inactive custom type with 409 \`custom_type_inactive\`. A custom payload must carry the fields its type requires and stay within 8192 bytes. The summary texts and product marks of the promotion are updated.`)
   .alias("promotions-effects-create")
   .option(`--promotion-id <promotion-id>`, `The promotion this row belongs to. Deleting the promotion deletes it.`)
   .option(`--amount <amount>`, `The figure the value type is read with.`, parseNumber)
@@ -1560,7 +1560,7 @@ const effectsDeleteSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`effects-delete`)
-  .description(`Remove an effect`)
+  .description(`Removes the effect for good and updates the summary texts and product marks of its promotion. An unknown id answers 404.`)
   .alias("promotions-effects-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -1605,7 +1605,7 @@ const effectsGetSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`effects-get`)
-  .description(`Read one effect`)
+  .description(`Returns one effect with its sentence in \`summary\`. An unknown id answers 404.`)
   .alias("promotions-effects-get")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
@@ -1662,7 +1662,7 @@ const effectsUpdateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`effects-update`)
-  .description(`Correct an effect`)
+  .description(`Changes the fields the body names. The resulting effect is checked as on create, so an incomplete one is refused with 400. Moving it onto an inactive custom type is refused with 409 \`custom_type_inactive\`; an effect already of that type keeps it. An unknown id answers 404.`)
   .alias("promotions-effects-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--amount <amount>`, `The figure the value type is read with.`, parseNumber)
@@ -1910,7 +1910,7 @@ const groupsCreateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`groups-create`)
-  .description(`Create a stacking group`)
+  .description(`Creates a stacking group; \`mode\` is \`stack\` and \`active\` is true unless the body says otherwise. A parent that would put the group deeper than the tenant setting \`max_nesting_depth\` (default 3) is refused with 400. An inactive parent is refused with 409 \`group_inactive\`, and a \`code\` already in use with 409 \`unique_violation\`.`)
   .alias("promotions-groups-create")
   .option(`--code <code>`, `The stable identifier a merchant refers to the group by. Unique per tenant.`)
   .option(`--name <name>`, `What the group is called in the Cockpit.`)
@@ -1999,7 +1999,7 @@ const groupsDeleteSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`groups-delete`)
-  .description(`Delete a stacking group`)
+  .description(`Removes the group for good. Its promotions and child groups are kept and no longer belong to a group, so those promotions follow the tenant default for stacking. An unknown id answers 404.`)
   .alias("promotions-groups-delete")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -2044,7 +2044,7 @@ const groupsGetSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`groups-get`)
-  .description(`Read one stacking group`)
+  .description(`Returns one stacking group with its mode, its parent group and whether it still takes new members. An unknown id answers 404.`)
   .alias("promotions-groups-get")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
@@ -2089,7 +2089,7 @@ const groupsUpdateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`groups-update`)
-  .description(`Correct a stacking group`)
+  .description(`Changes the fields the body names. Naming the group as its own parent, or a parent that is nested too deep, is refused with 400. Moving it into an inactive group is refused with 409 \`group_inactive\`. Setting \`active\` to false keeps what is already in the group. An unknown id answers 404.`)
   .alias("promotions-groups-update")
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
@@ -2364,7 +2364,7 @@ const createSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`create`)
-  .description(`Write a promotion down`)
+  .description(`Creates a promotion, as a draft that applies on its own unless \`status\` or \`reach\` say otherwise. Without a \`code\` one is formed from the \`name\`; a code held by a promotion in the trash is refused with 409 \`in_trash\`, any other taken code with 409 \`unique_violation\`. An inactive \`group_id\` is refused with 409 \`group_inactive\`. A running total or a trash field with a value is refused with 400 \`read_only_field\`, and a recurrence stated both by weekdays and by days of the month with 400.`)
   .option(`--name <name>`, `What the promotion is called.`)
   .option(`--audience-channels <audience-channels>`, `Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.`)
   .option(`--audience-roles <audience-roles>`, `Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.`)
@@ -2759,7 +2759,7 @@ const getSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`get`)
-  .description(`Read one promotion`)
+  .description(`Returns one promotion by its id, a promotion in the trash included. \`effective_state\` and the summary texts are the stored values; use the state operation for what the clock makes of it now. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -2839,7 +2839,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 promotionsPromotions
   .command(`update`)
-  .description(`Correct a promotion`)
+  .description(`Changes the fields the body names. A promotion in the trash is refused with 409 \`in_trash\`, and pausing a draft with 409 \`conflict\`. A new code or group is refused as on create. Changing a running total or a trash field is refused with 400 \`read_only_field\`; sending back the stored value is accepted. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--audience-channels <audience-channels>`, `Who it is for, by channel: a list of channel codes, one of which the cart must arrive through. Empty is every channel. Checked before the conditions, like a question that must hold.`)
   .option(`--audience-roles <audience-roles>`, `Who it is for, by role: a list of role keys, one of which the buying contact must carry. Empty is every role.`)

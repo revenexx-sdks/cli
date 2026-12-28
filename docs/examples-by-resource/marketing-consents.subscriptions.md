@@ -24,8 +24,7 @@ Ask which recipients may get a marketing send of a type
 
 ```bash
 revenexx marketing-consents-subscriptions eligibility-check \
-    --recipients one two three \
-    --subscription-type newsletter
+    --recipients one two three
 ```
 
 ## setup-overview
@@ -61,6 +60,22 @@ Save what a recipient chose in the preference centre
 ```bash
 revenexx marketing-consents-subscriptions preferences-update \
     --subscriptions-token ''
+```
+
+## push-consent-get
+
+Read the signed-in buyer's consent to marketing by push
+
+```bash
+revenexx marketing-consents-subscriptions push-consent-get
+```
+
+## push-consent-update
+
+Give or withdraw the signed-in buyer's consent to marketing by push
+
+```bash
+revenexx marketing-consents-subscriptions push-consent-update
 ```
 
 ## list

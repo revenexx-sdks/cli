@@ -1,4 +1,3 @@
 ```bash
-revenexx procurement submit-cart \
-    --cart-id ''
+revenexx procurement submit-cart
 ```

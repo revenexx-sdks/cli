@@ -473,7 +473,7 @@ const getSpecs: PromptSpec[] = [
 ];
 mailingsMailings
   .command(`get`)
-  .description(`Read one mailing`)
+  .description(`Returns one mailing with its content, audience, send time, \`state\`, \`folder\` and recipient counts. A mailing in the trash is returned too, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -752,7 +752,7 @@ const archiveSpecs: PromptSpec[] = [
 ];
 mailingsMailings
   .command(`archive`)
-  .description(`Archive a mailing`)
+  .description(`Moves a mailing to the \`archived\` folder; its \`state\` stays as it is. Archiving an archived mailing answers with it unchanged. A scheduled or sending mailing is refused with 409 \`mailing_active\` (cancel it first), and one in the trash with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -1302,7 +1302,7 @@ const unarchiveSpecs: PromptSpec[] = [
 ];
 mailingsMailings
   .command(`unarchive`)
-  .description(`Take a mailing out of the archive`)
+  .description(`Takes a mailing out of the archive and puts it back into the folder that fits its \`state\`. A mailing that is not archived is answered unchanged. One in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.

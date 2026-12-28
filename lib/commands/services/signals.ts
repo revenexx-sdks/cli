@@ -37,7 +37,7 @@ const cleanupSpecs: PromptSpec[] = [
 ];
 signals
   .command(`cleanup`)
-  .description(`Delete the closed hints and stored briefings older than the retention period.`)
+  .description(`Permanently deletes hints that were done, dismissed or resolved longer ago than the tenant setting \`retention_days\` (default 90), and briefings of that age. Open and snoozed hints are kept. Once a hint is deleted, the same cause can raise it again. One call deletes at most 5000 hints of each closed state. A sales user is refused with 403 \`operators_only\`.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -92,7 +92,7 @@ const hintsListSpecs: PromptSpec[] = [
 ];
 signals
   .command(`hints-list`)
-  .description(`The open hints of the tenant, ordered by priority. Names no recipient, only whether a hint is unassigned.`)
+  .description(`Returns the open and snoozed hints of all customers, by priority and then newest first. \`unassigned=true\` keeps only the hints nobody has been given. \`page.total\` is the number of hints that match; at most 5000 are read. A sales user is refused with 403 \`operators_only\`.`)
   .option(
     `--unassigned [value]`,
     `Only the hints of customers nobody carries.`,
@@ -158,7 +158,7 @@ const hintsTakeSpecs: PromptSpec[] = [
 ];
 signals
   .command(`hints-take`)
-  .description(`The Cockpit user named by the gateway takes an unassigned hint into their own list.`)
+  .description(`Makes the Cockpit user the recipient of an unassigned hint, so it appears among their own hints. A hint that is closed or unknown answers 404, and one that already has a recipient 409 \`not_unassigned\`. A sales user is refused with 403 \`operators_only\`.`)
   .option(`--id <id>`, `The id of a hint.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -296,7 +296,7 @@ const myHintsGetSpecs: PromptSpec[] = [
 ];
 signals
   .command(`my-hints-get`)
-  .description(`One of the caller's own hints; another person's answers 404.`)
+  .description(`Returns one hint of the caller with the figures that caused it in \`facts\`, closed hints included. An unknown id and another person's hint both answer 404. A call that names no person is refused with 403 \`person_unknown\`.`)
   .option(`--id <id>`, `The id of a hint.`)
   .action(
     actionRunner(
@@ -333,7 +333,7 @@ const myHintsDismissSpecs: PromptSpec[] = [
 ];
 signals
   .command(`my-hints-dismiss`)
-  .description(`Dismiss one of the caller's hints.`)
+  .description(`Closes the hint with state \`dismissed\`, for a hint the caller will not act on. The same cause does not raise a new hint for the caller while the closed one is kept. A hint that is already closed is refused with 409 \`hint_closed\`, and another person's hint answers 404.`)
   .option(`--id <id>`, `The id of a hint.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -388,7 +388,7 @@ const myHintsDoneSpecs: PromptSpec[] = [
 ];
 signals
   .command(`my-hints-done`)
-  .description(`Mark one of the caller's hints done.`)
+  .description(`Closes the hint with state \`done\`. The same cause does not raise a new hint for the caller while the closed one is kept. A hint that is already closed is refused with 409 \`hint_closed\`, and another person's hint answers 404.`)
   .option(`--id <id>`, `The id of a hint.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -444,7 +444,7 @@ const myHintsSnoozeSpecs: PromptSpec[] = [
 ];
 signals
   .command(`my-hints-snooze`)
-  .description(`Snooze one of the caller's hints until a moment, or for some hours; at most 30 days.`)
+  .description(`Hides the hint from the caller's list until the given moment; send \`until\` or \`hours\`, and \`until\` wins when both are sent. A missing, past or more than 30 days distant moment is refused with 400 \`invalid_value\`. Snoozing a snoozed hint replaces the moment. A closed hint is refused with 409 \`hint_closed\`, and another person's hint answers 404.`)
   .option(`--id <id>`, `The id of a hint.`)
   .option(`--hours <hours>`, `Or how many hours from now.`, parseInteger)
   .option(`--until <until>`, `When the hint comes back.`)
@@ -500,7 +500,7 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
 registerPromptSpecs(signals.commands.at(-1)!, myHintsSnoozeSpecs, { method: "post" });
 signals
   .command(`my-mutes-get`)
-  .description(`The rules the caller muted for themself.`)
+  .description(`Returns the keys of the rules the caller has muted, in rule order; the list is empty when none is muted. A call that names no person is refused with 403 \`person_unknown\`.`)
   .action(
     actionRunner(
       async () => {
@@ -529,7 +529,7 @@ const myMutesUpdateSpecs: PromptSpec[] = [
 ];
 signals
   .command(`my-mutes-update`)
-  .description(`Set the rules the caller mutes; a muted rule makes no hint and no notice for them.`)
+  .description(`Replaces the caller's muted rules with the list sent, so send every rule that should stay muted; an empty list unmutes all. A muted rule creates no new hint for the caller, and hints already open stay. A missing list or an unknown key is refused with 400 \`invalid_value\`, and a call that names no person with 403 \`person_unknown\`.`)
   .option(`--rules [rules...]`, `The rule keys to mute; the rest are unmuted.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -631,7 +631,7 @@ const rulesDefaultsSpecs: PromptSpec[] = [
 ];
 signals
   .command(`rules-defaults`)
-  .description(`Seed the ten rules, idempotently; a rule the tenant changed stays as it is.`)
+  .description(`Creates the rows of the rules the tenant does not have yet, with the shipped thresholds and priority, and switched on. A rule that already has a row stays untouched, so a repeat answers \`seeded\` 0. A sales user is refused with 403 \`operators_only\`.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -780,7 +780,7 @@ const rulesGetSpecs: PromptSpec[] = [
 ];
 signals
   .command(`rules-get`)
-  .description(`One rule.`)
+  .description(`Returns one rule with its switch, priority, current and shipped thresholds, and whether the apps it reads can be read now. Like the list, it first creates any missing rule rows. A key that is not one of the ten rules answers 404 \`unknown_rule\`.`)
   .option(`--rule <rule>`, `One of the ten rule keys, e.g. quote_expiring.`)
   .action(
     actionRunner(
@@ -913,7 +913,7 @@ const rulesDryRunSpecs: PromptSpec[] = [
 ];
 signals
   .command(`rules-dry-run`)
-  .description(`How many hints a rule would create today, with the thresholds sent. Creates nothing and sends nothing.`)
+  .description(`Tries the stored rule with the thresholds in the body, also when the rule is off. \`count\` leaves out hints that already exist for the same cause and person, and for \`promotion_fits\` it covers only promotions no run has looked at yet. \`count\` is null for a rule that fires on events or cannot be read. A threshold the rule does not have is refused with 400 \`not_a_threshold_of_this_rule\`, one out of range with 400 \`invalid_threshold\`.`)
   .option(`--rule <rule>`, `One of the ten rule keys, e.g. quote_expiring.`)
   .option(`--days <days>`, `Days: before expiry (rule 2), to the end of the bonus period (rule 5), working days waited (rule 8).`, parseInteger)
   .option(`--factor <factor>`, `How many times the usual gap between orders counts as a break (rule 4).`, parseNumber)
@@ -985,7 +985,7 @@ const runSpecs: PromptSpec[] = [
 ];
 signals
   .command(`run`)
-  .description(`Run the hourly rules now, and close the hints whose cause is gone.`)
+  .description(`Does what the hourly schedule does: opens snoozed hints whose time has passed, creates hints for new causes of the hourly rules and sends the notices that go with them. Open hints whose cause is gone are closed as \`resolved\`. A rule that is off, unavailable or unreadable is skipped. A sales user is refused with 403 \`operators_only\`.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 

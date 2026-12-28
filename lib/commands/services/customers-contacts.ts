@@ -237,6 +237,7 @@ const listSpecs: PromptSpec[] = [
   { key: "limit", option: "--limit <limit>", name: "limit", description: "Page size (default 50, max 200).", type: "integer", required: false },
   { key: "offset", option: "--offset <offset>", name: "offset", description: "Row offset for pagination (default 0).", type: "integer", required: false },
   { key: "order", option: "--order <order>", name: "order", description: "Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.", type: "string", required: false },
+  { key: "deletionRequestedAt", option: "--deletion-requested-at <deletion-requested-at>", name: "deletion_requested_at", description: "Exact timestamp equality — this API has no range filter. To bound a period, sort with `order` and page. When the person closed their own account (POST /customers/my/account/close). They are deleted for good thirty days later at the latest, whatever the trash retention says. Null when the merchant deleted them, and cleared by a restore. Server-owned.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 customersContacts
@@ -297,6 +298,7 @@ customersContacts
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort by one column: 'column' | 'column.asc' | 'column.desc'. A bare column sorts ascending. Anything else is refused with 400.`)
+  .option(`--deletion-requested-at <deletion-requested-at>`, `Exact timestamp equality — this API has no range filter. To bound a period, sort with \`order\` and page. When the person closed their own account (POST /customers/my/account/close). They are deleted for good thirty days later at the latest, whatever the trash retention says. Null when the merchant deleted them, and cleared by a restore. Server-owned.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -306,7 +308,7 @@ customersContacts
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { id, organizationId, email, username, firstName, lastName, phone, jobTitle, salutation, role, status, shopAccess, invitedAt, accessBlockedReason, orderApprovalMode, orderApprovalLimit, registrationStatus, registrationDecidedAt, registrationDecidedBy, registrationReason, locale, consentMarketing, lifecycleStage, lifecycleChangedAt, leadSource, leadSourceRef, ownerId, leadScore, consentMarketingSyncedAt, isPrimary, externalUserId, externalId, sourceSyncedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, createdAt, updatedAt, trashed, limit, offset, order, filter } = await promptForMissing(
+        const { id, organizationId, email, username, firstName, lastName, phone, jobTitle, salutation, role, status, shopAccess, invitedAt, accessBlockedReason, orderApprovalMode, orderApprovalLimit, registrationStatus, registrationDecidedAt, registrationDecidedBy, registrationReason, locale, consentMarketing, lifecycleStage, lifecycleChangedAt, leadSource, leadSourceRef, ownerId, leadScore, consentMarketingSyncedAt, isPrimary, externalUserId, externalId, sourceSyncedAt, deletedAt, deletedBy, deletedById, trashBatch, purgeAt, purgeBlockedReason, createdAt, updatedAt, trashed, limit, offset, order, deletionRequestedAt, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -430,6 +432,9 @@ customersContacts
         }
         if (purgeBlockedReason !== undefined) {
           appendQuery(_query, "purge_blocked_reason", purgeBlockedReason, "form", true, false);
+        }
+        if (deletionRequestedAt !== undefined) {
+          appendQuery(_query, "deletion_requested_at", deletionRequestedAt, "form", true, false);
         }
         if (createdAt !== undefined) {
           appendQuery(_query, "created_at", createdAt, "form", true, false);
@@ -1625,6 +1630,62 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
     ),
   );
 registerPromptSpecs(customersContacts.commands.at(-1)!, restoreSpecs, { method: "post" });
+const myAccountCloseSpecs: PromptSpec[] = [
+  { key: "confirm", option: "--confirm <confirm>", name: "confirm", description: "Must be `true`: the buyer was told what happens and agreed.", type: "boolean", required: true },
+  { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
+];
+customersContacts
+  .command(`my-account-close`)
+  .description(`The buyer leaves. They are signed out everywhere, cannot sign in any more and are gone from every list at once; what is stored about them is deleted for good when the tenant's trash retention runs out, thirty days later at the latest. Until then the merchant can restore the person. Their company, its orders and its documents stay. The call names nobody: it closes the account of the buyer the session belongs to.`)
+  .alias("customers-my-account-close")
+  .option(`--confirm <confirm>`, `Must be \`true\`: the buyer was told what happens and agreed.`, parseBool)
+  .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
+
+The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
+
+Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and up to 1 MB: after a \`5xx\` a retry with the same key runs again. The key is passed on to the app.`)
+  .action(
+    actionRunner(
+      async (_options, _command) => {
+        const { confirm, idempotencyKey } = await promptForMissing(
+          _options,
+          myAccountCloseSpecs,
+          _command,
+        );
+        const _client = await sdkForProject();
+        const _apiPath = "\/customers\/my\/account\/close";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        if (cliConfig.data !== undefined) {
+          const body = resolveBodyParam(cliConfig.data);
+          if (typeof body !== "object" || body === null || Array.isArray(body)) {
+            throw new Error("--data must be a JSON object");
+          }
+          Object.assign(_payload, body as RequestParams);
+        }
+        if (confirm !== undefined) {
+          _payload["confirm"] = confirm;
+        }
+        const _headers: Record<string, string> = {
+          "content-type": "application/json",
+          "accept": "application/json",
+        };
+        if (idempotencyKey !== undefined) {
+          _headers["Idempotency-Key"] = simpleValue(idempotencyKey, false, false);
+        }
+        const _response = await _client.call(
+          `post`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
+registerPromptSpecs(customersContacts.commands.at(-1)!, myAccountCloseSpecs, { method: "post" });
 customersContacts
   .command(`my-preferences-get`)
   .description(`The order preferences of the buyer the session belongs to: whether every order needs a reference, what happens to missing stock, the default order list, Quick Checkout, how the listing looks and which mails they want. Personal, not the company's: a colleague keeps their own. A buyer who never saved any is answered an empty object, and the storefront applies its own defaults.`)

@@ -41,7 +41,7 @@ const accountsListSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`accounts-list`)
-  .description(`List punchout accounts — filter by column, paginate with limit/offset/order`)
+  .description(`Returns punchout accounts, one page at a time, enabled or not, never with their credentials. Each carries \`entry_url\`, the address to give the external system. Columns such as \`code\`, \`protocol\`, \`enabled\` and \`external_id\` filter by exact value; a key that cannot be filtered on is ignored. A \`limit\` above 200 is read as 200.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort as 'column.asc' | 'column.desc', e.g. 'created_at.desc'.`)
@@ -132,7 +132,7 @@ const accountsCreateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`accounts-create`)
-  .description(`Create a punchout account`)
+  .description(`Adds a punchout account; its credentials are stored and never returned. \`enabled\` defaults to false, and creating an enabled account is refused with 409 unless the tenant has switched the entry URL check off. A \`code\` or \`external_id\` already in use is refused with 409. A version the protocol does not have, a half-filled \`classification_target\` or a \`frame_ancestors\` entry that is not an origin is refused with 400.`)
   .option(`--channel-code <channel-code>`, ``)
   .option(`--code <code>`, ``)
   .option(`--name <name>`, ``)
@@ -305,13 +305,13 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, accountsCreateSpecs, { method: "post" });
 const accountsDeleteSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout account.", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-delete`)
-  .description(`Delete a punchout account by id`)
-  .option(`--id <id>`, ``)
+  .description(`Deletes the account together with its sessions, its own field mappings and its refused entries. An account with a transfer on record is refused with 409; set \`enabled: false\` instead. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the punchout account.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
@@ -350,12 +350,12 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, accountsDeleteSpecs, { method: "delete", destructive: true });
 const accountsGetSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout account.", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
 ];
 punchout
   .command(`accounts-get`)
-  .description(`Read one punchout account by id`)
-  .option(`--id <id>`, ``)
+  .description(`Returns one punchout account with its \`entry_url\`. Credentials are never returned. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the punchout account.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -385,7 +385,7 @@ punchout
   );
 registerPromptSpecs(punchout.commands.at(-1)!, accountsGetSpecs, { method: "get" });
 const accountsUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout account.", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "authStrategy", option: "--auth-strategy <auth-strategy>", name: "auth_strategy", description: "Null is ignored: a new account takes the default, a corrected one keeps its value.", type: "string", required: false },
   { key: "channelCode", option: "--channel-code <channel-code>", name: "channel_code", type: "string", required: false },
   { key: "classificationTarget", option: "--classification-target <classification-target>", name: "classification_target", description: "The classification system and release this account's procurement system files lines under, `{system, release}` — a system code and a release version as the classifications app offers them (GET /v1/classifications/standards). A mapping reading the `classification` source sends each article's class in that target: exactly where the article carries it, translated where a mapping exists, empty where nothing fits. Null — the ordinary case — means the tenant's delivery default, and with none either the shipped cXML rows send the `unspsc` attribute as before. One half without the other is refused.", type: "object", required: false },
@@ -418,8 +418,8 @@ const accountsUpdateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`accounts-update`)
-  .description(`Update a punchout account by id — send only the fields that change`)
-  .option(`--id <id>`, ``)
+  .description(`Changes the fields the body names, credentials included. Enabling a disabled account is refused with 409 until its current entry URL has passed the probe, unless the tenant has switched that check off. A change that alters the entry URL clears the stored probe result. Invalid values are refused with 400 as on create. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the punchout account.`)
   .option(`--auth-strategy <auth-strategy>`, `Null is ignored: a new account takes the default, a corrected one keeps its value.`)
   .option(`--channel-code <channel-code>`, ``)
   .option(`--classification-target <classification-target>`, `The classification system and release this account's procurement system files lines under, \`{system, release}\` — a system code and a release version as the classifications app offers them (GET /v1/classifications/standards). A mapping reading the \`classification\` source sends each article's class in that target: exactly where the article carries it, translated where a mapping exists, empty where nothing fits. Null — the ordinary case — means the tenant's delivery default, and with none either the shipped cXML rows send the \`unspsc\` attribute as before. One half without the other is refused.`)
@@ -592,14 +592,14 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, accountsUpdateSpecs, { method: "put" });
 const accountsPreviewSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout account.", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", description: "The cart to produce the payload for — already priced, the way a hand-back reads one.", type: "string", required: true },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-preview`)
   .description(`What a buyer's system would receive, before a buyer is in the shop: the account's mappings run over a cart that exists, through the same production code a real hand-back runs, and the field set or the document that comes out. Writes nothing — no visit, no transfer, no correlation key kept — and posts nothing. \`mapping\` says which mappings produced nothing and why, because a field the document deliberately leaves out reads exactly like one whose source resolved to nothing and only one of the two is a fault.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the punchout account.`)
   .option(`--cart-id <cart-id>`, `The cart to produce the payload for — already priced, the way a hand-back reads one.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -649,14 +649,14 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, accountsPreviewSpecs, { method: "post" });
 const accountsProbeSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout account.", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-probe`)
   .description(`Punchout entry is served on the tenant's own storefront host and never by this app (adr/ADR-0002), so whether an account is reachable is a fact about somebody else's runtime — a per-DOMAIN fact, which no install-time check can see. The probe calls the account's own public entry address, carrying a single-use token this app's entry route echoes back, and records what it found: reachable, not_found, not_entry, wrong_host, tls, timeout, unreachable, unconfigured. Only the echo counts as reachable — a storefront that answers 200 with its own page for every unknown path is exactly the setup this exists to catch. The outcome, the address it was taken on and what came back are answered and kept on the account. Changing the entry URL retires the finding.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the punchout account.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -704,14 +704,14 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, accountsProbeSpecs, { method: "post" });
 const accountsTestSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout account.", type: "string", required: true, resource: { listPath: "/punchout/accounts", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`accounts-test`)
   .description(`The operator's way to tell "the ERP is configured wrong" from "we are broken", with no procurement system in the loop. Builds the entry call this account would receive — its own credentials, in the transport its standard uses — hands it to the same adapter an ERP reaches, and answers the status, the headers and the body the storefront would have written out, rather than a summary of them. It leaves nothing that acts: an entry call opens a visit, so the visit it opened is marked as the tester's and revoked before the answer goes back, its refusals do not count against the credential throttle, and it sends no action that imports a cart. It creates no cart and records no transfer.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the punchout account.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -764,7 +764,7 @@ const defaultsSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`defaults`)
-  .description(`Seed this tenant's shipped defaults, idempotently — safe to call on every install and on every retry`)
+  .description(`Adds the shipped field mappings the tenant is missing, for all three protocols. A tenant-wide mapping with the same scope and target is left as it is, switched off or not. Some older mappings are also moved to current sources. It runs on install and upgrade too, and is safe to repeat.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -819,7 +819,7 @@ const entryRefusalsListSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`entry-refusals-list`)
-  .description(`List entry refusals — filter by column, paginate with limit/offset/order`)
+  .description(`Returns the refused entry calls and claims, with the reason the external system is not told. The app writes them; callers only read. Every column doubles as an exact-match query filter; an unknown query key is refused with 400 \`unknown_filter\`. A \`limit\` above 200 is read as 200.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort as 'column.asc' | 'column.desc', e.g. 'created_at.desc'.`)
@@ -874,7 +874,7 @@ punchout
   );
 registerPromptSpecs(punchout.commands.at(-1)!, entryRefusalsListSpecs, { method: "get" });
 const entryCxmlSpecs: PromptSpec[] = [
-  { key: "accountCode", option: "--account-code <account-code>", name: "account_code", type: "string", required: true },
+  { key: "accountCode", option: "--account-code <account-code>", name: "account_code", description: "The `code` of the punchout account the external system enters.", type: "string", required: true },
   { key: "method", option: "--method <method>", name: "method", description: "The method the external system used ('GET' for a typical OCI entry, 'POST' for cXML/IDS).", type: "string", required: true },
   { key: "bodyB64", option: "--body-b64 <body-b64>", name: "body_b64", description: "The raw request body, base64-encoded. Base64 because a cXML or IDS document must survive byte-for-byte — re-serialising it breaks signatures and encodings.", type: "string", required: false },
   { key: "clientIp", option: "--client-ip <client-ip>", name: "client_ip", description: "The external system's IP, for the session record and rate accounting.", type: "string", required: false },
@@ -886,7 +886,7 @@ const entryCxmlSpecs: PromptSpec[] = [
 punchout
   .command(`entry-cxml`)
   .description(`cXML PunchOutSetupRequest for the account named in the path. The answer must be the PunchOutSetupResponse itself, in the same HTTP response — which is the whole reason ADR-0002 exists. What authenticates is Sender/Credential, not From: in the usual shape a network hub has already verified the buyer and presents its OWN credential (§5.3.2.2). Direct PunchOut (§5.7) authenticates by MAC or client certificate and is not supported. A requisition is reopened with operation — create, edit and inspect are served, with the ERP sending the lines back in the request and inspect recorded as view-only; source is not. Reached from the tenant's storefront host, never from this app's own URL and never as a public gateway route — see adr/ADR-0002. The storefront pass-through forwards the ERP's request as the envelope above and returns this answer unchanged.`)
-  .option(`--account-code <account-code>`, ``)
+  .option(`--account-code <account-code>`, `The \`code\` of the punchout account the external system enters.`)
   .option(`--method <method>`, `The method the external system used ('GET' for a typical OCI entry, 'POST' for cXML/IDS).`)
   .option(`--body-b64 <body-b64>`, `The raw request body, base64-encoded. Base64 because a cXML or IDS document must survive byte-for-byte — re-serialising it breaks signatures and encodings.`)
   .option(`--client-ip <client-ip>`, `The external system's IP, for the session record and rate accounting.`)
@@ -1036,7 +1036,7 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, entryIdsSpecs, { method: "post" });
 const entryOciSpecs: PromptSpec[] = [
-  { key: "accountCode", option: "--account-code <account-code>", name: "account_code", type: "string", required: true },
+  { key: "accountCode", option: "--account-code <account-code>", name: "account_code", description: "The `code` of the punchout account the external system enters.", type: "string", required: true },
   { key: "method", option: "--method <method>", name: "method", description: "The method the external system used ('GET' for a typical OCI entry, 'POST' for cXML/IDS).", type: "string", required: true },
   { key: "bodyB64", option: "--body-b64 <body-b64>", name: "body_b64", description: "The raw request body, base64-encoded. Base64 because a cXML or IDS document must survive byte-for-byte — re-serialising it breaks signatures and encodings.", type: "string", required: false },
   { key: "clientIp", option: "--client-ip <client-ip>", name: "client_ip", description: "The external system's IP, for the session record and rate accounting.", type: "string", required: false },
@@ -1048,7 +1048,7 @@ const entryOciSpecs: PromptSpec[] = [
 punchout
   .command(`entry-oci`)
   .description(`OCI entry for the account named in the path — V8's externalIdentifier, so an existing ERP configuration migrates unchanged. Answers a 302 to the account's start page carrying the session handle, and nothing else: no credential and no sign-in secret ride in a redirect. FUNCTION is a closed upper-case set and only its ABSENCE means "let the buyer shop"; the Level 2 functions (DETAIL, VALIDATE, SOURCING, BACKGROUND_SEARCH, DOWNLOADJSON, DETAILADD, QUANTITYCHECK) answer 501 naming the one asked for, and an undefined one a 400 — neither counts against the credential throttle. This address also carries Secure OCI's two backend legs, INITIALIZE and RETRIEVEOCI, where the cart is FETCHED rather than posted. Reached from the tenant's storefront host, never from this app's own URL and never as a public gateway route — see adr/ADR-0002. The storefront pass-through forwards the ERP's request as the envelope above and returns this answer unchanged.`)
-  .option(`--account-code <account-code>`, ``)
+  .option(`--account-code <account-code>`, `The \`code\` of the punchout account the external system enters.`)
   .option(`--method <method>`, `The method the external system used ('GET' for a typical OCI entry, 'POST' for cXML/IDS).`)
   .option(`--body-b64 <body-b64>`, `The raw request body, base64-encoded. Base64 because a cXML or IDS document must survive byte-for-byte — re-serialising it breaks signatures and encodings.`)
   .option(`--client-ip <client-ip>`, `The external system's IP, for the session record and rate accounting.`)
@@ -1125,7 +1125,7 @@ const fieldMappingsListSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`field-mappings-list`)
-  .description(`List field mappings — filter by column, paginate with limit/offset/order`)
+  .description(`Returns field mappings, one page at a time, both the tenant-wide ones and those of single accounts. Every column doubles as an exact-match query filter; an unknown query key is refused with 400 \`unknown_filter\`. A \`limit\` above 200 is read as 200.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort as 'column.asc' | 'column.desc', e.g. 'created_at.desc'.`)
@@ -1196,7 +1196,7 @@ const fieldMappingsCreateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`field-mappings-create`)
-  .description(`Create a field mapping`)
+  .description(`Adds a mapping that fills one field of the hand-back. Without \`account_id\` it applies to every account of the protocol; with one, it replaces the tenant-wide mapping of the same scope and target for that account. A \`target_kind\` the protocol cannot serve is refused with 400. A second mapping for the same account, protocol, document, scope and target is refused with 409.`)
   .option(`--protocol <protocol>`, ``)
   .option(`--source <source>`, ``)
   .option(`--target <target>`, ``)
@@ -1398,13 +1398,13 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, fieldMappingsImportSpecs, { method: "post" });
 const fieldMappingsDeleteSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/field-mappings", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the field mapping.", type: "string", required: true, resource: { listPath: "/punchout/field-mappings", hasLimit: true } },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`field-mappings-delete`)
-  .description(`Delete a field mapping by id`)
-  .option(`--id <id>`, ``)
+  .description(`Removes the mapping for good. A deleted shipped default comes back the next time the defaults are seeded, so set \`enabled: false\` to switch one off. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the field mapping.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
@@ -1443,12 +1443,12 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, fieldMappingsDeleteSpecs, { method: "delete", destructive: true });
 const fieldMappingsGetSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/field-mappings", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the field mapping.", type: "string", required: true, resource: { listPath: "/punchout/field-mappings", hasLimit: true } },
 ];
 punchout
   .command(`field-mappings-get`)
-  .description(`Read one field mapping by id`)
-  .option(`--id <id>`, ``)
+  .description(`Returns one field mapping with its target, source and mutators. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the field mapping.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1478,7 +1478,7 @@ punchout
   );
 registerPromptSpecs(punchout.commands.at(-1)!, fieldMappingsGetSpecs, { method: "get" });
 const fieldMappingsUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/field-mappings", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the field mapping.", type: "string", required: true, resource: { listPath: "/punchout/field-mappings", hasLimit: true } },
   { key: "accountId", option: "--account-id <account-id>", name: "account_id", type: "string", required: false },
   { key: "document", option: "--document <document>", name: "document", type: "string", required: false },
   { key: "emit", option: "--emit <emit>", name: "emit", type: "string", required: false },
@@ -1495,8 +1495,8 @@ const fieldMappingsUpdateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`field-mappings-update`)
-  .description(`Update a field mapping by id — send only the fields that change`)
-  .option(`--id <id>`, ``)
+  .description(`Changes the fields the body names. The mapping that results must still be one its protocol can serve (400). An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the field mapping.`)
   .option(`--account-id <account-id>`, ``)
   .option(`--document <document>`, ``)
   .option(`--emit <emit>`, ``)
@@ -1602,7 +1602,7 @@ const sessionsListSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`sessions-list`)
-  .description(`List punchout sessions — filter by column, paginate with limit/offset/order`)
+  .description(`Returns punchout sessions, one page at a time, test visits included. Open sessions that have run out are marked \`expired\` before the list is read. Every column doubles as an exact-match query filter, and other query keys are ignored. A \`limit\` above 200 is read as 200.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort as 'column.asc' | 'column.desc', e.g. 'created_at.desc'.`)
@@ -1689,7 +1689,7 @@ const sessionsCreateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`sessions-create`)
-  .description(`Create a punchout session`)
+  .description(`Opens a session by hand for an account, without the checks an entry call makes. An \`account_id\` that names no account is refused with 400. The session always starts as \`open\` and takes its \`purchase_mode\` from the account.`)
   .option(`--account-id <account-id>`, ``)
   .option(`--channel-code <channel-code>`, ``)
   .option(`--expires-at <expires-at>`, ``)
@@ -1847,13 +1847,13 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, sessionsCreateSpecs, { method: "post" });
 const sessionsDeleteSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout session, not its `psid`.", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-delete`)
-  .description(`Delete a punchout session by id`)
-  .option(`--id <id>`, ``)
+  .description(`Removes the session for good. A session with a transfer on record is refused with 409. To end a visit and keep its record, set \`status\` to \`revoked\` instead. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the punchout session, not its \`psid\`.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
 The first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked \`Idempotent-Replayed: true\`, and does not reach the app again. The same key with another request is \`422 idempotency_key_reuse\`; a call while the first is still running is \`409 idempotency_key_in_use\` with \`Retry-After\`.
@@ -1892,12 +1892,12 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, sessionsDeleteSpecs, { method: "delete", destructive: true });
 const sessionsGetSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout session, not its `psid`.", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
 ];
 punchout
   .command(`sessions-get`)
-  .description(`Read one punchout session by id`)
-  .option(`--id <id>`, ``)
+  .description(`Returns one session by its id. An open session past \`expires_at\` is marked \`expired\` first. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the punchout session, not its \`psid\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1927,7 +1927,7 @@ punchout
   );
 registerPromptSpecs(punchout.commands.at(-1)!, sessionsGetSpecs, { method: "get" });
 const sessionsUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the punchout session, not its `psid`.", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "accountId", option: "--account-id <account-id>", name: "account_id", type: "string", required: false },
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", type: "string", required: false },
   { key: "channelCode", option: "--channel-code <channel-code>", name: "channel_code", type: "string", required: false },
@@ -1960,8 +1960,8 @@ const sessionsUpdateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`sessions-update`)
-  .description(`Update a punchout session by id — send only the fields that change`)
-  .option(`--id <id>`, ``)
+  .description(`Changes an \`open\` session; one that is closed or has run out is refused with 409. Setting \`status\` to \`transferred\`, \`expired\` or \`revoked\` closes it for good. \`ordered\` is refused with 400, because only POST /punchout/sessions/{psid}/ordered records an order. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the punchout session, not its \`psid\`.`)
   .option(`--account-id <account-id>`, ``)
   .option(`--cart-id <cart-id>`, ``)
   .option(`--channel-code <channel-code>`, ``)
@@ -2119,14 +2119,14 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, sessionsUpdateSpecs, { method: "put" });
 const sessionsClaimSpecs: PromptSpec[] = [
-  { key: "psid", option: "--psid <psid>", name: "psid", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
+  { key: "psid", option: "--psid <psid>", name: "psid", description: "Session handle of the visit, as the entry redirect carried it.", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-claim`)
   .description(`The start of a punchout visit in the shop. Resolves the buyer the external system named to an ordinary contact — the named one, else the account's fallback contact, else whatever the account's policy for an unknown name says — gives the visit a cart of its own if it brought none (a new, empty one, owned by the visit's handle rather than by the contact, because one contact may carry several ERP users' visits at once), asks the app that owns buyer authentication to sign that contact in, and answers the secret together with the channel, the action and that cart. The secret is single-use and short-lived: redeem it server-side, and keep it out of a redirect URL, a browser history and a Referer. Answered exactly ONCE — the handle travelled through the external system in the clear. A second claim, an expired or revoked visit, one already handed back and a handle nobody minted all get the same answer, deliberately.`)
-  .option(`--psid <psid>`, ``)
+  .option(`--psid <psid>`, `Session handle of the visit, as the entry redirect carried it.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -2174,14 +2174,14 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, sessionsClaimSpecs, { method: "post" });
 const sessionsOrderedSpecs: PromptSpec[] = [
-  { key: "psid", option: "--psid <psid>", name: "psid", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
+  { key: "psid", option: "--psid <psid>", name: "psid", description: "Session handle of the visit, as the entry redirect carried it.", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-ordered`)
   .description(`The other way an IDS visit ends, for an account whose purchase mode is order: the buyer checked out in the shop, and the order is an ORDINARY order placed through the ordinary checkout. Call it after the checkout. This app believes the orders app, not the caller: it reads the order the visit's cart became, records its id, number and status on the visit and closes it as ordered. An order awaiting the buyer organisation's approval counts — the cart is converted either way — and a later decline changes nothing here. A visit that ran out while the buyer checked out is still closed as ordered when the order was created before it ran out. A retried call answers the visit as it was closed.`)
-  .option(`--psid <psid>`, ``)
+  .option(`--psid <psid>`, `Session handle of the visit, as the entry redirect carried it.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -2229,14 +2229,14 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, sessionsOrderedSpecs, { method: "post" });
 const sessionsReturnSpecs: PromptSpec[] = [
-  { key: "psid", option: "--psid <psid>", name: "psid", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
+  { key: "psid", option: "--psid <psid>", name: "psid", description: "Session handle of the visit, as the entry redirect carried it.", type: "string", required: true, resource: { listPath: "/punchout/sessions", hasLimit: true } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: true },
   { key: "idempotencyKey", option: "--idempotency-key <idempotency-key>", name: "Idempotency-Key", description: "Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.\n\nThe first call with a key runs. A later call with the same key and the same request (method, route, query and body) is answered with the first call's answer, marked `Idempotent-Replayed: true`, and does not reach the app again. The same key with another request is `422 idempotency_key_reuse`; a call while the first is still running is `409 idempotency_key_in_use` with `Retry-After`.\n\nAnswers are kept 24 hours from the first call, for `2xx` and `4xx` only and up to 1 MB: after a `5xx` a retry with the same key runs again. The key is passed on to the app.", type: "string", required: false },
 ];
 punchout
   .command(`sessions-return`)
   .description(`The end of a punchout visit. Answers where the cart goes, by which method and encoding, and the mapped fields to submit — one shape for all three protocols, whether that means dozens of named fields (OCI) or one field holding a whole document (cXML, IDS). The payload is ANSWERED, never posted from here: a request from this app carries none of the buyer's ERP session, and the protocols that expect a browser form post would reject it even if it did. Records a transfer with its normalised lines and the exact payload, mints a correlation key into that payload so an order arriving weeks later can be matched to it, and closes the visit as transferred. Creates NO order and reserves NO stock — the procurement system has decided nothing. On an IDS account whose purchase mode is order_and_transfer the cart was already ordered through the ordinary checkout: the hand-back requires that order, reads it from the orders app, names it in the document (RueckgabeKZ, OrderConfNo) and on the transfer, and closes the visit as transferred. A retried call answers the same payload and records no second transfer; a visit that expired or was revoked is refused, with the same answer a handle that never existed gets.`)
-  .option(`--psid <psid>`, ``)
+  .option(`--psid <psid>`, `Session handle of the visit, as the entry redirect carried it.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -2316,7 +2316,7 @@ const transferItemsListSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`transfer-items-list`)
-  .description(`List transfer lines — filter by column, paginate with limit/offset/order`)
+  .description(`Returns lines of transfers, one page at a time. Filter by \`transfer_id\` for the lines of one transfer. Every column doubles as an exact-match query filter; an unknown query key is refused with 400 \`unknown_filter\`. A \`limit\` above 200 is read as 200.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort as 'column.asc' | 'column.desc', e.g. 'created_at.desc'.`)
@@ -2389,7 +2389,7 @@ const transferItemsCreateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`transfer-items-create`)
-  .description(`Create a transfer line`)
+  .description(`Records one line on a transfer. The transfer must exist and \`quantity\` must be greater than 0 (400). The transfer's totals are not calculated again, and a line cannot be changed or removed afterwards.`)
   .option(`--name <name>`, ``)
   .option(`--quantity <quantity>`, ``, parseNumber)
   .option(`--transfer-id <transfer-id>`, ``)
@@ -2491,12 +2491,12 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, transferItemsCreateSpecs, { method: "post" });
 const transferItemsGetSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/transfer-items", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the transfer line.", type: "string", required: true, resource: { listPath: "/punchout/transfer-items", hasLimit: true } },
 ];
 punchout
   .command(`transfer-items-get`)
-  .description(`Read one transfer line by id`)
-  .option(`--id <id>`, ``)
+  .description(`Returns one transfer line with its quantity, prices and tax rate. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the transfer line.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2533,7 +2533,7 @@ const transfersListSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`transfers-list`)
-  .description(`List transfers — filter by column, paginate with limit/offset/order`)
+  .description(`Returns the records of carts handed back to external systems, one page at a time. Every column doubles as an exact-match query filter; an unknown query key is refused with 400 \`unknown_filter\`. A \`limit\` above 200 is read as 200.`)
   .option(`--limit <limit>`, `Page size (default 50, max 200).`, parseInteger)
   .option(`--offset <offset>`, `Row offset for pagination (default 0).`, parseInteger)
   .option(`--order <order>`, `Sort as 'column.asc' | 'column.desc', e.g. 'created_at.desc'.`)
@@ -2613,7 +2613,7 @@ const transfersCreateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`transfers-create`)
-  .description(`Create a transfer`)
+  .description(`Records a transfer by hand; nothing is handed back and no session is closed. The hand-back call records its own. \`session_id\` and \`account_id\` must exist (400), and a \`correlation_key\` or \`external_id\` already in use is refused with 409.`)
   .option(`--account-id <account-id>`, ``)
   .option(`--correlation-key <correlation-key>`, ``)
   .option(`--protocol <protocol>`, ``)
@@ -2743,12 +2743,12 @@ Answers are kept 24 hours from the first call, for \`2xx\` and \`4xx\` only and 
   );
 registerPromptSpecs(punchout.commands.at(-1)!, transfersCreateSpecs, { method: "post" });
 const transfersGetSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/transfers", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the transfer.", type: "string", required: true, resource: { listPath: "/punchout/transfers", hasLimit: true } },
 ];
 punchout
   .command(`transfers-get`)
-  .description(`Read one transfer by id`)
-  .option(`--id <id>`, ``)
+  .description(`Returns one transfer with its correlation key, totals, payload and any missing fields. Its lines are listed separately, filtered by \`transfer_id\`. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the transfer.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2778,7 +2778,7 @@ punchout
   );
 registerPromptSpecs(punchout.commands.at(-1)!, transfersGetSpecs, { method: "get" });
 const transfersUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/punchout/transfers", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the transfer.", type: "string", required: true, resource: { listPath: "/punchout/transfers", hasLimit: true } },
   { key: "accountId", option: "--account-id <account-id>", name: "account_id", type: "string", required: false },
   { key: "cartId", option: "--cart-id <cart-id>", name: "cart_id", type: "string", required: false },
   { key: "contactId", option: "--contact-id <contact-id>", name: "contact_id", type: "string", required: false },
@@ -2804,8 +2804,8 @@ const transfersUpdateSpecs: PromptSpec[] = [
 ];
 punchout
   .command(`transfers-update`)
-  .description(`Update a transfer by id — send only the fields that change`)
-  .option(`--id <id>`, ``)
+  .description(`Changes the fields the body names, for example the receiving system's \`external_id\` or a matched order. An \`external_id\` or \`correlation_key\` already in use is refused with 409. An unknown id answers 404.`)
+  .option(`--id <id>`, `Id of the transfer.`)
   .option(`--account-id <account-id>`, ``)
   .option(`--cart-id <cart-id>`, ``)
   .option(`--contact-id <contact-id>`, ``)

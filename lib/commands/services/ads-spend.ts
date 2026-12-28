@@ -381,7 +381,7 @@ const getSpecs: PromptSpec[] = [
 ];
 adsSpend
   .command(`get`)
-  .description(`Read one day of ad spend`)
+  .description(`Returns the imported spend of one ad campaign on one day, with its budget booking state. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

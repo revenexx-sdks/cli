@@ -144,7 +144,7 @@ const redemptionsGetSpecs: PromptSpec[] = [
 ];
 loyaltyRewards
   .command(`redemptions-get`)
-  .description(`Read one redeemed reward`)
+  .description(`Returns one redeemed reward with the points it cost, the voucher code and its state. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -335,7 +335,7 @@ const createSpecs: PromptSpec[] = [
 ];
 loyaltyRewards
   .command(`create`)
-  .description(`Add a reward to a points programme`)
+  .description(`Adds a reward to a points programme. \`program_id\`, \`code\`, \`labels\`, \`points_cost\` and \`promotion_id\` are required. The reward is active unless the body says otherwise. A programme of another kind is refused with 400 \`not_points_programme\`, and a code already used in the programme with 409 \`code_taken\`, or \`in_trash\` when a reward or programme in the trash is in the way.`)
   .option(`--code <code>`, `The reward code, unique within the programme.`)
   .option(`--labels <labels>`, `What it is called, as \`{ de, en }\`. A bare string is taken for both.`)
   .option(`--points-cost <points-cost>`, `How many points the reward costs.`, parseInteger)
@@ -575,7 +575,7 @@ const getSpecs: PromptSpec[] = [
 ];
 loyaltyRewards
   .command(`get`)
-  .description(`Read one reward`)
+  .description(`Returns one reward with its point cost, its promotion and how often it was redeemed. A reward in the trash is still returned, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -625,7 +625,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 loyaltyRewards
   .command(`update`)
-  .description(`Correct a reward`)
+  .description(`Changes the fields the body names. A reward cannot move to another programme, and \`redeemed_count\` is ignored. \`min_tier_id\` must name a tier of the same programme. A code already used in the programme is refused with 409 \`code_taken\`. A record in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
     `--active [value]`,

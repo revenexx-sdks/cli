@@ -33,7 +33,7 @@ export const storage = commandGroup("storage")
   });
 
 const assetIndexSpecs: PromptSpec[] = [
-  { key: "search", option: "--search <search>", name: "search", type: "string", required: false },
+  { key: "search", option: "--search <search>", name: "search", description: "Text to look for, anywhere in the original name, display name, alt text or description.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 storage
@@ -48,7 +48,7 @@ returned, 50 records by default and 200 at most.
 Records only: no file content is returned — fetch bytes with
 \`GET /assets/{id}/download\` or hand out a link with
 \`POST /assets/{id}/sign\`. Deleted assets are not listed.`)
-  .option(`--search <search>`, ``)
+  .option(`--search <search>`, `Text to look for, anywhere in the original name, display name, alt text or description.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -263,7 +263,7 @@ batch; per-file metadata is not accepted here. Set it afterwards with
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetBulkSpecs, { method: "post" });
 const assetDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`asset-destroy`)
@@ -275,7 +275,7 @@ brings it back.
 The stored file is not erased at this point and its bytes still count
 against the tenant's storage quota — use \`DELETE /assets/{id}/permanent\`
 to erase it and free the quota immediately.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -305,7 +305,7 @@ to erase it and free the quota immediately.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetDestroySpecs, { method: "delete", destructive: true });
 const assetShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`asset-show`)
@@ -314,7 +314,7 @@ tags, the extracted metadata and the delivery URL (null for a private
 asset, which is reachable only through a signed URL). Metadata only — the
 bytes are served by \`GET /assets/{id}/download\`. A deleted asset is not
 visible here until \`POST /assets/{id}/restore\` brings it back.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -344,7 +344,7 @@ visible here until \`POST /assets/{id}/restore\` brings it back.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetShowSpecs, { method: "get" });
 const assetUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
   { key: "altText", option: "--alt-text <alt-text>", name: "alt_text", type: "string", required: false },
   { key: "description", option: "--description <description>", name: "description", type: "string", required: false },
   { key: "displayName", option: "--display-name <display-name>", name: "display_name", type: "string", required: false },
@@ -363,7 +363,7 @@ request are touched.
 
 The stored file itself is never modified here — to change the content,
 upload a new asset.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .option(`--alt-text <alt-text>`, ``)
   .option(`--description <description>`, ``)
   .option(`--display-name <display-name>`, ``)
@@ -429,7 +429,7 @@ upload a new asset.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetUpdateSpecs, { method: "patch" });
 const documentShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the PDF asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`document-show`)
@@ -437,7 +437,7 @@ storage
 \`page_count\` while the status is \`rendering\`, then \`ready\` or \`failed\`.
 \`revision\` names the render that is delivered; pass it as \`v\` with the
 delivery parameters \`d=manifest|outline|page|thumb|text\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the PDF asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -467,7 +467,7 @@ delivery parameters \`d=manifest|outline|page|thumb|text\`.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, documentShowSpecs, { method: "get" });
 const documentStoreSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the PDF asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`document-store`)
@@ -478,7 +478,7 @@ or listen for \`revenexx.storage.asset.document_rendered\`. Calling this
 for a rendered asset renders it again: the old pages are delivered until
 the new ones are complete. While a render is running, that one is
 answered and no second one starts.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the PDF asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -508,7 +508,7 @@ answered and no second one starts.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, documentStoreSpecs, { method: "post" });
 const assetDownloadSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`asset-download`)
@@ -519,7 +519,7 @@ resizing, re-encoding or other transformation is applied.
 
 To let a browser, an email or a third party fetch the file without an API
 credential, mint a link with \`POST /assets/{id}/sign\` instead.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -550,7 +550,7 @@ credential, mint a link with \`POST /assets/{id}/sign\` instead.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetDownloadSpecs, { method: "get" });
 const assetPermanentSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`asset-permanent`)
@@ -560,7 +560,7 @@ the tenant's used storage. Works on live and soft-deleted assets alike.
 This cannot be undone: there is no restore afterwards, and links to the
 asset stop resolving at once. Use \`DELETE /assets/{id}\` for the
 reversible variant. Requires the elevated (admin) tier.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -590,7 +590,7 @@ reversible variant. Requires the elevated (admin) tier.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetPermanentSpecs, { method: "delete", destructive: true });
 const assetReprocessSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`asset-reprocess`)
@@ -603,7 +603,7 @@ model, re-renders the preview and mesh derivatives — before marking it
 The stored file is neither re-uploaded nor altered, and no thumbnails are
 produced: delivery transforms are applied on the fly when the asset is
 served, not here.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -633,7 +633,7 @@ served, not here.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetReprocessSpecs, { method: "post" });
 const assetRestoreSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
 ];
 storage
   .command(`asset-restore`)
@@ -643,7 +643,7 @@ under its original path. Only works while the asset is still inside its
 retention window — once it has been erased, by
 \`DELETE /assets/{id}/permanent\` or by the retention sweep, there is
 nothing left to restore.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -673,7 +673,7 @@ nothing left to restore.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetRestoreSpecs, { method: "post" });
 const assetSignSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
   { key: "ttlSeconds", option: "--ttl-seconds <ttl-seconds>", name: "ttl_seconds", type: "integer", required: false },
 ];
 storage
@@ -687,7 +687,7 @@ with.
 The signature is checked at the delivery edge. A link cannot be revoked
 before it expires, so keep the lifetime short. A public asset already
 carries an unsigned delivery URL on its record and does not need this.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .option(`--ttl-seconds <ttl-seconds>`, ``, parseInteger)
   .action(
     actionRunner(
@@ -729,7 +729,7 @@ carries an unsigned delivery URL on its record and does not need this.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, assetSignSpecs, { method: "post" });
 const assetUnpackSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the asset.", type: "string", required: true, resource: { listPath: "/storage/assets", hasLimit: false, search: true } },
   { key: "keepArchive", option: "--keep-archive <keep-archive>", name: "keep_archive", type: "boolean", required: false },
   { key: "targetFolderId", option: "--target-folder-id <target-folder-id>", name: "target_folder_id", type: "string", required: false },
 ];
@@ -748,7 +748,7 @@ Asynchronous: this answers 202 as soon as the work is queued, so poll the
 folder or asset list for the results. Only an asset that is an archive of
 a supported type can be unpacked; an upload can ask for the same thing
 inline with \`unpack\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the asset.`)
   .option(
     `--keep-archive [value]`,
     ``,
@@ -909,8 +909,8 @@ Creating a folder moves nothing into it — assign assets with
   );
 registerPromptSpecs(storage.commands.at(-1)!, folderStoreSpecs, { method: "post" });
 const folderDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/folders", hasLimit: false } },
-  { key: "recursive", option: "--recursive <recursive>", name: "recursive", type: "boolean", required: false, default: "false" },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the folder.", type: "string", required: true, resource: { listPath: "/storage/folders", hasLimit: false } },
+  { key: "recursive", option: "--recursive <recursive>", name: "recursive", description: "`true` deletes the folder with everything beneath it. Without it, a folder that is not empty is refused with 409 `conflict`.", type: "boolean", required: false, default: "false" },
 ];
 storage
   .command(`folder-destroy`)
@@ -922,10 +922,10 @@ A recursive delete soft-deletes the assets it takes with it — their files
 are not erased and their bytes still count against the tenant's storage
 quota, and each remains restorable through \`POST /assets/{id}/restore\`.
 System folders cannot be deleted.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the folder.`)
   .option(
     `--recursive [value]`,
-    ``,
+    `\`true\` deletes the folder with everything beneath it. Without it, a folder that is not empty is refused with 409 \`conflict\`.`,
     (value: string | undefined) =>
       value === undefined ? true : parseBool(value),
   )
@@ -961,7 +961,7 @@ System folders cannot be deleted.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, folderDestroySpecs, { method: "delete", destructive: true });
 const folderShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/folders", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the folder.", type: "string", required: true, resource: { listPath: "/storage/folders", hasLimit: false } },
 ];
 storage
   .command(`folder-show`)
@@ -971,7 +971,7 @@ folder (system folders cannot be renamed, moved or deleted).
 
 Its contents are not included — list them with \`GET /assets\` and
 \`filter[folder_id]\`, and its child folders with \`GET /folders\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the folder.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1001,7 +1001,7 @@ Its contents are not included — list them with \`GET /assets\` and
   );
 registerPromptSpecs(storage.commands.at(-1)!, folderShowSpecs, { method: "get" });
 const folderUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/folders", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the folder.", type: "string", required: true, resource: { listPath: "/storage/folders", hasLimit: false } },
   { key: "name", option: "--name <name>", name: "name", type: "string", required: false },
   { key: "parentId", option: "--parent-id <parent-id>", name: "parent_id", type: "string", required: false },
 ];
@@ -1017,7 +1017,7 @@ Nothing else about the assets changes; they are not moved, re-uploaded or
 reprocessed. A system folder cannot be changed, a folder cannot be moved
 inside its own subtree, and the new name has to slug to a segment free
 among its new siblings.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the folder.`)
   .option(`--name <name>`, ``)
   .option(`--parent-id <parent-id>`, ``)
   .action(
@@ -1207,7 +1207,7 @@ elevated (admin) tier.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, syncRuleStoreSpecs, { method: "post" });
 const syncRuleDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the sync rule.", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
 ];
 storage
   .command(`sync-rule-destroy`)
@@ -1218,7 +1218,7 @@ and nothing on the remote is touched.
 To stop a rule only for a while, set \`enabled\` to false with
 \`PATCH /sftp/rules/{id}\` instead — a deleted rule cannot be restored.
 Requires the elevated (admin) tier.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the sync rule.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1248,7 +1248,7 @@ Requires the elevated (admin) tier.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, syncRuleDestroySpecs, { method: "delete", destructive: true });
 const syncRuleShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the sync rule.", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
 ];
 storage
   .command(`sync-rule-show`)
@@ -1259,7 +1259,7 @@ pulls from, its target folder, its cron schedule, its \`options\` and
 Configuration only, and \`last_run_at\` says when a run was last attempted,
 not whether it succeeded. What a run did is in
 \`GET /sftp/rules/{id}/runs/{runId}\` and \`GET /sftp/sync-history\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the sync rule.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1289,7 +1289,7 @@ not whether it succeeded. What a run did is in
   );
 registerPromptSpecs(storage.commands.at(-1)!, syncRuleShowSpecs, { method: "get" });
 const syncRuleUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the sync rule.", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
   { key: "enabled", option: "--enabled <enabled>", name: "enabled", type: "boolean", required: false },
   { key: "options", option: "--options [options...]", name: "options", type: "array", required: false },
   { key: "schedule", option: "--schedule <schedule>", name: "schedule", type: "string", required: false },
@@ -1307,7 +1307,7 @@ replaced wholesale rather than merged — send the whole object.
 A change takes effect from the next run; a run already in flight is not
 affected, and nothing a previous run imported is revisited or undone.
 Requires the elevated (admin) tier.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the sync rule.`)
   .option(
     `--enabled [value]`,
     ``,
@@ -1374,7 +1374,7 @@ Requires the elevated (admin) tier.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, syncRuleUpdateSpecs, { method: "patch" });
 const syncRuleRunSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the sync rule.", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
 ];
 storage
   .command(`sync-rule-run`)
@@ -1386,7 +1386,7 @@ transfer and it does not hand back a run id, so follow the outcome in
 The rule's own schedule is untouched, and this does not enable a disabled
 rule: the job is queued but does nothing when it picks a disabled rule
 up. Requires the elevated (admin) tier.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the sync rule.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1416,8 +1416,8 @@ up. Requires the elevated (admin) tier.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, syncRuleRunSpecs, { method: "post" });
 const syncRuleRunProtocolSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
-  { key: "runId", option: "--run-id <run-id>", name: "runId", type: "string", required: true },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the sync rule.", type: "string", required: true, resource: { listPath: "/storage/sftp/rules", hasLimit: false } },
+  { key: "runId", option: "--run-id <run-id>", name: "runId", description: "Id of the run, the `run_id` of a sync history entry.", type: "string", required: true },
 ];
 storage
   .command(`sync-rule-run-protocol`)
@@ -1431,8 +1431,8 @@ Use it to find out what one run actually did. It is not paginated, and it
 does not list a rule's runs: take the \`run_id\` from
 \`GET /sftp/sync-history\`. An unknown \`runId\` under a rule that does exist
 is an empty protocol, not a 404.`)
-  .option(`--id <id>`, ``)
-  .option(`--run-id <run-id>`, ``)
+  .option(`--id <id>`, `Id of the sync rule.`)
+  .option(`--run-id <run-id>`, `Id of the run, the \`run_id\` of a sync history entry.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1462,7 +1462,7 @@ is an empty protocol, not a 404.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, syncRuleRunProtocolSpecs, { method: "get" });
 const syncRuleHistorySpecs: PromptSpec[] = [
-  { key: "ruleId", option: "--rule-id <rule-id>", name: "rule_id", type: "string", required: false },
+  { key: "ruleId", option: "--rule-id <rule-id>", name: "rule_id", description: "Only entries recorded by this sync rule.", type: "string", required: false },
   { key: "from", option: "--from <from>", name: "from", description: "Only runs recorded at or after this instant.", type: "string", required: false },
   { key: "to", option: "--to <to>", name: "to", description: "Only runs recorded at or before this instant.", type: "string", required: false },
 ];
@@ -1480,7 +1480,7 @@ This is the audit trail of what SFTP sync has brought in: every file
 taken, skipped and rejected leaves an entry, and a run that matched
 nothing leaves one too. To read a single run whole instead, group by
 \`run_id\` and call \`GET /sftp/rules/{id}/runs/{runId}\`.`)
-  .option(`--rule-id <rule-id>`, ``)
+  .option(`--rule-id <rule-id>`, `Only entries recorded by this sync rule.`)
   .option(`--from <from>`, `Only runs recorded at or after this instant.`)
   .option(`--to <to>`, `Only runs recorded at or before this instant.`)
   .action(
@@ -1753,13 +1753,13 @@ sent. The answer says how to cut the file: \`part_count\` parts of
   );
 registerPromptSpecs(storage.commands.at(-1)!, uploadStoreSpecs, { method: "post" });
 const uploadDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the upload.", type: "string", required: true },
 ];
 storage
   .command(`upload-destroy`)
   .description(`Give up an upload and remove the parts stored so far. Possible while it
 is \`open\` or \`failed\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the upload.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1789,7 +1789,7 @@ is \`open\` or \`failed\`.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, uploadDestroySpecs, { method: "delete", destructive: true });
 const uploadShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the upload.", type: "string", required: true },
 ];
 storage
   .command(`upload-show`)
@@ -1798,7 +1798,7 @@ storage
 connection sends only the rest. \`scanning\` means the file is complete and
 being checked for viruses. \`completed\` carries the \`asset_id\`.
 \`infected\` and \`failed\` carry an \`error_code\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the upload.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1828,7 +1828,7 @@ being checked for viruses. \`completed\` carries the \`asset_id\`.
   );
 registerPromptSpecs(storage.commands.at(-1)!, uploadShowSpecs, { method: "get" });
 const uploadCompleteSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the upload.", type: "string", required: true },
 ];
 storage
   .command(`upload-complete`)
@@ -1837,7 +1837,7 @@ once with status \`scanning\`; a large file takes minutes. Poll
 \`GET /uploads/{id}\` until it is \`completed\`, \`infected\` or \`failed\`. The
 file is in the media library only after it passed the scan. Calling this
 again is safe, and on a \`failed\` upload it starts the scan again.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the upload.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1867,8 +1867,8 @@ again is safe, and on a \`failed\` upload it starts the scan again.`)
   );
 registerPromptSpecs(storage.commands.at(-1)!, uploadCompleteSpecs, { method: "post" });
 const uploadPartSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true },
-  { key: "number", option: "--number <number>", name: "number", type: "integer", required: true },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the upload.", type: "string", required: true },
+  { key: "number", option: "--number <number>", name: "number", description: "Number of the part, from 1 to the `part_count` of the upload. A number outside that range is refused with 422 `part_out_of_range`.", type: "integer", required: true },
 ];
 storage
   .command(`upload-part`)
@@ -1877,8 +1877,8 @@ storage
 type of the file is read from part 1, so part 1 goes first; the others
 may follow in any order and side by side. Sending a part again replaces
 it.`)
-  .option(`--id <id>`, ``)
-  .option(`--number <number>`, ``, parseInteger)
+  .option(`--id <id>`, `Id of the upload.`)
+  .option(`--number <number>`, `Number of the part, from 1 to the \`part_count\` of the upload. A number outside that range is refused with 422 \`part_out_of_range\`.`, parseInteger)
   .action(
     actionRunner(
       async (_options, _command) => {

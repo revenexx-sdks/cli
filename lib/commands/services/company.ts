@@ -190,7 +190,7 @@ An API key needs the scope \`company.brands.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, createBrandProfileSpecs, { method: "post" });
 const deleteBrandProfileSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
 ];
 company
@@ -198,7 +198,7 @@ company
   .description(`409 for the default, for a record of the parent, and while a legal entity or a sub-tenant builds on it. Its pictures stay reachable.
 
 An API key needs the scope \`company.brands.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .action(
     actionRunner(
@@ -232,14 +232,14 @@ An API key needs the scope \`company.brands.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, deleteBrandProfileSpecs, { method: "delete", destructive: true });
 const getBrandProfileSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
 ];
 company
   .command(`get-brand-profile`)
   .description(`One brand profile.
 
 An API key needs the scope \`company.brands.read\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -269,7 +269,7 @@ An API key needs the scope \`company.brands.read\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, getBrandProfileSpecs, { method: "get" });
 const updateBrandProfileSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
   { key: "accentColor", option: "--accent-color <accent-color>", name: "accent_color", type: "string", required: false },
   { key: "name", option: "--name <name>", name: "name", type: "string", required: false },
@@ -280,7 +280,7 @@ company
   .description(`A colour that no text reads on is stored as given; \`contrast\` shows what the clients draw.
 
 An API key needs the scope \`company.brands.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .option(`--accent-color <accent-color>`, ``)
   .option(`--name <name>`, ``)
@@ -334,8 +334,8 @@ An API key needs the scope \`company.brands.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, updateBrandProfileSpecs, { method: "patch" });
 const deleteBrandAssetSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
-  { key: "slot", option: "--slot <slot>", name: "slot", type: "string", required: true, enum: ["logo_light","logo_on_color","symbol","favicon"] },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "slot", option: "--slot <slot>", name: "slot", description: "Which picture of the profile: `logo_light` for white and light surfaces, `logo_on_color` for the primary colour and dark surfaces, `symbol` for the square mark, `favicon` for where the symbol does not serve as one.", type: "string", required: true, enum: ["logo_light","logo_on_color","symbol","favicon"] },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
 ];
 company
@@ -343,8 +343,8 @@ company
   .description(`Take a picture out of the profile.
 
 An API key needs the scope \`company.brands.write\`.`)
-  .option(`--key <key>`, ``)
-  .option(`--slot <slot>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
+  .option(`--slot <slot>`, `Which picture of the profile: \`logo_light\` for white and light surfaces, \`logo_on_color\` for the primary colour and dark surfaces, \`symbol\` for the square mark, \`favicon\` for where the symbol does not serve as one.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .action(
     actionRunner(
@@ -379,8 +379,8 @@ An API key needs the scope \`company.brands.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, deleteBrandAssetSpecs, { method: "delete", destructive: true });
 const putBrandAssetSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
-  { key: "slot", option: "--slot <slot>", name: "slot", type: "string", required: true, enum: ["logo_light","logo_on_color","symbol","favicon"] },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "slot", option: "--slot <slot>", name: "slot", description: "Which picture of the profile: `logo_light` for white and light surfaces, `logo_on_color` for the primary colour and dark surfaces, `symbol` for the square mark, `favicon` for where the symbol does not serve as one.", type: "string", required: true, enum: ["logo_light","logo_on_color","symbol","favicon"] },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
   { key: "body", option: "--body <body>", name: "data", description: "The picture itself. A logo is at most 1 MB, a symbol or favicon 512 KB.", type: "string", required: true },
 ];
@@ -389,8 +389,8 @@ company
   .description(`Its content decides what it is. An SVG that could run or fetch something is refused; of the rest only known elements and attributes are kept.
 
 An API key needs the scope \`company.brands.write\`.`)
-  .option(`--key <key>`, ``)
-  .option(`--slot <slot>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
+  .option(`--slot <slot>`, `Which picture of the profile: \`logo_light\` for white and light surfaces, \`logo_on_color\` for the primary colour and dark surfaces, \`symbol\` for the square mark, \`favicon\` for where the symbol does not serve as one.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .option(`--body <body>`, `The picture itself. A logo is at most 1 MB, a symbol or favicon 512 KB.`)
   .action(
@@ -431,14 +431,14 @@ An API key needs the scope \`company.brands.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, putBrandAssetSpecs, { method: "put" });
 const setDefaultBrandProfileSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
 ];
 company
   .command(`set-default-brand-profile`)
   .description(`Make it the default, shown wherever nobody names another.
 
 An API key needs the scope \`company.brands.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -468,7 +468,7 @@ An API key needs the scope \`company.brands.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, setDefaultBrandProfileSpecs, { method: "post" });
 const restoreBrandProfileSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
   { key: "revision", option: "--revision <revision>", name: "revision", description: "The id of the entry.", type: "integer", required: true },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
 ];
@@ -477,7 +477,7 @@ company
   .description(`Takes the values from right after one entry of the history and saves them as a new change.
 
 An API key needs the scope \`company.brands.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--revision <revision>`, `The id of the entry.`, parseInteger)
   .option(`--if-match <if-match>`, `The version you read.`)
   .action(
@@ -523,7 +523,7 @@ An API key needs the scope \`company.brands.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, restoreBrandProfileSpecs, { method: "post" });
 const listBrandProfileUsagesSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/brand-profiles", hasLimit: false } },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 company
@@ -531,7 +531,7 @@ company
   .description(`What builds on it, and so keeps it from being removed.
 
 An API key needs the scope \`company.brands.read\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -716,7 +716,7 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, createCertificateSpecs, { method: "post" });
 const deleteCertificateSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
 ];
 company
@@ -724,7 +724,7 @@ company
   .description(`409 for one of the parent.
 
 An API key needs the scope \`company.entities.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .action(
     actionRunner(
@@ -758,14 +758,14 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, deleteCertificateSpecs, { method: "delete", destructive: true });
 const getCertificateSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
 ];
 company
   .command(`get-certificate`)
   .description(`One certificate.
 
 An API key needs the scope \`company.entities.read\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -795,7 +795,7 @@ An API key needs the scope \`company.entities.read\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, getCertificateSpecs, { method: "get" });
 const updateCertificateSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
   { key: "issuer", option: "--issuer <issuer>", name: "issuer", type: "string", required: false },
   { key: "kind", option: "--kind <kind>", name: "kind", type: "string", required: false },
@@ -811,7 +811,7 @@ company
   .description(`Change a certificate. Only the fields given change.
 
 An API key needs the scope \`company.entities.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .option(`--issuer <issuer>`, ``)
   .option(`--kind <kind>`, ``)
@@ -890,7 +890,7 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, updateCertificateSpecs, { method: "patch" });
 const deleteCertificateDocumentSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
 ];
 company
@@ -898,7 +898,7 @@ company
   .description(`Take the PDF away from a certificate.
 
 An API key needs the scope \`company.entities.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .action(
     actionRunner(
@@ -933,14 +933,14 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, deleteCertificateDocumentSpecs, { method: "delete", destructive: true });
 const getCertificateDocumentSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
 ];
 company
   .command(`get-certificate-document`)
   .description(`The PDF kept with a certificate.
 
 An API key needs the scope \`company.entities.read\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -971,7 +971,7 @@ An API key needs the scope \`company.entities.read\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, getCertificateDocumentSpecs, { method: "get" });
 const putCertificateDocumentSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/certificates", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
   { key: "body", option: "--body <body>", name: "data", description: "The PDF itself, at most 5 MB.", type: "file", required: true },
 ];
@@ -980,7 +980,7 @@ company
   .description(`Keep a PDF with a certificate.
 
 An API key needs the scope \`company.entities.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .option(`--body <body>`, `The PDF itself, at most 5 MB.`)
   .action(
@@ -1071,7 +1071,7 @@ An API key needs the scope \`company.entities.read\`.`)
 registerPromptSpecs(company.commands.at(-1)!, listEntitiesSpecs, { method: "get" });
 const listLegalEntitiesSpecs: PromptSpec[] = [
   { key: "q", option: "--q <q>", name: "q", description: "Part of a key, a name, a VAT ID or a city.", type: "string", required: false },
-  { key: "page", option: "--page <page>", name: "page", type: "integer", required: false },
+  { key: "page", option: "--page <page>", name: "page", description: "Page of the list, starting at 1. A page holds 25 legal entities, and `meta.pages` says how many pages there are.", type: "integer", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 company
@@ -1080,7 +1080,7 @@ company
 
 An API key needs the scope \`company.entities.read\`.`)
   .option(`--q <q>`, `Part of a key, a name, a VAT ID or a city.`)
-  .option(`--page <page>`, ``, parseInteger)
+  .option(`--page <page>`, `Page of the list, starting at 1. A page holds 25 legal entities, and \`meta.pages\` says how many pages there are.`, parseInteger)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -1272,7 +1272,7 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, createLegalEntitySpecs, { method: "post" });
 const deleteLegalEntitySpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
 ];
 company
@@ -1280,7 +1280,7 @@ company
   .description(`In a sub-tenant that changed an inherited one, this drops its own values and the record follows the parent again. 409 for the default, for a record of the parent, and while a sub-tenant builds on it. Also 409 while a market or a domain of the tenant names it as its seller, with the code \`legal_entity_in_use\` and the \`usages\`; 503 when that cannot be checked.
 
 An API key needs the scope \`company.entities.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .action(
     actionRunner(
@@ -1314,14 +1314,14 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, deleteLegalEntitySpecs, { method: "delete", destructive: true });
 const getLegalEntitySpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
 ];
 company
   .command(`get-legal-entity`)
   .description(`One legal entity.
 
 An API key needs the scope \`company.entities.read\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1351,7 +1351,7 @@ An API key needs the scope \`company.entities.read\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, getLegalEntitySpecs, { method: "get" });
 const updateLegalEntitySpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
   { key: "ifMatch", option: "--if-match <if-match>", name: "If-Match", description: "The version you read.", type: "string", required: true },
   { key: "address", option: "--address <address>", name: "address", type: "object", required: false },
   { key: "brandProfile", option: "--brand-profile <brand-profile>", name: "brand_profile", description: "Key of a brand profile. Empty means the default one.", type: "string", required: false },
@@ -1378,7 +1378,7 @@ company
   .description(`Null empties a field; in a sub-tenant it follows the parent again. 412 when the record changed since the version in \`If-Match\`, 428 without one, 409 for a tenant that was taken off.
 
 An API key needs the scope \`company.entities.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(`--if-match <if-match>`, `The version you read.`)
   .option(`--address <address>`, ``)
   .option(`--brand-profile <brand-profile>`, `Key of a brand profile. Empty means the default one.`)
@@ -1496,14 +1496,14 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, updateLegalEntitySpecs, { method: "patch" });
 const setDefaultLegalEntitySpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
 ];
 company
   .command(`set-default-legal-entity`)
   .description(`Make it the default, the seller wherever a domain or a market names none.
 
 An API key needs the scope \`company.entities.write\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1533,7 +1533,7 @@ An API key needs the scope \`company.entities.write\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, setDefaultLegalEntitySpecs, { method: "post" });
 const listLegalEntityUsagesSpecs: PromptSpec[] = [
-  { key: "key", option: "--key <key>", name: "key", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
+  { key: "key", option: "--key <key>", name: "key", description: "The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.", type: "string", required: true, resource: { listPath: "/company/legal-entities", hasLimit: false } },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 company
@@ -1541,7 +1541,7 @@ company
   .description(`What builds on it, and so keeps it from being removed. 503 when the markets or domains cannot be read.
 
 An API key needs the scope \`company.entities.read\`.`)
-  .option(`--key <key>`, ``)
+  .option(`--key <key>`, `The key of the record. It never changes. A legal entity and a brand profile keep the key chosen when they were added; a certificate gets its key from the service. A key with no record behind it is refused with 404.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -1714,7 +1714,7 @@ An API key needs the scope \`company.public.read\`.`)
   );
 registerPromptSpecs(company.commands.at(-1)!, getPublicSpecs, { method: "get" });
 const listRevisionsSpecs: PromptSpec[] = [
-  { key: "entity", option: "--entity <entity>", name: "entity", type: "string", required: false, enum: ["legal_entity","brand_profile","certificate","tenant_profile"] },
+  { key: "entity", option: "--entity <entity>", name: "entity", description: "Only changes to records of this kind. Any other value is refused with 422.", type: "string", required: false, enum: ["legal_entity","brand_profile","certificate","tenant_profile"] },
   { key: "key", option: "--key <key>", name: "key", description: "The record.", type: "string", required: false },
   { key: "before", option: "--before <before>", name: "before", description: "`meta.next_before` of the previous page.", type: "integer", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
@@ -1724,7 +1724,7 @@ company
   .description(`Somebody who does not administer the tenant sees neither the tax number nor unpublished details of the data protection officer.
 
 An API key needs the scope \`company.entities.read\`.`)
-  .option(`--entity <entity>`, ``)
+  .option(`--entity <entity>`, `Only changes to records of this kind. Any other value is refused with 422.`)
   .option(`--key <key>`, `The record.`)
   .option(`--before <before>`, `\`meta.next_before\` of the previous page.`, parseInteger)
   .option(

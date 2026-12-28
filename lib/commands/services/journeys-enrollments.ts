@@ -168,7 +168,7 @@ const getSpecs: PromptSpec[] = [
 ];
 journeysEnrollments
   .command(`get`)
-  .description(`Read one enrollment`)
+  .description(`Returns one enrollment, the passage of one person through a journey: the version they are on, their current step, their \`state\` and, once it has ended, when and why. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -205,7 +205,7 @@ const exitSpecs: PromptSpec[] = [
 ];
 journeysEnrollments
   .command(`exit`)
-  .description(`Take a person out of a journey`)
+  .description(`Ends an \`active\` or \`waiting\` enrollment with state \`exited\` and exit reason \`removed\`. The person gets no further steps of this run, and the counts of the journey are updated. An enrollment that has ended is refused with 409 \`enrollment_ended\`. If the step job moves it at the same moment, the call is refused with 409 \`enrollment_moved\` and can be repeated.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.

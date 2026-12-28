@@ -193,7 +193,7 @@ const createSpecs: PromptSpec[] = [
 ];
 loyaltyPrograms
   .command(`create`)
-  .description(`Create a loyalty programme`)
+  .description(`Creates a programme. \`labels\` and \`kind\` are required, and a \`points\` programme needs a \`holder\`; a \`turnover_bonus\` programme defaults to \`organization\` and \`calendar_year\`. Without a \`code\` one is made from the name. The currency defaults to \`EUR\`, and the programme is switched off unless \`active\` is true. A code that is taken is refused with 409 \`code_taken\`, or \`in_trash\` when a programme in the trash holds it.`)
   .option(`--kind <kind>`, `\`points\` (points per order, rewards) or \`turnover_bonus\` (a yearly bonus agreement per company). Fixed once created.`)
   .option(`--labels <labels>`, `What it is called, as \`{ de, en }\`. A bare string is taken for both.`)
   .option(
@@ -438,7 +438,7 @@ const getSpecs: PromptSpec[] = [
 ];
 loyaltyPrograms
   .command(`get`)
-  .description(`Read one programme`)
+  .description(`Returns one programme. A programme in the trash is still returned, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -488,7 +488,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 loyaltyPrograms
   .command(`update`)
-  .description(`Correct a programme`)
+  .description(`Changes the fields the body names. \`kind\` and \`holder\` cannot change (400 \`kind_fixed\`), and \`member_count\` is ignored. Switching the programme on runs the same checks as the start operation and is refused with 422 \`no_tiers\` or \`not_ready\`. A code that is taken answers 409 \`code_taken\`. A record in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
     `--active [value]`,

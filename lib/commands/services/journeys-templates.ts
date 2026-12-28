@@ -242,7 +242,7 @@ const copySpecs: PromptSpec[] = [
 ];
 journeysTemplates
   .command(`copy`)
-  .description(`Copy a template into a new draft journey`)
+  .description(`Creates a draft journey from a shipped flow, with its trigger, goal and steps as version 1. The journey is named after \`name\`, or else after the German name of the flow. Nothing is published and nobody is enrolled. An unknown code answers 404, and a \`campaign_ref\` that is not an id is refused with 400.`)
   .option(`--code <code>`, `e.g. cart_recovery`)
   .option(`--campaign-ref <campaign-ref>`, `The campaign the copy belongs to, when a campaign creates it.`)
   .option(`--name <name>`, `Defaults to the template name.`)
@@ -301,7 +301,7 @@ const getSpecs: PromptSpec[] = [
 ];
 journeysTemplates
   .command(`get`)
-  .description(`Read one template`)
+  .description(`Returns one shipped flow with its names and descriptions, its trigger, goal and steps, and its \`availability\`. To copy it, pass its \`code\`, not this id, to the copy operation. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

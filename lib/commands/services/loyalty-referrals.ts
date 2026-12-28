@@ -128,7 +128,7 @@ const codesGetSpecs: PromptSpec[] = [
 ];
 loyaltyReferrals
   .command(`codes-get`)
-  .description(`Read one referral code`)
+  .description(`Returns one referral code with its member, how often it was claimed and whether it is active. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -165,7 +165,7 @@ const codesDeactivateSpecs: PromptSpec[] = [
 ];
 loyaltyReferrals
   .command(`codes-deactivate`)
-  .description(`Retire a referral code`)
+  .description(`Switches a referral code off, so a new claim of it answers 404 \`unknown_code\`. Referrals already claimed carry on. The next request for the code of that membership makes a new one. A code that is already off is returned unchanged.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -390,7 +390,7 @@ const getSpecs: PromptSpec[] = [
 ];
 loyaltyReferrals
   .command(`get`)
-  .description(`Read one referral`)
+  .description(`Returns one referral: who referred whom, its state, the qualifying order and the voucher codes. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -427,7 +427,7 @@ const rejectSpecs: PromptSpec[] = [
 ];
 loyaltyReferrals
   .command(`reject`)
-  .description(`Reject a referral with a reason`)
+  .description(`Rejects a referral that is \`pending\` or \`qualified\` and keeps the reason. Any other state is refused with 409 \`referral_closed\`, and a missing reason with 400. The referred person cannot claim another code afterwards. Vouchers already issued are not withdrawn.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--reason <reason>`, ``)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.

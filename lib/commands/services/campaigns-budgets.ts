@@ -140,7 +140,7 @@ const createSpecs: PromptSpec[] = [
 ];
 campaignsBudgets
   .command(`create`)
-  .description(`Add a budget line`)
+  .description(`Adds a budget line, entered by hand, to a campaign, and updates the budget totals of the campaign. \`campaign_id\` and \`line\` are required, and \`currency\` defaults to the currency of the campaign. A line name the campaign already uses is refused with 409 \`line_taken\`. A body that names a \`platform\` or the source \`ads\` is refused with 409 \`budget_line_from_ads\`.`)
   .option(`--campaign-id <campaign-id>`, `The campaign this row belongs to.`)
   .option(`--line <line>`, `The name of the line, unique within the campaign, e.g. Print or ads:meta.`)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)
@@ -215,7 +215,7 @@ const deleteSpecs: PromptSpec[] = [
 ];
 campaignsBudgets
   .command(`delete`)
-  .description(`Delete a budget line`)
+  .description(`Removes a budget line for good and updates the budget totals of the campaign. A line fed by ad spend is refused with 409 \`budget_line_from_ads\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -259,7 +259,7 @@ const getSpecs: PromptSpec[] = [
 ];
 campaignsBudgets
   .command(`get`)
-  .description(`Read one budget line`)
+  .description(`Returns one budget line with its planned and spent amounts. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -301,7 +301,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 campaignsBudgets
   .command(`update`)
-  .description(`Correct a budget line`)
+  .description(`Changes the fields the body names and updates the budget totals of the campaign. A line fed by ad spend is refused with 409 \`budget_line_from_ads\`. A budget line cannot move to another campaign (400), and \`planned\` and \`spent\` cannot be negative (400).`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--campaign-id <campaign-id>`, `The campaign this row belongs to.`)
   .option(`--currency <currency>`, `Three-letter currency code, e.g. EUR.`)

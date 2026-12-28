@@ -193,7 +193,7 @@ const getSpecs: PromptSpec[] = [
 ];
 campaignsSpend
   .command(`get`)
-  .description(`Read one booked day`)
+  .description(`Returns the ad spend booked to one campaign for one platform and day. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

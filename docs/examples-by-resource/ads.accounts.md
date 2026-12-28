@@ -62,6 +62,16 @@ revenexx ads-accounts update \
     --id ''
 ```
 
+## connect
+
+Use the own login for an ad account that is already here
+
+```bash
+revenexx ads-accounts connect \
+    --id '' \
+    --body '{ "key": "value" }'
+```
+
 ## restore
 
 Bring a ad account back out of the trash
@@ -69,6 +79,16 @@ Bring a ad account back out of the trash
 ```bash
 revenexx ads-accounts restore \
     --id ''
+```
+
+## import-spend
+
+Import the daily spend of an ad account now
+
+```bash
+revenexx ads-accounts import-spend \
+    --id '' \
+    --body '{ "key": "value" }'
 ```
 
 ## status

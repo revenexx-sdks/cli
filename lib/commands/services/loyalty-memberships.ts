@@ -179,7 +179,7 @@ const createSpecs: PromptSpec[] = [
 ];
 loyaltyMemberships
   .command(`create`)
-  .description(`Enrol a contact or a company`)
+  .description(`Enrols a contact or a company, whichever the programme collects for; without that id the call is refused with 400 \`holder_required\`. A holder who is already a member gets the existing membership back with 200, whatever its status. A new membership is \`active\` with no points and answers 201. Of the body only \`program_id\`, \`contact_id\`, \`organization_id\` and \`market\` are used. A programme that is switched off is refused with 409 \`program_inactive\`, and one in the trash with 409 \`in_trash\`.`)
   .option(`--program-id <program-id>`, `The programme this row belongs to.`)
   .option(`--contact-id <contact-id>`, `The person, as customers knows them.`)
   .option(`--external-id <external-id>`, `The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.`)
@@ -313,7 +313,7 @@ const deleteSpecs: PromptSpec[] = [
 ];
 loyaltyMemberships
   .command(`delete`)
-  .description(`Delete a membership with no bookings`)
+  .description(`Deletes a membership for good and lowers the member count of its programme. A membership with point bookings, a bonus agreement or a referral code is refused with 409 \`membership_in_use\`; set its status to \`ended\` instead.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -357,7 +357,7 @@ const getSpecs: PromptSpec[] = [
 ];
 loyaltyMemberships
   .command(`get`)
-  .description(`Read one membership`)
+  .description(`Returns one membership with its holder, status, tier and point balances. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -403,7 +403,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 loyaltyMemberships
   .command(`update`)
-  .description(`Pause, resume or end a membership`)
+  .description(`Changes \`status\`, \`market\` or \`metadata\`; other fields are ignored. A paused membership earns no points or turnover from orders and cannot redeem rewards. Setting \`ended\` records \`ended_at\` and is final: a later change of status is refused with 409 \`membership_ended\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--contact-id <contact-id>`, `The person, as customers knows them.`)
   .option(`--external-id <external-id>`, `The key of this record in the system that leads it — a marketing tool, an ERP, an ad platform. Unique per tenant when set; an import matches on it.`)

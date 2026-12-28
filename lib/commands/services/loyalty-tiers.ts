@@ -174,7 +174,7 @@ const createSpecs: PromptSpec[] = [
 ];
 loyaltyTiers
   .command(`create`)
-  .description(`Add a tier to a programme`)
+  .description(`Adds a tier to a programme. \`program_id\` and \`labels\` are required, and without a \`code\` one is made from the name. A new tier is by default an active \`absolute\` tier with threshold 0, which every member holds. \`relative_to_base\` thresholds are only for turnover bonus programmes. A code already used in the programme is refused with 409 \`code_taken\`, or \`in_trash\` when a tier or programme in the trash is in the way.`)
   .option(`--labels <labels>`, `What it is called, as \`{ de, en }\`. A bare string is taken for both.`)
   .option(`--program-id <program-id>`, `The programme this row belongs to.`)
   .option(
@@ -418,7 +418,7 @@ const getSpecs: PromptSpec[] = [
 ];
 loyaltyTiers
   .command(`get`)
-  .description(`Read one tier`)
+  .description(`Returns one tier with its threshold, bonus percentage, points multiplier and perks. A tier in the trash is still returned, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -469,7 +469,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 loyaltyTiers
   .command(`update`)
-  .description(`Correct a tier`)
+  .description(`Changes the fields the body names. A tier cannot move to another programme. A new \`code\` is also written to every membership that holds the tier. Bonus agreements already opened keep the tiers they were opened with. A code already used in the programme is refused with 409 \`code_taken\`. A record in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
     `--active [value]`,

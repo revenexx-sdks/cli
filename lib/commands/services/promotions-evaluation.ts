@@ -414,7 +414,7 @@ const vocabularySpecs: PromptSpec[] = [
 ];
 promotionsEvaluation
   .command(`vocabulary`)
-  .description(`Read one vocabulary`)
+  .description(`Returns one closed list with its values in display order, each with a key, a title, a description and a tone. An unknown name answers 404.`)
   .option(`--name <name>`, `The vocabulary name, as the list answers it.`)
   .action(
     actionRunner(

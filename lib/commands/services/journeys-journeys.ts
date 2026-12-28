@@ -448,7 +448,7 @@ const getSpecs: PromptSpec[] = [
 ];
 journeysJourneys
   .command(`get`)
-  .description(`Read one journey`)
+  .description(`Returns one journey with its status, trigger, goal, version numbers and counters. A journey in the trash is returned too, with \`deleted_at\` set. The steps are not included; read them from the graph of the journey. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -1025,7 +1025,7 @@ const resumeSpecs: PromptSpec[] = [
 ];
 journeysJourneys
   .command(`resume`)
-  .description(`Resume a paused journey`)
+  .description(`Sets a paused journey live again. Everyone stays at the step they were at, and whatever fell due during the pause is worked by the next runs of the step job. A journey that is not paused is refused with 409 \`not_paused\`, and one in the trash with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.

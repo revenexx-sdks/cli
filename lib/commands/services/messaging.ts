@@ -33,10 +33,10 @@ export const messaging = commandGroup("messaging")
   });
 
 const auditIndexSpecs: PromptSpec[] = [
-  { key: "resourceType", option: "--resource-type <resource-type>", name: "resource_type", type: "string", required: false, enum: ["template","layout","suppression"] },
-  { key: "resourceId", option: "--resource-id <resource-id>", name: "resource_id", type: "string", required: false },
-  { key: "subject", option: "--subject <subject>", name: "subject", type: "string", required: false },
-  { key: "limit", option: "--limit <limit>", name: "limit", type: "integer", required: false },
+  { key: "resourceType", option: "--resource-type <resource-type>", name: "resource_type", description: "Only entries about this kind of resource.", type: "string", required: false, enum: ["template","layout","suppression"] },
+  { key: "resourceId", option: "--resource-id <resource-id>", name: "resource_id", description: "Only entries about the resource with this id.", type: "string", required: false },
+  { key: "subject", option: "--subject <subject>", name: "subject", description: "Only entries recorded under this name, for example a template key or a layout name. The match is exact.", type: "string", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "How many entries to return, newest first. Default 50, at most 200.", type: "integer", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 messaging
@@ -48,10 +48,10 @@ when the id means nothing to them.
 
 There is no write route and no delete route: an append-only log with an
 editor is a log that says whatever the last editor wanted.`)
-  .option(`--resource-type <resource-type>`, ``)
-  .option(`--resource-id <resource-id>`, ``)
-  .option(`--subject <subject>`, ``)
-  .option(`--limit <limit>`, ``, parseInteger)
+  .option(`--resource-type <resource-type>`, `Only entries about this kind of resource.`)
+  .option(`--resource-id <resource-id>`, `Only entries about the resource with this id.`)
+  .option(`--subject <subject>`, `Only entries recorded under this name, for example a template key or a layout name. The match is exact.`)
+  .option(`--limit <limit>`, `How many entries to return, newest first. Default 50, at most 200.`, parseInteger)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -106,14 +106,14 @@ editor is a log that says whatever the last editor wanted.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, auditIndexSpecs, { method: "get" });
 const bindingIndexSpecs: PromptSpec[] = [
-  { key: "eventTopic", option: "--event-topic <event-topic>", name: "event_topic", type: "string", required: false },
+  { key: "eventTopic", option: "--event-topic <event-topic>", name: "event_topic", description: "Only bindings for this event topic. The match is exact.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 messaging
   .command(`binding-index`)
   .description(`\`?event_topic=\` narrows to one topic, which is the question worth asking
 of this list: "what does this event actually do".`)
-  .option(`--event-topic <event-topic>`, ``)
+  .option(`--event-topic <event-topic>`, `Only bindings for this event topic. The match is exact.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -250,13 +250,13 @@ nobody made a language decision about silently makes one.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, bindingStoreSpecs, { method: "post" });
 const bindingDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the binding.", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
 ];
 messaging
   .command(`binding-destroy`)
   .description(`The event it answered goes back to doing nothing. Prefer \`enabled: false\`
 when the intent is to pause rather than to forget.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the binding.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -286,13 +286,13 @@ when the intent is to pause rather than to forget.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, bindingDestroySpecs, { method: "delete", destructive: true });
 const bindingShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the binding.", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
 ];
 messaging
   .command(`binding-show`)
   .description(`404 for a binding belonging to another tenant, not 403 — an id that
 answered differently would say whether it exists.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the binding.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -322,7 +322,7 @@ answered differently would say whether it exists.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, bindingShowSpecs, { method: "get" });
 const bindingUpdatePatchSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the binding.", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
   { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: false },
   { key: "enabled", option: "--enabled <enabled>", name: "enabled", type: "boolean", required: false },
   { key: "eventTopic", option: "--event-topic <event-topic>", name: "event_topic", type: "string", required: false },
@@ -339,7 +339,7 @@ the alternative is deleting it and typing the payload path back in
 correctly from memory later.
 
 This path answers on \`PUT\` and \`PATCH\`, both routed to the same action.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the binding.`)
   .option(`--channel <channel>`, ``)
   .option(
     `--enabled [value]`,
@@ -413,7 +413,7 @@ nobody made a language decision about silently makes one.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, bindingUpdatePatchSpecs, { method: "patch" });
 const bindingUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the binding.", type: "string", required: true, resource: { listPath: "/messaging/bindings", hasLimit: false } },
   { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: false },
   { key: "enabled", option: "--enabled <enabled>", name: "enabled", type: "boolean", required: false },
   { key: "eventTopic", option: "--event-topic <event-topic>", name: "event_topic", type: "string", required: false },
@@ -430,7 +430,7 @@ the alternative is deleting it and typing the payload path back in
 correctly from memory later.
 
 This path answers on \`PUT\` and \`PATCH\`, both routed to the same action.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the binding.`)
   .option(`--channel <channel>`, ``)
   .option(
     `--enabled [value]`,
@@ -591,7 +591,7 @@ twenty-six providers' field specifications per market would be most of the respo
   );
 registerPromptSpecs(messaging.commands.at(-1)!, channelCredentialIndexSpecs, { method: "get" });
 const channelCredentialDestroySpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Channel whose credentials are removed, for example `email` or `sms`. A channel with nothing to configure is refused with 422 `channel_not_configurable`.", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
   { key: "market", option: "--market <market>", name: "market", description: "Which market's credentials this call is about. Absent means the GLOBAL bag — what every\nsend used before markets reached this path, and what a market with no override of its own\nstill uses.\n\nLowercase, opening with a letter, 63 characters at most (Baseline's market slug rule,\nmirrored exactly). A code that does not match is refused with 422 rather than read as\n\"no market\": on the write paths, silently falling back to global would have an operator\npoint every market's traffic at one market's provider while looking at a screen that said\nthey had not.", type: "string", required: false },
 ];
 messaging
@@ -604,7 +604,7 @@ to hold no credentials means all of them.
 
 204 whether or not anything was there. The caller wants this channel to
 hold no credentials, and it does.`)
-  .option(`--channel <channel>`, ``)
+  .option(`--channel <channel>`, `Channel whose credentials are removed, for example \`email\` or \`sms\`. A channel with nothing to configure is refused with 422 \`channel_not_configurable\`.`)
   .option(`--market <market>`, `Which market's credentials this call is about. Absent means the GLOBAL bag — what every
 send used before markets reached this path, and what a market with no override of its own
 still uses.
@@ -646,7 +646,7 @@ they had not.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, channelCredentialDestroySpecs, { method: "delete", destructive: true });
 const channelCredentialUpdatePatchSpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Channel whose credentials are written, for example `email` or `sms`. A channel with nothing to configure is refused with 422 `channel_not_configurable`.", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
   { key: "market", option: "--market <market>", name: "market", description: "Which market's credentials this call is about. Absent means the GLOBAL bag — what every\nsend used before markets reached this path, and what a market with no override of its own\nstill uses.\n\nLowercase, opening with a letter, 63 characters at most (Baseline's market slug rule,\nmirrored exactly). A code that does not match is refused with 422 rather than read as\n\"no market\": on the write paths, silently falling back to global would have an operator\npoint every market's traffic at one market's provider while looking at a screen that said\nthey had not.", type: "string", required: false },
   { key: "driver", option: "--driver <driver>", name: "driver", type: "string", required: false },
 ];
@@ -673,7 +673,7 @@ key against Mailgun's field list is how a switch loses everything the
 operator just typed.
 
 This path answers on \`PUT\` and \`PATCH\`, both routed to the same action.`)
-  .option(`--channel <channel>`, ``)
+  .option(`--channel <channel>`, `Channel whose credentials are written, for example \`email\` or \`sms\`. A channel with nothing to configure is refused with 422 \`channel_not_configurable\`.`)
   .option(`--market <market>`, `Which market's credentials this call is about. Absent means the GLOBAL bag — what every
 send used before markets reached this path, and what a market with no override of its own
 still uses.
@@ -727,7 +727,7 @@ they had not.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, channelCredentialUpdatePatchSpecs, { method: "patch" });
 const channelCredentialUpdateSpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Channel whose credentials are written, for example `email` or `sms`. A channel with nothing to configure is refused with 422 `channel_not_configurable`.", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
   { key: "market", option: "--market <market>", name: "market", description: "Which market's credentials this call is about. Absent means the GLOBAL bag — what every\nsend used before markets reached this path, and what a market with no override of its own\nstill uses.\n\nLowercase, opening with a letter, 63 characters at most (Baseline's market slug rule,\nmirrored exactly). A code that does not match is refused with 422 rather than read as\n\"no market\": on the write paths, silently falling back to global would have an operator\npoint every market's traffic at one market's provider while looking at a screen that said\nthey had not.", type: "string", required: false },
   { key: "driver", option: "--driver <driver>", name: "driver", type: "string", required: false },
 ];
@@ -754,7 +754,7 @@ key against Mailgun's field list is how a switch loses everything the
 operator just typed.
 
 This path answers on \`PUT\` and \`PATCH\`, both routed to the same action.`)
-  .option(`--channel <channel>`, ``)
+  .option(`--channel <channel>`, `Channel whose credentials are written, for example \`email\` or \`sms\`. A channel with nothing to configure is refused with 422 \`channel_not_configurable\`.`)
   .option(`--market <market>`, `Which market's credentials this call is about. Absent means the GLOBAL bag — what every
 send used before markets reached this path, and what a market with no override of its own
 still uses.
@@ -808,7 +808,7 @@ they had not.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, channelCredentialUpdateSpecs, { method: "put" });
 const channelCredentialVerifySpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Channel whose stored credentials are checked, for example `email` or `sms`. A channel that takes no credentials answers `ok: true`.", type: "string", required: true, resource: { listPath: "/messaging/channel-credentials", hasLimit: false } },
   { key: "market", option: "--market <market>", name: "market", description: "Which market's credentials this call is about. Absent means the GLOBAL bag — what every\nsend used before markets reached this path, and what a market with no override of its own\nstill uses.\n\nLowercase, opening with a letter, 63 characters at most (Baseline's market slug rule,\nmirrored exactly). A code that does not match is refused with 422 rather than read as\n\"no market\": on the write paths, silently falling back to global would have an operator\npoint every market's traffic at one market's provider while looking at a screen that said\nthey had not.", type: "string", required: false },
 ];
 messaging
@@ -825,7 +825,7 @@ one sentence worth reading. A channel that asks for no credentials at all
 (push, in-app) answers \`ok: true\` — "nothing to verify" is a finished
 check, not a failed one, and reporting it as an error painted a channel
 that has worked since provisioning in the same red as a wrong token.`)
-  .option(`--channel <channel>`, ``)
+  .option(`--channel <channel>`, `Channel whose stored credentials are checked, for example \`email\` or \`sms\`. A channel that takes no credentials answers \`ok: true\`.`)
   .option(`--market <market>`, `Which market's credentials this call is about. Absent means the GLOBAL bag — what every
 send used before markets reached this path, and what a market with no override of its own
 still uses.
@@ -1228,7 +1228,7 @@ from now, with nobody left who remembers typing the date.`)
     ),
   );
 const layoutDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/layouts", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the layout.", type: "string", required: true, resource: { listPath: "/messaging/layouts", hasLimit: false } },
 ];
 messaging
   .command(`layout-destroy`)
@@ -1236,7 +1236,7 @@ messaging
 count of reassigned templates is the part an operator needs, and a
 deletion that silently moved eleven templates onto another letterhead is
 one they would only discover from the next mail that went out.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the layout.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1267,14 +1267,14 @@ one they would only discover from the next mail that went out.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, layoutDestroySpecs, { method: "delete", destructive: true });
 const layoutShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/layouts", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the layout.", type: "string", required: true, resource: { listPath: "/messaging/layouts", hasLimit: false } },
 ];
 messaging
   .command(`layout-show`)
   .description(`Not market-filtered, deliberately: market scoping is a browsing concern,
 and somebody holding an id may read the row. A template pinned to a
 layout keeps mailing on it whatever market the reader is looking at.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the layout.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1304,7 +1304,7 @@ layout keeps mailing on it whatever market the reader is looking at.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, layoutShowSpecs, { method: "get" });
 const layoutUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/layouts", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the layout.", type: "string", required: true, resource: { listPath: "/messaging/layouts", hasLimit: false } },
 ];
 messaging
   .command(`layout-update`)
@@ -1325,7 +1325,7 @@ in the same request is caught.
 The structural half of a layout — colours, width, font — is baked into
 each template's compiled body, so templates already on it keep the old
 one until they are recompiled.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the layout.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1355,8 +1355,8 @@ one until they are recompiled.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, layoutUpdateSpecs, { method: "patch" });
 const libraryIndexSpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: false },
-  { key: "locale", option: "--locale <locale>", name: "locale", type: "string", required: false },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Only templates for this channel, for example `email`.", type: "string", required: false },
+  { key: "locale", option: "--locale <locale>", name: "locale", description: "Only templates in this locale. The match is exact, for example `de`.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 messaging
@@ -1364,8 +1364,8 @@ messaging
   .description(`What the Cockpit's "start from a template" gallery is built from. These
 are not the tenant's rows and cannot be edited here: provisioning clones
 them into \`/v1/templates\`, and it is the clone that a tenant owns.`)
-  .option(`--channel <channel>`, ``)
-  .option(`--locale <locale>`, ``)
+  .option(`--channel <channel>`, `Only templates for this channel, for example \`email\`.`)
+  .option(`--locale <locale>`, `Only templates in this locale. The match is exact, for example \`de\`.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -1414,8 +1414,8 @@ them into \`/v1/templates\`, and it is the clone that a tenant owns.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, libraryIndexSpecs, { method: "get" });
 const messageIndexSpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: false },
-  { key: "status", option: "--status <status>", name: "status", type: "string", required: false },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Only messages sent on this channel. `inapp` is the in-app inbox.", type: "string", required: false },
+  { key: "status", option: "--status <status>", name: "status", description: "Only messages in this status: `queued`, `scheduled`, `retrying`, `sent`, `failed`, `suppressed` or `test`.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 messaging
@@ -1426,8 +1426,8 @@ Message row IS the inbox item, so there is no second store for it.
 
 Rows are subject to the deployment's retention window and to erasure
 requests, so this is not an archive.`)
-  .option(`--channel <channel>`, ``)
-  .option(`--status <status>`, ``)
+  .option(`--channel <channel>`, `Only messages sent on this channel. \`inapp\` is the in-app inbox.`)
+  .option(`--status <status>`, `Only messages in this status: \`queued\`, \`scheduled\`, \`retrying\`, \`sent\`, \`failed\`, \`suppressed\` or \`test\`.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -1476,14 +1476,14 @@ requests, so this is not an archive.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, messageIndexSpecs, { method: "get" });
 const messageShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/messages", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the message.", type: "string", required: true, resource: { listPath: "/messaging/messages", hasLimit: false } },
 ];
 messaging
   .command(`message-show`)
   .description(`Carries the render model it was sent with, so "why did this mail say
      * that" is answerable after the fact. That is also why the row is personal
 data and why it can be erased — see POST /v1/privacy/erasures.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the message.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1653,14 +1653,14 @@ up with are keyed that way.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, erasureStoreSpecs, { method: "post" });
 const pushSubscriptionDestroySpecs: PromptSpec[] = [
-  { key: "pushEndpoint", option: "--push-endpoint <push-endpoint>", name: "endpoint", type: "string", required: true },
+  { key: "pushEndpoint", option: "--push-endpoint <push-endpoint>", name: "endpoint", description: "The push endpoint of the browser to unregister, as the browser reported it.", type: "string", required: true },
 ];
 messaging
   .command(`push-subscription-destroy`)
   .description(`By endpoint and not by id, because the browser knows its endpoint and has
 never seen our id — this is called from a service worker reacting to
 \`pushsubscriptionchange\`, or from a "turn off notifications" button.`)
-  .option(`--push-endpoint <push-endpoint>`, ``)
+  .option(`--push-endpoint <push-endpoint>`, `The push endpoint of the browser to unregister, as the browser reported it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1693,7 +1693,7 @@ never seen our id — this is called from a service worker reacting to
   );
 registerPromptSpecs(messaging.commands.at(-1)!, pushSubscriptionDestroySpecs, { method: "delete", destructive: true });
 const pushSubscriptionIndexSpecs: PromptSpec[] = [
-  { key: "subscriberId", option: "--subscriber-id <subscriber-id>", name: "subscriber_id", type: "string", required: true },
+  { key: "subscriberId", option: "--subscriber-id <subscriber-id>", name: "subscriber_id", description: "Your id for the person whose browsers are listed.", type: "string", required: true },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 messaging
@@ -1705,7 +1705,7 @@ and has no business enumerating the rest.
 The client key material is never returned — see the \`\$hidden\` list on the
 model. A registration that can be read back is a registration somebody
 else can push with.`)
-  .option(`--subscriber-id <subscriber-id>`, ``)
+  .option(`--subscriber-id <subscriber-id>`, `Your id for the person whose browsers are listed.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -2064,11 +2064,11 @@ claiming a month nobody has lived through.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, statsIndexSpecs, { method: "get" });
 const suppressionIndexSpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: false },
-  { key: "scope", option: "--scope <scope>", name: "scope", type: "string", required: false, enum: ["all","marketing"] },
-  { key: "reason", option: "--reason <reason>", name: "reason", type: "string", required: false, enum: ["hard_bounce","complaint","unsubscribe","manual"] },
-  { key: "address", option: "--address <address>", name: "address", type: "string", required: false },
-  { key: "limit", option: "--limit <limit>", name: "limit", type: "integer", required: false },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Only suppressions on this channel.", type: "string", required: false },
+  { key: "scope", option: "--scope <scope>", name: "scope", description: "Only suppressions with this scope: `all` blocks every message, `marketing` blocks marketing only.", type: "string", required: false, enum: ["all","marketing"] },
+  { key: "reason", option: "--reason <reason>", name: "reason", description: "Only suppressions with this reason.", type: "string", required: false, enum: ["hard_bounce","complaint","unsubscribe","manual"] },
+  { key: "address", option: "--address <address>", name: "address", description: "Only suppressions for this address, also when the person has since been erased. Without `channel` it is looked up as an email address.", type: "string", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "How many suppressions to return, newest first. Default 50, at most 200.", type: "integer", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 messaging
@@ -2078,11 +2078,11 @@ filter is looked up by FINGERPRINT rather than against the address
 column, which is what makes "why did this person stop getting our mail"
 answerable for somebody who has since been erased: the row has no
 address left to match on, and the question is still the same question.`)
-  .option(`--channel <channel>`, ``)
-  .option(`--scope <scope>`, ``)
-  .option(`--reason <reason>`, ``)
-  .option(`--address <address>`, ``)
-  .option(`--limit <limit>`, ``, parseInteger)
+  .option(`--channel <channel>`, `Only suppressions on this channel.`)
+  .option(`--scope <scope>`, `Only suppressions with this scope: \`all\` blocks every message, \`marketing\` blocks marketing only.`)
+  .option(`--reason <reason>`, `Only suppressions with this reason.`)
+  .option(`--address <address>`, `Only suppressions for this address, also when the person has since been erased. Without \`channel\` it is looked up as an email address.`)
+  .option(`--limit <limit>`, `How many suppressions to return, newest first. Default 50, at most 200.`, parseInteger)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -2219,7 +2219,7 @@ exist.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, suppressionStoreSpecs, { method: "post" });
 const suppressionDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/suppressions", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the suppression.", type: "string", required: true, resource: { listPath: "/messaging/suppressions", hasLimit: true } },
 ];
 messaging
   .command(`suppression-destroy`)
@@ -2227,7 +2227,7 @@ messaging
 one operation that makes the service mail an address something decided
 not to mail — if a complaint turns into a spam report later, "who took
      * this off the list, and when" is the whole investigation.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the suppression.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2257,14 +2257,14 @@ not to mail — if a complaint turns into a spam report later, "who took
   );
 registerPromptSpecs(messaging.commands.at(-1)!, suppressionDestroySpecs, { method: "delete", destructive: true });
 const suppressionShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/suppressions", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the suppression.", type: "string", required: true, resource: { listPath: "/messaging/suppressions", hasLimit: true } },
 ];
 messaging
   .command(`suppression-show`)
   .description(`\`address\` may be null: that is a person who has been erased
 (POST /v1/privacy/erasures). The row survives as a hash, which is the
 point — the clear text is gone and the address is still blocked.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the suppression.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2294,7 +2294,7 @@ point — the clear text is gone and the address is still blocked.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, suppressionShowSpecs, { method: "get" });
 const templateIndexSpecs: PromptSpec[] = [
-  { key: "channel", option: "--channel <channel>", name: "channel", type: "string", required: false },
+  { key: "channel", option: "--channel <channel>", name: "channel", description: "Only templates for this channel, for example `email`.", type: "string", required: false },
   { key: "markets", option: "--markets <markets>", name: "markets", description: "Set to `all` for the unscoped read: every row whatever its markets, ignoring the `X-Revenexx-Market` header. The deliberate admin case, spelled in the query string so it is asked for rather than fallen into. No other value has any effect.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
@@ -2305,7 +2305,7 @@ with \`X-Revenexx-Market\` the list is the global rows plus that market's,
 without it the global rows only, and \`?markets=all\` is the unscoped read.
 Never a boundary — the tenant is fixed by the credential and by row-level
 security, and no value of either parameter reaches another tenant's rows.`)
-  .option(`--channel <channel>`, ``)
+  .option(`--channel <channel>`, `Only templates for this channel, for example \`email\`.`)
   .option(`--markets <markets>`, `Set to \`all\` for the unscoped read: every row whatever its markets, ignoring the \`X-Revenexx-Market\` header. The deliberate admin case, spelled in the query string so it is asked for rather than fallen into. No other value has any effect.`)
   .option(
     `--filter <column=value>`,
@@ -2543,7 +2543,7 @@ unset one means is decided on read (Template::whatsappCategory).`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateStoreSpecs, { method: "post" });
 const templateDestroySpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
 ];
 messaging
   .command(`template-destroy`)
@@ -2551,7 +2551,7 @@ messaging
 event next arrives. Audited under the KEY as well as the id: after the
 delete the id resolves to nothing, and "deleted tmpl_01J…" is not
 something an operator can act on six weeks later.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the template.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2581,7 +2581,7 @@ something an operator can act on six weeks later.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateDestroySpecs, { method: "delete", destructive: true });
 const templateShowSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
 ];
 messaging
   .command(`template-show`)
@@ -2591,7 +2591,7 @@ says whether the two differ.
 
 Not market-filtered, deliberately: market scoping is a browsing concern
 and somebody holding an id may read the row.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the template.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -2621,7 +2621,7 @@ and somebody holding an id may read the row.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateShowSpecs, { method: "get" });
 const templateUpdatePatchSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
   { key: "bodyHtml", option: "--body-html <body-html>", name: "body_html", type: "string", required: false },
   { key: "bodyText", option: "--body-text <body-text>", name: "body_text", type: "string", required: false },
   { key: "contentSid", option: "--content-sid <content-sid>", name: "content_sid", type: "string", required: false },
@@ -2655,7 +2655,7 @@ to press save on it again.
 Changes nothing customers receive until the template is published.
 
 This path answers on \`PUT\` and \`PATCH\`, both routed to the same action.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the template.`)
   .option(`--body-html <body-html>`, ``)
   .option(`--body-text <body-text>`, ``)
   .option(`--content-sid <content-sid>`, ``)
@@ -2777,7 +2777,7 @@ stopped being true.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateUpdatePatchSpecs, { method: "patch" });
 const templateUpdateSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
   { key: "bodyHtml", option: "--body-html <body-html>", name: "body_html", type: "string", required: false },
   { key: "bodyText", option: "--body-text <body-text>", name: "body_text", type: "string", required: false },
   { key: "contentSid", option: "--content-sid <content-sid>", name: "content_sid", type: "string", required: false },
@@ -2811,7 +2811,7 @@ to press save on it again.
 Changes nothing customers receive until the template is published.
 
 This path answers on \`PUT\` and \`PATCH\`, both routed to the same action.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `Id of the template.`)
   .option(`--body-html <body-html>`, ``)
   .option(`--body-text <body-text>`, ``)
   .option(`--content-sid <content-sid>`, ``)
@@ -2933,7 +2933,7 @@ stopped being true.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateUpdateSpecs, { method: "put" });
 const templateVersionStoreSpecs: PromptSpec[] = [
-  { key: "templateId", option: "--template-id <template-id>", name: "templateId", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "templateId", option: "--template-id <template-id>", name: "templateId", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
   { key: "note", option: "--note <note>", name: "note", type: "string", required: false },
 ];
 messaging
@@ -2941,7 +2941,7 @@ messaging
   .description(`Answers 200 with the version already live when there was nothing to
 publish, and 201 when a new one was written — so a client can tell
 whether its press did anything without diffing the payload.`)
-  .option(`--template-id <template-id>`, ``)
+  .option(`--template-id <template-id>`, `Id of the template.`)
   .option(`--note <note>`, ``)
   .action(
     actionRunner(
@@ -2983,7 +2983,7 @@ whether its press did anything without diffing the payload.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateVersionStoreSpecs, { method: "post" });
 const templateVersionIndexSpecs: PromptSpec[] = [
-  { key: "templateId", option: "--template-id <template-id>", name: "templateId", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "templateId", option: "--template-id <template-id>", name: "templateId", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 messaging
@@ -2999,7 +2999,7 @@ snapshot for the one somebody actually opened.
 the template, said once, rather than a flag repeated on every row that
 two rows could then claim. \`meta.has_unpublished_changes\` says whether
 the draft has moved on since.`)
-  .option(`--template-id <template-id>`, ``)
+  .option(`--template-id <template-id>`, `Id of the template.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -3042,8 +3042,8 @@ the draft has moved on since.`)
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateVersionIndexSpecs, { method: "get" });
 const templateVersionShowSpecs: PromptSpec[] = [
-  { key: "templateId", option: "--template-id <template-id>", name: "templateId", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
-  { key: "templateVersion", option: "--template-version <template-version>", name: "version", type: "string", required: true, resource: { listPath: "/messaging/templates/{templateId}/versions", hasLimit: false } },
+  { key: "templateId", option: "--template-id <template-id>", name: "templateId", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "templateVersion", option: "--template-version <template-version>", name: "version", description: "Version number as shown in the history, not the id of the snapshot.", type: "string", required: true, resource: { listPath: "/messaging/templates/{templateId}/versions", hasLimit: false } },
 ];
 messaging
   .command(`template-version-show`)
@@ -3054,8 +3054,8 @@ of them.
 This is what sends actually rendered while that version was live, so it
 is the thing to read when the question is "what did the mail we sent in
      * March say".`)
-  .option(`--template-id <template-id>`, ``)
-  .option(`--template-version <template-version>`, ``)
+  .option(`--template-id <template-id>`, `Id of the template.`)
+  .option(`--template-version <template-version>`, `Version number as shown in the history, not the id of the snapshot.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -3085,8 +3085,8 @@ is the thing to read when the question is "what did the mail we sent in
   );
 registerPromptSpecs(messaging.commands.at(-1)!, templateVersionShowSpecs, { method: "get" });
 const templateVersionRestoreSpecs: PromptSpec[] = [
-  { key: "templateId", option: "--template-id <template-id>", name: "templateId", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
-  { key: "templateVersion", option: "--template-version <template-version>", name: "version", type: "string", required: true, resource: { listPath: "/messaging/templates/{templateId}/versions", hasLimit: false } },
+  { key: "templateId", option: "--template-id <template-id>", name: "templateId", description: "Id of the template.", type: "string", required: true, resource: { listPath: "/messaging/templates", hasLimit: false } },
+  { key: "templateVersion", option: "--template-version <template-version>", name: "version", description: "Version number as shown in the history, not the id of the snapshot.", type: "string", required: true, resource: { listPath: "/messaging/templates/{templateId}/versions", hasLimit: false } },
   { key: "publish", option: "--publish <publish>", name: "publish", type: "boolean", required: false },
 ];
 messaging
@@ -3094,8 +3094,8 @@ messaging
   .description(`\`publish: true\` makes it live in the same transaction — see
 TemplatePublisher::restore for why that flag exists rather than asking
 the caller for a second round trip.`)
-  .option(`--template-id <template-id>`, ``)
-  .option(`--template-version <template-version>`, ``)
+  .option(`--template-id <template-id>`, `Id of the template.`)
+  .option(`--template-version <template-version>`, `Version number as shown in the history, not the id of the snapshot.`)
   .option(
     `--publish [value]`,
     ``,

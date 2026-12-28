@@ -39,6 +39,7 @@ import { adsSpend as adsSpendService } from './lib/commands/services/ads-spend.j
 import { adsSyncs as adsSyncsService } from './lib/commands/services/ads-syncs.js';
 import { adsLinks as adsLinksService } from './lib/commands/services/ads-links.js';
 import { adsRules as adsRulesService } from './lib/commands/services/ads-rules.js';
+import { adsPlatforms as adsPlatformsService } from './lib/commands/services/ads-platforms.js';
 import { adsConversions as adsConversionsService } from './lib/commands/services/ads-conversions.js';
 import { adsFeeds as adsFeedsService } from './lib/commands/services/ads-feeds.js';
 import { adsJobs as adsJobsService } from './lib/commands/services/ads-jobs.js';
@@ -415,6 +416,7 @@ if (process.argv.includes('-v') || process.argv.includes('--version')) {
         .addCommand(adsSyncsService)
         .addCommand(adsLinksService)
         .addCommand(adsRulesService)
+        .addCommand(adsPlatformsService)
         .addCommand(adsConversionsService)
         .addCommand(adsFeedsService)
         .addCommand(adsJobsService)

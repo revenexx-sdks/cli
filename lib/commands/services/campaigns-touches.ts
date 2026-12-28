@@ -203,7 +203,7 @@ const getSpecs: PromptSpec[] = [
 ];
 campaignsTouches
   .command(`get`)
-  .description(`Read one touch`)
+  .description(`Returns one recorded touch: the campaign, the kind of reaction, such as an on-site impression or a click, and when it happened. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

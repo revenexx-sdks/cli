@@ -220,7 +220,7 @@ const deleteSpecs: PromptSpec[] = [
 ];
 journeysWatches
   .command(`delete`)
-  .description(`Withdraw a notification request`)
+  .description(`Deletes a back-in-stock request for good, so it no longer enrols the person when the product returns. An enrollment it already started is not affected. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -264,7 +264,7 @@ const getSpecs: PromptSpec[] = [
 ];
 journeysWatches
   .command(`get`)
-  .description(`Read one notification request`)
+  .description(`Returns one back-in-stock request with the person, the product and its \`state\`. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

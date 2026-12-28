@@ -8,6 +8,41 @@ Find orders
 revenexx orders list
 ```
 
+## checkout
+
+Order from a calculation
+
+```bash
+revenexx orders checkout \
+    --calculation-id ''
+```
+
+## checkout-calculate
+
+Work out what a purchase costs
+
+```bash
+revenexx orders checkout-calculate
+```
+
+## checkout-calculations-get
+
+Read a calculation again
+
+```bash
+revenexx orders checkout-calculations-get \
+    --id ''
+```
+
+## checkout-prepare
+
+Prepare an order for approval
+
+```bash
+revenexx orders checkout-prepare \
+    --calculation-id ''
+```
+
 ## import
 
 Import order history from a source system

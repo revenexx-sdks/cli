@@ -168,7 +168,7 @@ const getSpecs: PromptSpec[] = [
 ];
 campaignsAttribution
   .command(`get`)
-  .description(`Read one attribution fact`)
+  .description(`Returns one attribution fact: the order, the campaign, the touch that links them and the amount credited. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

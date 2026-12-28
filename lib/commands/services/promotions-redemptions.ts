@@ -305,7 +305,7 @@ const getSpecs: PromptSpec[] = [
 ];
 promotionsRedemptions
   .command(`get`)
-  .description(`Read one redemption`)
+  .description(`Returns one ledger entry: what a promotion gave on a cart or an order, and its state. A hold past \`expires_at\` no longer counts, though it can still read \`reserved\` until the sweep releases it. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

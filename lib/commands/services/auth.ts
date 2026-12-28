@@ -32,6 +32,31 @@ export const auth = commandGroup("auth")
     helpWidth: process.stdout.columns || 80,
   });
 
+auth
+  .command(`get-app-config`)
+  .description(`What a tenant's mobile app reads at its start, before anybody signs in: colours, start page, switches, texts, and the oldest version phones may still run. Public as a whole; needs no token. Send the ETag of the last answer as If-None-Match and 304 says that it still holds. Any client that is not the tenant's own answers 404. Rate-limited per IP.`)
+  .action(
+    actionRunner(
+      async () => {
+        const _client = await sdkForProject();
+        const _apiPath = "\/auth\/app-config";
+        const _query: QueryPair[] = [];
+        const _payload: RequestParams = {};
+        const _headers: Record<string, string> = {
+          "accept": "application/json",
+        };
+        const _response = await _client.call(
+          `get`,
+          _apiPath,
+          _headers,
+          _payload,
+          "json",
+          _query,
+        );
+        parse(_response as Record<string, unknown>);
+      },
+    ),
+  );
 const registerDeviceSpecs: PromptSpec[] = [
   { key: "platform", option: "--platform <platform>", name: "platform", description: "ios is sent through APNs, android through FCM.", type: "string", required: true, enum: ["ios","android"] },
   { key: "authToken", option: "--auth-token <auth-token>", name: "token", description: "The device's push token from APNs or FCM.", type: "string", required: true, secret: true },

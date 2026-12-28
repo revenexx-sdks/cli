@@ -92,6 +92,15 @@ revenexx marketing-consents-evidence lapse-run \
     --body '{ "key": "value" }'
 ```
 
+## push-register-run
+
+Report every buyer's push state to the sequencer
+
+```bash
+revenexx marketing-consents-evidence push-register-run \
+    --body '{ "key": "value" }'
+```
+
 ## sweep-run
 
 Catch up on announcements that did not arrive

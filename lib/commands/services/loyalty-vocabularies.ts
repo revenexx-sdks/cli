@@ -35,7 +35,7 @@ const listSpecs: PromptSpec[] = [
 ];
 loyaltyVocabularies
   .command(`list`)
-  .description(`List the closed vocabularies this app enforces`)
+  .description(`Lists the closed value sets of this app, such as programme kinds and agreement states, with their names and titles. Read one by name for its values.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -82,7 +82,7 @@ const getSpecs: PromptSpec[] = [
 ];
 loyaltyVocabularies
   .command(`get`)
-  .description(`Read one vocabulary with its values and labels`)
+  .description(`Returns one value set: every value with its title, description, tone and whether it is final. An unknown name answers 404.`)
   .option(`--name <name>`, `e.g. agreement-states`)
   .action(
     actionRunner(

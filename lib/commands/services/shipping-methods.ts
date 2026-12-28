@@ -43,6 +43,7 @@ const listSpecs: PromptSpec[] = [
   { key: "carrier", option: "--carrier <carrier>", name: "carrier", description: "Exact-match filter on `carrier`. The other half of that question: the methods still resolving their carrier through the legacy free-text CODE rather than a reference. Together with `?carrier_id=` this is how a merchant finds what a carrier is still holding before retiring it.", type: "string", required: false },
   { key: "externalId", option: "--external-id <external-id>", name: "external_id", description: "Exact-match filter on `external_id`. The method one foreign system owns, by the key that system knows it by — how an import finds the row it wrote last run instead of creating a second one. Unique per tenant, so this answers at most one method; a method nobody imported matches nothing.", type: "string", required: false },
   { key: "taxClass", option: "--tax-class <tax-class>", name: "tax_class", description: "Exact-match filter on `tax_class`. The methods naming one tax class — the same question GET /shipping/tax-classes/{code}/usage counts, when the caller wants the rows rather than the count. Only a method's OWN class; a method falling back to the tenant setting does not match.", type: "string", required: false },
+  { key: "scope", option: "--scope <scope>", name: "scope", description: "`market` lists the methods offered in the market the `x-revenexx-market` header names: that market's own and the ones assigned to no market, as a rate quote there sees them. Refused with 400 without the header. Only the form of the code is checked: a market that does not exist (a typo, a deleted one) answers 200 with just the unassigned methods, not that market's. Left out, every method of the tenant is listed, whatever market is named.", type: "string", required: false, enum: ["market"] },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 shippingMethods
@@ -63,6 +64,7 @@ shippingMethods
   .option(`--carrier <carrier>`, `Exact-match filter on \`carrier\`. The other half of that question: the methods still resolving their carrier through the legacy free-text CODE rather than a reference. Together with \`?carrier_id=\` this is how a merchant finds what a carrier is still holding before retiring it.`)
   .option(`--external-id <external-id>`, `Exact-match filter on \`external_id\`. The method one foreign system owns, by the key that system knows it by — how an import finds the row it wrote last run instead of creating a second one. Unique per tenant, so this answers at most one method; a method nobody imported matches nothing.`)
   .option(`--tax-class <tax-class>`, `Exact-match filter on \`tax_class\`. The methods naming one tax class — the same question GET /shipping/tax-classes/{code}/usage counts, when the caller wants the rows rather than the count. Only a method's OWN class; a method falling back to the tenant setting does not match.`)
+  .option(`--scope <scope>`, `\`market\` lists the methods offered in the market the \`x-revenexx-market\` header names: that market's own and the ones assigned to no market, as a rate quote there sees them. Refused with 400 without the header. Only the form of the code is checked: a market that does not exist (a typo, a deleted one) answers 200 with just the unassigned methods, not that market's. Left out, every method of the tenant is listed, whatever market is named.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -72,7 +74,7 @@ shippingMethods
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, code, enabled, pricingType, carrierId, carrier, externalId, taxClass, filter } = await promptForMissing(
+        const { limit, offset, order, code, enabled, pricingType, carrierId, carrier, externalId, taxClass, scope, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -109,6 +111,9 @@ shippingMethods
         }
         if (taxClass !== undefined) {
           appendQuery(_query, "tax_class", taxClass, "form", true, false);
+        }
+        if (scope !== undefined) {
+          appendQuery(_query, "scope", scope, "form", true, false);
         }
         const _payload: RequestParams = {};
         for (const _filter of filter as string[]) {

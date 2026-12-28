@@ -148,7 +148,7 @@ const getSpecs: PromptSpec[] = [
 ];
 loyaltyPoints
   .command(`get`)
-  .description(`Read one point booking`)
+  .description(`Returns one entry of the point ledger: the signed points, why and when they moved, and for a credit what is left of it and when that expires. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

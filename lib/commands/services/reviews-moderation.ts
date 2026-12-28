@@ -148,7 +148,7 @@ const rejectSpecs: PromptSpec[] = [
 ];
 reviewsModeration
   .command(`reject`)
-  .description(`Reject a review, or take a published one down`)
+  .description(`Rejects a review and keeps the reason. A published review leaves the shop and its product figures are recomputed. A review that is already rejected is returned unchanged, with its first reason. A missing \`reason\` is refused with 400 \`reason_required\`, and a review in the trash with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--reason <reason>`, `Why the merchant will not quote.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
@@ -205,7 +205,7 @@ const replySpecs: PromptSpec[] = [
 ];
 reviewsModeration
   .command(`reply`)
-  .description(`Answer a review publicly, or remove the answer`)
+  .description(`Sets the public answer of the merchant on a review, replacing any earlier one. An empty or missing \`reply\` removes the answer. The state of the review stays as it is. A rejected review is refused with 409 \`review_rejected\`, one in the trash with 409 \`in_trash\`, and a reply over 5000 characters with 400 \`too_long\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--reply <reply>`, `Empty or null removes the answer.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.

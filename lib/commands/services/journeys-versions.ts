@@ -137,7 +137,7 @@ const getSpecs: PromptSpec[] = [
 ];
 journeysVersions
   .command(`get`)
-  .description(`Read one version`)
+  .description(`Returns one version of a journey with its \`state\` (\`draft\`, \`live\` or \`retired\`), its first step and its whole graph. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

@@ -24,7 +24,7 @@ import {
 export const adsConversions = commandGroup("ads-conversions")
   .description(
     commandDescriptions["adsConversions"] ??
-      `Orders from an ad click, recorded per rule: ready to send when the visitor allowed ad tracking, skipped when not. The workflow sends and reports back.`,
+      `Orders from an ad click, recorded per rule: ready to send when the visitor allowed ad tracking, skipped when not. This app sends them, or a partner's workflow does and reports back.`,
   )
   .configureHelp({
     ...hiddenAliasHelp,
@@ -51,6 +51,8 @@ const listSpecs: PromptSpec[] = [
   { key: "attempts", option: "--attempts <attempts>", name: "attempts", description: "Keep only rows whose `attempts` equals this.", type: "string", required: false },
   { key: "externalRef", option: "--external-ref <external-ref>", name: "external_ref", description: "Keep only rows whose `external_ref` equals this.", type: "string", required: false },
   { key: "lastError", option: "--last-error <last-error>", name: "last_error", description: "Keep only rows whose `last_error` equals this.", type: "string", required: false },
+  { key: "pageUrl", option: "--page-url <page-url>", name: "page_url", description: "Keep only rows whose `page_url` equals this.", type: "string", required: false },
+  { key: "clientUserAgent", option: "--client-user-agent <client-user-agent>", name: "client_user_agent", description: "Keep only rows whose `client_user_agent` equals this.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 adsConversions
@@ -75,6 +77,8 @@ adsConversions
   .option(`--attempts <attempts>`, `Keep only rows whose \`attempts\` equals this.`)
   .option(`--external-ref <external-ref>`, `Keep only rows whose \`external_ref\` equals this.`)
   .option(`--last-error <last-error>`, `Keep only rows whose \`last_error\` equals this.`)
+  .option(`--page-url <page-url>`, `Keep only rows whose \`page_url\` equals this.`)
+  .option(`--client-user-agent <client-user-agent>`, `Keep only rows whose \`client_user_agent\` equals this.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -84,7 +88,7 @@ adsConversions
   .action(
     actionRunner(
       async (_options, _command) => {
-        const { limit, offset, order, id, ruleId, adAccountId, eventKey, event, platform, sourceRef, orderId, clickId, clickIdKind, hashedEmail, currency, state, attempts, externalRef, lastError, filter } = await promptForMissing(
+        const { limit, offset, order, id, ruleId, adAccountId, eventKey, event, platform, sourceRef, orderId, clickId, clickIdKind, hashedEmail, currency, state, attempts, externalRef, lastError, pageUrl, clientUserAgent, filter } = await promptForMissing(
           _options,
           listSpecs,
           _command,
@@ -134,6 +138,12 @@ adsConversions
         if (hashedEmail !== undefined) {
           appendQuery(_query, "hashed_email", hashedEmail, "form", true, false);
         }
+        if (pageUrl !== undefined) {
+          appendQuery(_query, "page_url", pageUrl, "form", true, false);
+        }
+        if (clientUserAgent !== undefined) {
+          appendQuery(_query, "client_user_agent", clientUserAgent, "form", true, false);
+        }
         if (currency !== undefined) {
           appendQuery(_query, "currency", currency, "form", true, false);
         }
@@ -178,7 +188,7 @@ const getSpecs: PromptSpec[] = [
 ];
 adsConversions
   .command(`get`)
-  .description(`Read one conversion`)
+  .description(`Returns one recorded conversion with its state, value and send attempts. The click id and the hashed e-mail address are kept only when the visitor consented. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -217,7 +227,7 @@ const resultSpecs: PromptSpec[] = [
 ];
 adsConversions
   .command(`result`)
-  .description(`Report whether a conversion was sent`)
+  .description(`Records the outcome of a send, as reported by the connector workflow. With \`ok: false\` or an \`error\` the conversion becomes \`failed\`, otherwise \`sent\`; both count as an attempt. A conversion already \`sent\` is answered unchanged. One recorded without consent is refused with 409 \`not_sendable\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--error <error>`, ``)
   .option(`--external-ref <external-ref>`, ``)
@@ -287,7 +297,7 @@ const retrySpecs: PromptSpec[] = [
 ];
 adsConversions
   .command(`retry`)
-  .description(`Put a failed conversion back in line`)
+  .description(`Sets a \`failed\` conversion back to \`ready\` and announces it again for the connector workflow. Nothing is announced while the ad account is in the trash. A conversion in any other state is refused with 409 \`not_failed\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--body <body>`, `Request body`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.

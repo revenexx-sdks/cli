@@ -172,7 +172,7 @@ const createSpecs: PromptSpec[] = [
 ];
 audiencesRules
   .command(`create`)
-  .description(`Add a rule or a group to an audience`)
+  .description(`Adds a group or a question to the rules of an active audience, inside the group \`parent_id\` or at the top level. A group takes \`match_mode\`; a question takes \`subject\` and \`operator\`, plus whatever else that subject needs. Without \`position\` the rule goes last among its siblings. The audience becomes due for a recompute, and its members change only when that runs. A rule the vocabulary does not allow is refused with 400, a static audience with 409 \`static_audience\`.`)
   .option(`--audience-id <audience-id>`, `The audience this row belongs to. Deleting the audience deletes it.`)
   .option(`--channel <channel>`, `For a subscription question: \`email\`, \`sms\` or \`whatsapp\`.`)
   .option(`--field <field>`, `Which contact column, organisation figure, order window or subscription type the question reads, where the subject needs one.`)
@@ -280,7 +280,7 @@ const deleteSpecs: PromptSpec[] = [
 ];
 audiencesRules
   .command(`delete`)
-  .description(`Remove a rule (and, for a group, what it holds)`)
+  .description(`Deletes a rule for good; deleting a group also deletes the rules inside it. The audience becomes due for a recompute, and its members stay as they are until then. An unknown id answers 404, and a rule of an audience in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -324,7 +324,7 @@ const getSpecs: PromptSpec[] = [
 ];
 audiencesRules
   .command(`get`)
-  .description(`Read one rule`)
+  .description(`Returns one rule row, a group or a question, with its place in the tree (\`parent_id\`, \`position\`) and \`summary\`, the rule as one German sentence. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -373,7 +373,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 audiencesRules
   .command(`update`)
-  .description(`Correct a rule`)
+  .description(`Changes the fields the body names, then checks the resulting rule as a whole. So a new \`subject\` or \`operator\` may require clearing \`field\` or \`value\` by sending null. A rule cannot move to another audience (400 \`invalid_rule\`). The audience becomes due for a recompute. A rule of an audience in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--audience-id <audience-id>`, `The audience this row belongs to. Deleting the audience deletes it.`)
   .option(`--channel <channel>`, `For a subscription question: \`email\`, \`sms\` or \`whatsapp\`.`)

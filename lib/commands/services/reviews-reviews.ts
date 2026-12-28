@@ -528,7 +528,7 @@ const getSpecs: PromptSpec[] = [
 ];
 reviewsReviews
   .command(`get`)
-  .description(`Read one review`)
+  .description(`Returns one review in any state, with its moderation data, the merchant reply and its author. A review in the trash is still returned, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

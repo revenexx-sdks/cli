@@ -140,7 +140,7 @@ const createSpecs: PromptSpec[] = [
   { key: "name", option: "--name <name>", name: "name", description: "What the merchant calls the rule.", type: "string", required: true },
   { key: "active", option: "--active <active>", name: "active", description: "Switched on. A switched-off row stays for its history and does nothing.", type: "boolean", required: false },
   { key: "consentPurpose", option: "--consent-purpose <consent-purpose>", name: "consent_purpose", description: "The consent manager purpose the visitor must have allowed.", type: "string", required: false },
-  { key: "externalConversionRef", option: "--external-conversion-ref <external-conversion-ref>", name: "external_conversion_ref", description: "The conversion action or event name on the platform.", type: "string", required: false },
+  { key: "externalConversionRef", option: "--external-conversion-ref <external-conversion-ref>", name: "external_conversion_ref", description: "The conversion on the platform: the conversion action id at Google Ads, the pixel id at Meta. Conversions of a rule without one wait.", type: "string", required: false },
   { key: "fixedValue", option: "--fixed-value <fixed-value>", name: "fixed_value", description: "The value when value_source is fixed.", type: "number", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "valueSource", option: "--value-source <value-source>", name: "value_source", description: "`order_net` (goods after discount, no tax or freight), `order_gross`, `fixed` or `none`. A sign-up or a form has no order, so it reports a value only when it is `fixed`.", type: "string", required: false, enum: ["order_net","order_gross","fixed","none"] },
@@ -148,7 +148,7 @@ const createSpecs: PromptSpec[] = [
 ];
 adsRules
   .command(`create`)
-  .description(`Add a conversion rule`)
+  .description(`Adds a rule that reports one kind of event to one ad account. \`ad_account_id\`, \`name\` and \`event\` are required. \`value_source\` defaults to \`order_net\`, \`consent_purpose\` to the tenant setting, and the rule starts active. A \`fixed\` value needs a \`fixed_value\` above 0 (400), and an account in the trash is refused with 409 \`in_trash\`.`)
   .option(`--ad-account-id <ad-account-id>`, `The ad account this row belongs to.`)
   .option(`--event <event>`, `\`order.placed\`, \`subscription.confirmed\` or \`form.submitted\`.`)
   .option(`--name <name>`, `What the merchant calls the rule.`)
@@ -159,7 +159,7 @@ adsRules
       value === undefined ? true : parseBool(value),
   )
   .option(`--consent-purpose <consent-purpose>`, `The consent manager purpose the visitor must have allowed.`)
-  .option(`--external-conversion-ref <external-conversion-ref>`, `The conversion action or event name on the platform.`)
+  .option(`--external-conversion-ref <external-conversion-ref>`, `The conversion on the platform: the conversion action id at Google Ads, the pixel id at Meta. Conversions of a rule without one wait.`)
   .option(`--fixed-value <fixed-value>`, `The value when value_source is fixed.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--value-source <value-source>`, `\`order_net\` (goods after discount, no tax or freight), \`order_gross\`, \`fixed\` or \`none\`. A sign-up or a form has no order, so it reports a value only when it is \`fixed\`.`)
@@ -240,7 +240,7 @@ const deleteSpecs: PromptSpec[] = [
 ];
 adsRules
   .command(`delete`)
-  .description(`Delete a rule that recorded nothing`)
+  .description(`Removes a rule for good. A rule that has recorded a conversion, sent or not, is refused with 409 \`rule_in_use\`; set \`active: false\` to switch it off instead.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--idempotency-key <idempotency-key>`, `Makes a retried write safe. An opaque key of 1 to 255 visible ASCII characters, made by the caller for one request (an outbox item's id, say), unique per tenant, credential and acting person.
 
@@ -284,7 +284,7 @@ const getSpecs: PromptSpec[] = [
 ];
 adsRules
   .command(`get`)
-  .description(`Read one conversion rule`)
+  .description(`Returns one conversion rule. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -320,7 +320,7 @@ const updateSpecs: PromptSpec[] = [
   { key: "adAccountId", option: "--ad-account-id <ad-account-id>", name: "ad_account_id", description: "The ad account this row belongs to.", type: "string", required: false },
   { key: "consentPurpose", option: "--consent-purpose <consent-purpose>", name: "consent_purpose", description: "The consent manager purpose the visitor must have allowed.", type: "string", required: false },
   { key: "event", option: "--event <event>", name: "event", description: "`order.placed`, `subscription.confirmed` or `form.submitted`.", type: "string", required: false, enum: ["order.placed","subscription.confirmed","form.submitted"] },
-  { key: "externalConversionRef", option: "--external-conversion-ref <external-conversion-ref>", name: "external_conversion_ref", description: "The conversion action or event name on the platform.", type: "string", required: false },
+  { key: "externalConversionRef", option: "--external-conversion-ref <external-conversion-ref>", name: "external_conversion_ref", description: "The conversion on the platform: the conversion action id at Google Ads, the pixel id at Meta. Conversions of a rule without one wait.", type: "string", required: false },
   { key: "fixedValue", option: "--fixed-value <fixed-value>", name: "fixed_value", description: "The value when value_source is fixed.", type: "number", required: false },
   { key: "metadata", option: "--metadata <metadata>", name: "metadata", description: "Free-form JSON a caller may keep on the row. Nothing here reads it.", type: "object", required: false },
   { key: "name", option: "--name <name>", name: "name", description: "What the merchant calls the rule.", type: "string", required: false },
@@ -329,7 +329,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 adsRules
   .command(`update`)
-  .description(`Correct a conversion rule`)
+  .description(`Changes the fields the body names; the resulting rule is checked like a new one. Another \`ad_account_id\` is refused with 400 \`rule_fixed\`, and an empty \`consent_purpose\` with 400. Conversions already recorded keep their value and state. A rule of an account in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
     `--active [value]`,
@@ -340,7 +340,7 @@ adsRules
   .option(`--ad-account-id <ad-account-id>`, `The ad account this row belongs to.`)
   .option(`--consent-purpose <consent-purpose>`, `The consent manager purpose the visitor must have allowed.`)
   .option(`--event <event>`, `\`order.placed\`, \`subscription.confirmed\` or \`form.submitted\`.`)
-  .option(`--external-conversion-ref <external-conversion-ref>`, `The conversion action or event name on the platform.`)
+  .option(`--external-conversion-ref <external-conversion-ref>`, `The conversion on the platform: the conversion action id at Google Ads, the pixel id at Meta. Conversions of a rule without one wait.`)
   .option(`--fixed-value <fixed-value>`, `The value when value_source is fixed.`, parseNumber)
   .option(`--metadata <metadata>`, `Free-form JSON a caller may keep on the row. Nothing here reads it.`)
   .option(`--name <name>`, `What the merchant calls the rule.`)

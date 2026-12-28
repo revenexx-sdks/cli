@@ -229,7 +229,7 @@ const createSpecs: PromptSpec[] = [
 ];
 campaignsCampaigns
   .command(`create`)
-  .description(`Write a campaign down`)
+  .description(`Creates a campaign, as a \`draft\` unless the body sets another \`status\`. \`name\` is required, and a missing \`code\` is made from the name. A code or UTM value another campaign holds is refused with 409 \`code_taken\` or \`utm_taken\`, or \`in_trash\` when that campaign is in the trash. A \`compare_campaign_id\` that names no campaign is refused with 400 \`unknown_campaign\`.`)
   .option(`--name <name>`, `What the campaign is called, e.g. Black Week 2026.`)
   .option(`--attribution-model <attribution-model>`, `The attribution model this campaign is judged by: first_touch, last_touch, linear or time_decay. Empty means the tenant default. The mirrored figures and a performance read without \`?model=\` follow it.`)
   .option(`--audience-ids <audience-ids>`, `The audiences the campaign speaks to, as a list of audience ids of the audiences app, all of equal rank. Duplicates are dropped and an empty list is stored as null. Its reach is read in \`GET /campaigns/campaigns/{id}/workspace\`, and mails, automations and promotions created from the campaign start with them.`)
@@ -488,7 +488,7 @@ const getSpecs: PromptSpec[] = [
 ];
 campaignsCampaigns
   .command(`get`)
-  .description(`Read one campaign`)
+  .description(`Returns one campaign with its effective state, budget totals and result figures. A campaign in the trash is still returned, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -544,7 +544,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 campaignsCampaigns
   .command(`update`)
-  .description(`Correct a campaign`)
+  .description(`Changes the fields the body names; fields the app keeps itself are ignored. The effective state is read again against the window, and a new goal or attribution model recalculates the result figures. An emptied \`code\` is made again from the name, and a code or UTM value held by another campaign is refused with 409. A campaign in the trash is refused with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(`--attribution-model <attribution-model>`, `The attribution model this campaign is judged by: first_touch, last_touch, linear or time_decay. Empty means the tenant default. The mirrored figures and a performance read without \`?model=\` follow it.`)
   .option(`--audience-ids <audience-ids>`, `The audiences the campaign speaks to, as a list of audience ids of the audiences app, all of equal rank. Duplicates are dropped and an empty list is stored as null. Its reach is read in \`GET /campaigns/campaigns/{id}/workspace\`, and mails, automations and promotions created from the campaign start with them.`)

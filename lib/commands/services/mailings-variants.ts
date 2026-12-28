@@ -244,7 +244,7 @@ const getSpecs: PromptSpec[] = [
 ];
 mailingsVariants
   .command(`get`)
-  .description(`Read one variant`)
+  .description(`Returns one A/B variant with its share, the content it overrides, whether it won and its figures. An empty override means the variant takes that value from the mailing. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(

@@ -35,7 +35,7 @@ const listSpecs: PromptSpec[] = [
 ];
 journeysVocabularies
   .command(`list`)
-  .description(`List the closed vocabularies this app enforces`)
+  .description(`Lists the closed lists this app enforces, such as journey statuses, triggers and step kinds. The values are not included; read one list by name for them.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -82,7 +82,7 @@ const getSpecs: PromptSpec[] = [
 ];
 journeysVocabularies
   .command(`get`)
-  .description(`Read one vocabulary with its values and labels`)
+  .description(`Returns one list with its values in display order, each with its stored key, its titles and a tone. An unknown name answers 404.`)
   .option(`--name <name>`, `e.g. step-kinds`)
   .action(
     actionRunner(

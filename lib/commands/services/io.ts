@@ -33,12 +33,12 @@ export const io = commandGroup("io")
   });
 
 const listBulkJobsSpecs: PromptSpec[] = [
-  { key: "type", option: "--type <type>", name: "type", type: "string", required: false, enum: ["import","export","ab_swap","tenant_copy","sample"] },
-  { key: "status", option: "--status <status>", name: "status", type: "string", required: false, enum: ["pending","running","completed","failed","partial","canceled"] },
-  { key: "vendor", option: "--vendor <vendor>", name: "vendor", type: "string", required: false },
-  { key: "app", option: "--app <app>", name: "app", type: "string", required: false },
-  { key: "entity", option: "--entity <entity>", name: "entity", type: "string", required: false },
-  { key: "limit", option: "--limit <limit>", name: "limit", type: "integer", required: false, default: "50" },
+  { key: "type", option: "--type <type>", name: "type", description: "Only jobs of this type. Any other value is refused with 422.", type: "string", required: false, enum: ["import","export","ab_swap","tenant_copy","sample"] },
+  { key: "status", option: "--status <status>", name: "status", description: "Only jobs with this status. Any other value is refused with 422.", type: "string", required: false, enum: ["pending","running","completed","failed","partial","canceled"] },
+  { key: "vendor", option: "--vendor <vendor>", name: "vendor", description: "Only jobs for data of apps from this vendor.", type: "string", required: false },
+  { key: "app", option: "--app <app>", name: "app", description: "Only jobs for data of this app.", type: "string", required: false },
+  { key: "entity", option: "--entity <entity>", name: "entity", description: "Only jobs for this entity.", type: "string", required: false },
+  { key: "limit", option: "--limit <limit>", name: "limit", description: "The most jobs to return, newest first, from 1 to 200. The default is 50. A value outside the range is refused with 422.", type: "integer", required: false, default: "50" },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 io
@@ -46,12 +46,12 @@ io
   .description(`The calling tenant's bulk jobs, newest first. Jobs are created by the
 feature blocks (import / export / A/B swap / tenant copy / sample) —
 never here; this surface is read-only.`)
-  .option(`--type <type>`, ``)
-  .option(`--status <status>`, ``)
-  .option(`--vendor <vendor>`, ``)
-  .option(`--app <app>`, ``)
-  .option(`--entity <entity>`, ``)
-  .option(`--limit <limit>`, ``, parseInteger)
+  .option(`--type <type>`, `Only jobs of this type. Any other value is refused with 422.`)
+  .option(`--status <status>`, `Only jobs with this status. Any other value is refused with 422.`)
+  .option(`--vendor <vendor>`, `Only jobs for data of apps from this vendor.`)
+  .option(`--app <app>`, `Only jobs for data of this app.`)
+  .option(`--entity <entity>`, `Only jobs for this entity.`)
+  .option(`--limit <limit>`, `The most jobs to return, newest first, from 1 to 200. The default is 50. A value outside the range is refused with 422.`, parseInteger)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -112,7 +112,7 @@ never here; this surface is read-only.`)
   );
 registerPromptSpecs(io.commands.at(-1)!, listBulkJobsSpecs, { method: "get" });
 const getBulkJobSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/io/bulk-jobs", hasLimit: true } },
+  { key: "id", option: "--id <id>", name: "id", description: "The id of the bulk job. An id that is not a job of your tenant is answered with 404.", type: "string", required: true, resource: { listPath: "/io/bulk-jobs", hasLimit: true } },
 ];
 io
   .command(`get-bulk-job`)
@@ -121,7 +121,7 @@ io
 Tenant-scoped: an id belonging to another tenant is filtered out and
 is therefore indistinguishable from a non-existent one — which is the
 intent.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `The id of the bulk job. An id that is not a job of your tenant is answered with 404.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -622,7 +622,7 @@ empty means global — offered for every market.
   );
 registerPromptSpecs(io.commands.at(-1)!, createProfileSpecs, { method: "post" });
 const deleteProfileSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with `deleted: 0`.", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
 ];
 io
   .command(`delete-profile`)
@@ -630,7 +630,7 @@ io
 
 Idempotent, and deliberately not a \`404\` path: deleting an id that
 does not belong to the tenant still answers \`200\`, with \`deleted: 0\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with \`deleted: 0\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -661,13 +661,13 @@ does not belong to the tenant still answers \`200\`, with \`deleted: 0\`.`)
   );
 registerPromptSpecs(io.commands.at(-1)!, deleteProfileSpecs, { method: "delete", destructive: true });
 const showProfileSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with `deleted: 0`.", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
 ];
 io
   .command(`show-profile`)
   .description(`A single saved profile. Tenant-scoped: an id owned by another tenant
 is indistinguishable from a non-existent one and answers \`404\`.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with \`deleted: 0\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -697,7 +697,7 @@ is indistinguishable from a non-existent one and answers \`404\`.`)
   );
 registerPromptSpecs(io.commands.at(-1)!, showProfileSpecs, { method: "get" });
 const updateProfileSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with `deleted: 0`.", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
   { key: "app", option: "--app <app>", name: "app", type: "string", required: true },
   { key: "direction", option: "--direction <direction>", name: "direction", type: "string", required: true, enum: ["import","export"] },
   { key: "entity", option: "--entity <entity>", name: "entity", type: "string", required: true },
@@ -712,7 +712,7 @@ const updateProfileSpecs: PromptSpec[] = [
 io
   .command(`update-profile`)
   .description(`Replace a saved profile's mapping, format, or apply mode (tenant-scoped).`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with \`deleted: 0\`.`)
   .option(`--app <app>`, ``)
   .option(`--direction <direction>`, ``)
   .option(`--entity <entity>`, ``)
@@ -796,7 +796,7 @@ empty means global — offered for every market.
   );
 registerPromptSpecs(io.commands.at(-1)!, updateProfileSpecs, { method: "put" });
 const runProfileSpecs: PromptSpec[] = [
-  { key: "id", option: "--id <id>", name: "id", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
+  { key: "id", option: "--id <id>", name: "id", description: "The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with `deleted: 0`.", type: "string", required: true, resource: { listPath: "/io/profiles", hasLimit: false } },
   { key: "dryRun", option: "--dry-run <dry-run>", name: "dry_run", description: "Import only (PE-886): parse, resolve and merge as for real,\nthen roll back. The job reports its counts with\n`progress.dry_run: true`; `progress.warnings` lists what the\nprofile should know without the job failing.", type: "boolean", required: false, default: "false" },
   { key: "markets", option: "--markets [markets...]", name: "markets", description: "Target market(s) the imported rows are assigned to (n:m).\nOverrides the profile's own `markets` for this run; an\nempty array means global (no assignment).", type: "array", required: false },
   { key: "objectKey", option: "--object-key <object-key>", name: "object_key", description: "The uploaded object to import. Required for an import\nrun; ignored for an export run, which generates its own\nkey. Omitting it on an import answers `422` with\n`RUN_NO_OBJECT`.", type: "string", required: false },
@@ -805,7 +805,7 @@ io
   .command(`run-profile`)
   .description(`Dispatches the engine using the saved profile. An import run requires
 \`object_key\` (upload first); an export run writes a generated key.`)
-  .option(`--id <id>`, ``)
+  .option(`--id <id>`, `The id of the saved profile. A profile of another tenant counts as unknown: reading, updating or running it answers 404, and deleting it answers 200 with \`deleted: 0\`.`)
   .option(
     `--dry-run [value]`,
     `Import only (PE-886): parse, resolve and merge as for real,

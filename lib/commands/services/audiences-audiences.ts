@@ -175,7 +175,7 @@ const createSpecs: PromptSpec[] = [
 ];
 audiencesAudiences
   .command(`create`)
-  .description(`Create an audience`)
+  .description(`Creates an audience, \`active\` unless \`kind\` says \`static\`. A new one has no members: an active one gets them when it is recomputed, a static one by import or by hand. Without \`code\` one is made from the name in \`labels\`, and without both the call is refused with 400 \`invalid_audience\`. A \`code\` you choose that is taken is refused with 409 \`code_taken\`, or \`in_trash\` when the audience holding it is in the trash.`)
   .option(
     `--active [value]`,
     `An inactive audience is not recomputed and is left out of a person's memberships; its members stay as they are.`,
@@ -445,7 +445,7 @@ const getSpecs: PromptSpec[] = [
 ];
 audiencesAudiences
   .command(`get`)
-  .description(`Read one audience`)
+  .description(`Returns one audience with its kind, its rule match, its member counts and the state of its last recompute. An audience in the trash is returned too, with \`deleted_at\` set. An unknown id answers 404.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .action(
     actionRunner(
@@ -492,7 +492,7 @@ const updateSpecs: PromptSpec[] = [
 ];
 audiencesAudiences
   .command(`update`)
-  .description(`Correct an audience`)
+  .description(`Changes the fields the body names. \`kind\` and \`code\` cannot change (409 \`kind_immutable\`, \`code_immutable\`), and calculated fields such as the counts are ignored. A new \`rule_match\`, or switching an active audience back on, makes it due for a recompute. A body with nothing to change is refused with 400 \`empty_update\`, and an audience in the trash with 409 \`in_trash\`.`)
   .option(`--id <id>`, `The row id, as it came back from the list.`)
   .option(
     `--active [value]`,
@@ -950,7 +950,7 @@ const vocabulariesListSpecs: PromptSpec[] = [
 ];
 audiencesAudiences
   .command(`vocabularies-list`)
-  .description(`List the closed lists this app enforces`)
+  .description(`Lists the closed lists this app works with, such as audience kinds, rule subjects and operators, each with its name and title. Read one by name for its values.`)
   .alias("audiences-vocabularies-list")
   .option(
     `--filter <column=value>`,
@@ -998,7 +998,7 @@ const vocabulariesGetSpecs: PromptSpec[] = [
 ];
 audiencesAudiences
   .command(`vocabularies-get`)
-  .description(`Read one closed list with its values and labels`)
+  .description(`Returns one list with its values in display order, each with a key, a title and a display tone. The \`subjects\` list also says which operators each subject takes. An unknown name answers 404.`)
   .alias("audiences-vocabularies-get")
   .option(`--name <name>`, `The vocabulary, e.g. \`subjects\` or \`operators\`.`)
   .action(

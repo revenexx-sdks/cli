@@ -80,7 +80,7 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, hostIndexSpecs, { method: "get" });
 const hostUpdateSpecs: PromptSpec[] = [
-  { key: "host", option: "--host <host>", name: "host", type: "string", required: true, resource: { listPath: "/links/hosts", hasLimit: false } },
+  { key: "host", option: "--host <host>", name: "host", description: "The link domain to change, as its hostname or its id. A host that is not one of your link domains is refused with 404 `host_not_found`.", type: "string", required: true, resource: { listPath: "/links/hosts", hasLimit: false } },
   { key: "codeAlphabet", option: "--code-alphabet <code-alphabet>", name: "code_alphabet", type: "string", required: false, enum: ["print_safe","alphanumeric","digits"] },
   { key: "codeCaseSensitive", option: "--code-case-sensitive <code-case-sensitive>", name: "code_case_sensitive", type: "boolean", required: false },
   { key: "codeLength", option: "--code-length <code-length>", name: "code_length", type: "integer", required: false },
@@ -90,7 +90,7 @@ const hostUpdateSpecs: PromptSpec[] = [
 links
   .command(`host-update`)
   .description(`Change a host's link settings. Administrator role.`)
-  .option(`--host <host>`, ``)
+  .option(`--host <host>`, `The link domain to change, as its hostname or its id. A host that is not one of your link domains is refused with 404 \`host_not_found\`.`)
   .option(`--code-alphabet <code-alphabet>`, ``)
   .option(
     `--code-case-sensitive [value]`,
@@ -153,19 +153,19 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, hostUpdateSpecs, { method: "patch" });
 const linkIndexSpecs: PromptSpec[] = [
-  { key: "host", option: "--host <host>", name: "host", type: "string", required: false },
-  { key: "kind", option: "--kind <kind>", name: "kind", type: "string", required: false },
-  { key: "q", option: "--q <q>", name: "q", type: "string", required: false },
-  { key: "page", option: "--page <page>", name: "page", type: "string", required: false },
+  { key: "host", option: "--host <host>", name: "host", description: "Only links on this link domain, given as its hostname, for example go.example.com. Case does not matter.", type: "string", required: false },
+  { key: "kind", option: "--kind <kind>", name: "kind", description: "Only links of this kind: `short`, `fixed`, `redirect_rule`, `product` or `app`. Any other value is ignored.", type: "string", required: false },
+  { key: "q", option: "--q <q>", name: "q", description: "Text to search for in the path, the title and the target URLs. Case does not matter.", type: "string", required: false },
+  { key: "page", option: "--page <page>", name: "page", description: "Page of the list, starting at 1. A page holds 50 links.", type: "string", required: false },
   { key: "filter", option: "--filter <column=value>", name: "filter", description: "Filter rows by column equality (column=value).", type: "string", required: false },
 ];
 links
   .command(`link-index`)
   .description(`The tenant's links, newest first.`)
-  .option(`--host <host>`, ``)
-  .option(`--kind <kind>`, ``)
-  .option(`--q <q>`, ``)
-  .option(`--page <page>`, ``)
+  .option(`--host <host>`, `Only links on this link domain, given as its hostname, for example go.example.com. Case does not matter.`)
+  .option(`--kind <kind>`, `Only links of this kind: \`short\`, \`fixed\`, \`redirect_rule\`, \`product\` or \`app\`. Any other value is ignored.`)
+  .option(`--q <q>`, `Text to search for in the path, the title and the target URLs. Case does not matter.`)
+  .option(`--page <page>`, `Page of the list, starting at 1. A page holds 50 links.`)
   .option(
     `--filter <column=value>`,
     `Filter rows by column equality (repeatable).`,
@@ -326,12 +326,12 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, linkStoreSpecs, { method: "post" });
 const linkDestroySpecs: PromptSpec[] = [
-  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "link", option: "--link <link>", name: "link", description: "The id of the link. An unknown id is refused with 404 `link_not_found`.", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
 ];
 links
   .command(`link-destroy`)
   .description(`Delete a link. Administrator role.`)
-  .option(`--link <link>`, ``)
+  .option(`--link <link>`, `The id of the link. An unknown id is refused with 404 \`link_not_found\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -361,12 +361,12 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, linkDestroySpecs, { method: "delete", destructive: true });
 const linkShowSpecs: PromptSpec[] = [
-  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "link", option: "--link <link>", name: "link", description: "The id of the link. An unknown id is refused with 404 `link_not_found`.", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
 ];
 links
   .command(`link-show`)
   .description(`One link.`)
-  .option(`--link <link>`, ``)
+  .option(`--link <link>`, `The id of the link. An unknown id is refused with 404 \`link_not_found\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -396,7 +396,7 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, linkShowSpecs, { method: "get" });
 const linkUpdateSpecs: PromptSpec[] = [
-  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "link", option: "--link <link>", name: "link", description: "The id of the link. An unknown id is refused with 404 `link_not_found`.", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
   { key: "campaignId", option: "--campaign-id <campaign-id>", name: "campaign_id", type: "string", required: false },
   { key: "expiresAt", option: "--expires-at <expires-at>", name: "expires_at", type: "string", required: false },
   { key: "host", option: "--host <host>", name: "host", description: "Tenant surface only: one of the tenant's link hosts.", type: "string", required: false },
@@ -413,7 +413,7 @@ const linkUpdateSpecs: PromptSpec[] = [
 links
   .command(`link-update`)
   .description(`Change a link. Administrator role.`)
-  .option(`--link <link>`, ``)
+  .option(`--link <link>`, `The id of the link. An unknown id is refused with 404 \`link_not_found\`.`)
   .option(`--campaign-id <campaign-id>`, ``)
   .option(`--expires-at <expires-at>`, ``)
   .option(`--host <host>`, `Tenant surface only: one of the tenant's link hosts.`)
@@ -504,18 +504,18 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, linkUpdateSpecs, { method: "patch" });
 const linkQrSpecs: PromptSpec[] = [
-  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
-  { key: "format", option: "--format <format>", name: "format", type: "string", required: false },
-  { key: "design", option: "--design <design>", name: "design", type: "string", required: false },
-  { key: "size", option: "--size <size>", name: "size", type: "string", required: false },
+  { key: "link", option: "--link <link>", name: "link", description: "The id of the link. An unknown id is refused with 404 `link_not_found`.", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "format", option: "--format <format>", name: "format", description: "`png` gives a PNG image. Any other value, or none, gives SVG.", type: "string", required: false },
+  { key: "design", option: "--design <design>", name: "design", description: "The id of the QR design to draw with. Without it the default design is used, or plain black on white when there is none. An unknown id is refused with 404 `design_not_found`.", type: "string", required: false },
+  { key: "size", option: "--size <size>", name: "size", description: "Width of the PNG in pixels, from 128 to 4096, 1024 by default. A value outside the range is moved to the nearest bound. Each module is drawn in whole pixels, so the image can differ a little from this size. SVG ignores it.", type: "string", required: false },
 ];
 links
   .command(`link-qr`)
   .description(`The link's QR code as SVG or PNG; it encodes the link, never the target.`)
-  .option(`--link <link>`, ``)
-  .option(`--format <format>`, ``)
-  .option(`--design <design>`, ``)
-  .option(`--size <size>`, ``)
+  .option(`--link <link>`, `The id of the link. An unknown id is refused with 404 \`link_not_found\`.`)
+  .option(`--format <format>`, `\`png\` gives a PNG image. Any other value, or none, gives SVG.`)
+  .option(`--design <design>`, `The id of the QR design to draw with. Without it the default design is used, or plain black on white when there is none. An unknown id is refused with 404 \`design_not_found\`.`)
+  .option(`--size <size>`, `Width of the PNG in pixels, from 128 to 4096, 1024 by default. A value outside the range is moved to the nearest bound. Each module is drawn in whole pixels, so the image can differ a little from this size. SVG ignores it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -554,16 +554,16 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, linkQrSpecs, { method: "get" });
 const linkQrCheckSpecs: PromptSpec[] = [
-  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
-  { key: "design", option: "--design <design>", name: "design", type: "string", required: false },
-  { key: "distanceCm", option: "--distance-cm <distance-cm>", name: "distance_cm", type: "string", required: false },
+  { key: "link", option: "--link <link>", name: "link", description: "The id of the link. An unknown id is refused with 404 `link_not_found`.", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "design", option: "--design <design>", name: "design", description: "The id of the QR design to check. Without it the default design is used, or plain black on white when there is none. An unknown id is refused with 404 `design_not_found`.", type: "string", required: false },
+  { key: "distanceCm", option: "--distance-cm <distance-cm>", name: "distance_cm", description: "The distance in centimetres the code is scanned from, 30 by default. A value outside 5 to 500 is moved to the nearest bound. The minimum print width in the answer follows from it.", type: "string", required: false },
 ];
 links
   .command(`link-qr-check`)
   .description(`Whether the QR code will scan, and its minimum print width.`)
-  .option(`--link <link>`, ``)
-  .option(`--design <design>`, ``)
-  .option(`--distance-cm <distance-cm>`, ``)
+  .option(`--link <link>`, `The id of the link. An unknown id is refused with 404 \`link_not_found\`.`)
+  .option(`--design <design>`, `The id of the QR design to check. Without it the default design is used, or plain black on white when there is none. An unknown id is refused with 404 \`design_not_found\`.`)
+  .option(`--distance-cm <distance-cm>`, `The distance in centimetres the code is scanned from, 30 by default. A value outside 5 to 500 is moved to the nearest bound. The minimum print width in the answer follows from it.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -599,16 +599,16 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, linkQrCheckSpecs, { method: "get" });
 const linkStatsSpecs: PromptSpec[] = [
-  { key: "link", option: "--link <link>", name: "link", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
-  { key: "from", option: "--from <from>", name: "from", type: "string", required: false },
-  { key: "to", option: "--to <to>", name: "to", type: "string", required: false },
+  { key: "link", option: "--link <link>", name: "link", description: "The id of the link. An unknown id is refused with 404 `link_not_found`.", type: "string", required: true, resource: { listPath: "/links/links", hasLimit: false } },
+  { key: "from", option: "--from <from>", name: "from", description: "First day of the period, as YYYY-MM-DD. Without it the period covers the seven days up to its end. A value in another form is ignored.", type: "string", required: false },
+  { key: "to", option: "--to <to>", name: "to", description: "Last day of the period, as YYYY-MM-DD. That day is counted. Without it the period ends today. A value in another form is ignored.", type: "string", required: false },
 ];
 links
   .command(`link-stats`)
   .description(`The clicks of a link, per day, by source, country, device and referrer, from beats.`)
-  .option(`--link <link>`, ``)
-  .option(`--from <from>`, ``)
-  .option(`--to <to>`, ``)
+  .option(`--link <link>`, `The id of the link. An unknown id is refused with 404 \`link_not_found\`.`)
+  .option(`--from <from>`, `First day of the period, as YYYY-MM-DD. Without it the period covers the seven days up to its end. A value in another form is ignored.`)
+  .option(`--to <to>`, `Last day of the period, as YYYY-MM-DD. That day is counted. Without it the period ends today. A value in another form is ignored.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -760,12 +760,12 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, qrColorStoreSpecs, { method: "post" });
 const qrColorDestroySpecs: PromptSpec[] = [
-  { key: "color", option: "--color <color>", name: "color", type: "string", required: true, resource: { listPath: "/links/qr/colors", hasLimit: false } },
+  { key: "color", option: "--color <color>", name: "color", description: "The id of the palette colour. An unknown id is refused with 404 `colour_not_found`.", type: "string", required: true, resource: { listPath: "/links/qr/colors", hasLimit: false } },
 ];
 links
   .command(`qr-color-destroy`)
   .description(`Remove a palette colour.`)
-  .option(`--color <color>`, ``)
+  .option(`--color <color>`, `The id of the palette colour. An unknown id is refused with 404 \`colour_not_found\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -795,13 +795,13 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, qrColorDestroySpecs, { method: "delete", destructive: true });
 const qrColorUpdateSpecs: PromptSpec[] = [
-  { key: "color", option: "--color <color>", name: "color", type: "string", required: true, resource: { listPath: "/links/qr/colors", hasLimit: false } },
+  { key: "color", option: "--color <color>", name: "color", description: "The id of the palette colour. An unknown id is refused with 404 `colour_not_found`.", type: "string", required: true, resource: { listPath: "/links/qr/colors", hasLimit: false } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: false },
 ];
 links
   .command(`qr-color-update`)
   .description(`Change a palette colour.`)
-  .option(`--color <color>`, ``)
+  .option(`--color <color>`, `The id of the palette colour. An unknown id is refused with 404 \`colour_not_found\`.`)
   .option(`--body <body>`, `Request body`)
   .action(
     actionRunner(
@@ -932,12 +932,12 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, qrDesignStoreSpecs, { method: "post" });
 const qrDesignDestroySpecs: PromptSpec[] = [
-  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+  { key: "design", option: "--design <design>", name: "design", description: "The id of the QR design. An unknown id is refused with 404 `design_not_found`.", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
 ];
 links
   .command(`qr-design-destroy`)
   .description(`Delete a QR design and its logo.`)
-  .option(`--design <design>`, ``)
+  .option(`--design <design>`, `The id of the QR design. An unknown id is refused with 404 \`design_not_found\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -967,13 +967,13 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, qrDesignDestroySpecs, { method: "delete", destructive: true });
 const qrDesignUpdateSpecs: PromptSpec[] = [
-  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+  { key: "design", option: "--design <design>", name: "design", description: "The id of the QR design. An unknown id is refused with 404 `design_not_found`.", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
   { key: "body", option: "--body <body>", name: "data", description: "Request body", type: "object", required: false },
 ];
 links
   .command(`qr-design-update`)
   .description(`Change a QR design.`)
-  .option(`--design <design>`, ``)
+  .option(`--design <design>`, `The id of the QR design. An unknown id is refused with 404 \`design_not_found\`.`)
   .option(`--body <body>`, `Request body`)
   .action(
     actionRunner(
@@ -1013,12 +1013,12 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, qrDesignUpdateSpecs, { method: "patch" });
 const qrDesignLogoDestroySpecs: PromptSpec[] = [
-  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+  { key: "design", option: "--design <design>", name: "design", description: "The id of the QR design. An unknown id is refused with 404 `design_not_found`.", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
 ];
 links
   .command(`qr-design-logo-destroy`)
   .description(`Remove the design's logo.`)
-  .option(`--design <design>`, ``)
+  .option(`--design <design>`, `The id of the QR design. An unknown id is refused with 404 \`design_not_found\`.`)
   .action(
     actionRunner(
       async (_options, _command) => {
@@ -1049,13 +1049,13 @@ links
   );
 registerPromptSpecs(links.commands.at(-1)!, qrDesignLogoDestroySpecs, { method: "delete", destructive: true });
 const qrDesignLogoStoreSpecs: PromptSpec[] = [
-  { key: "design", option: "--design <design>", name: "design", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
+  { key: "design", option: "--design <design>", name: "design", description: "The id of the QR design. An unknown id is refused with 404 `design_not_found`.", type: "string", required: true, resource: { listPath: "/links/qr/designs", hasLimit: false } },
   { key: "logo", option: "--logo <logo>", name: "logo", type: "file", required: false },
 ];
 links
   .command(`qr-design-logo-store`)
   .description(`Upload the design's logo (PNG, JPEG, WebP or SVG, at most 512 KB).`)
-  .option(`--design <design>`, ``)
+  .option(`--design <design>`, `The id of the QR design. An unknown id is refused with 404 \`design_not_found\`.`)
   .option(`--logo <logo>`, ``)
   .action(
     actionRunner(
